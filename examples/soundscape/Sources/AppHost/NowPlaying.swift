@@ -25,6 +25,9 @@ struct NowPlayingView: View {
     @State private var showingLyrics = false
     @State private var showingQueue = false
     @State private var addingToPlaylist = false
+    @State private var stretching = false
+    @Environment(StretchPlayer.self) private var stretch
+    @Environment(LivePlayer.self) private var live
     /// A Jamendo lookup for Go to Album or Go to Artist; a newer one, or
     /// closing Now Playing, cancels it, so a late answer opens nothing.
     @State private var lookup: Task<Void, Never>?
@@ -84,6 +87,12 @@ struct NowPlayingView: View {
         }
         .sheet(isPresented: $showingQueue) {
             QueueSheet(model: model, player: player)
+        }
+        .sheet(isPresented: $stretching) {
+            if let current = player.current {
+                StretchView(song: current, songSeconds: player.duration, music: player, live: live)
+                    .environment(stretch)
+            }
         }
         .sheet(isPresented: $addingToPlaylist) {
             if let trackId = player.current?.trackId {
@@ -330,6 +339,12 @@ struct NowPlayingView: View {
                         .accessibilityIdentifier("nowPlayingSheet.moreInGenre")
                     }
                 }
+            }
+            if !player.isComparing {
+                Button(stretch.isActive ? "Stretching…" : "Stretch", systemImage: "waveform.path") {
+                    stretching = true
+                }
+                .accessibilityIdentifier("nowPlayingSheet.stretch")
             }
             Section {
                 SleepTimerMenu(player: player)

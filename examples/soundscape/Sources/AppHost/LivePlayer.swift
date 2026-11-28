@@ -331,8 +331,16 @@ final class LivePlayer {
 
     // MARK: Lock screen
 
-    private func setUpCommands() {
-        guard !nowPlaying.hasCommands else { return }
+    /// Puts the station back on the lock screen after a stretch that
+    /// was playing cleared it.
+    func showOnLockScreen() {
+        guard station != nil else { return }
+        setUpCommands(replacing: true)
+        updateNowPlaying()
+    }
+
+    private func setUpCommands(replacing: Bool = false) {
+        guard replacing || !nowPlaying.hasCommands else { return }
         nowPlaying.commands(.init(
             play: { [weak self] in self?.play() },
             pause: { [weak self] in self?.pause() },

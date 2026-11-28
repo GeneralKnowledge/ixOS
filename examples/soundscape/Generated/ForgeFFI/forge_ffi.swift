@@ -5040,6 +5040,287 @@ public func FfiConverterTypeSoundscapeCore_lower(_ value: SoundscapeCore) -> UIn
 
 
 
+
+
+/**
+ * Renders one song stretched, a block at a time. Thread-safe: the app
+ * appends from the decoder and takes blocks from the audio engine.
+ */
+public protocol StretcherProtocol: AnyObject, Sendable {
+    
+    /**
+     * More of the song: interleaved samples, a whole number of frames.
+     */
+    func append(samples: [Float]) 
+    
+    /**
+     * How many frequency bands the stretch uses now.
+     */
+    func bandCount()  -> UInt32
+    
+    /**
+     * The whole song has been appended.
+     */
+    func finishInput() 
+    
+    /**
+     * Whether the whole song has arrived.
+     */
+    func hasWholeSong()  -> Bool
+    
+    /**
+     * The next block of sound (8,192 frames).
+     */
+    func nextBlock()  -> StretchBlock
+    
+    /**
+     * Moves to `song_seconds` into the original song. The sound already
+     * rendered fades into the new place rather than cutting.
+     */
+    func seek(songSeconds: Double) 
+    
+    /**
+     * Changes the stretch while it plays. A new window or method starts
+     * its windows afresh, so the sound dips for a moment.
+     */
+    func setSettings(settings: StretchSettings) 
+    
+    func settings()  -> StretchSettings
+    
+    /**
+     * How long the original song is, in seconds, as far as it has
+     * arrived.
+     */
+    func songSeconds()  -> Double
+    
+}
+/**
+ * Renders one song stretched, a block at a time. Thread-safe: the app
+ * appends from the decoder and takes blocks from the audio engine.
+ */
+open class Stretcher: StretcherProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_soundscape_core_fn_clone_stretcher(self.handle, $0) }
+    }
+    /**
+     * A stretcher for a song of `channels` channels at `sample_rate`
+     * samples a second. Its samples follow with `append`.
+     */
+public convenience init(sampleRate: UInt32, channels: UInt32, settings: StretchSettings) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_constructor_stretcher_new(
+        FfiConverterUInt32.lower(sampleRate),
+        FfiConverterUInt32.lower(channels),
+        FfiConverterTypeStretchSettings_lower(settings),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_soundscape_core_fn_free_stretcher(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * More of the song: interleaved samples, a whole number of frames.
+     */
+open func append(samples: [Float])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_stretcher_append(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceFloat.lower(samples),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * How many frequency bands the stretch uses now.
+     */
+open func bandCount() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_stretcher_band_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The whole song has been appended.
+     */
+open func finishInput()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_stretcher_finish_input(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Whether the whole song has arrived.
+     */
+open func hasWholeSong() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_stretcher_has_whole_song(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The next block of sound (8,192 frames).
+     */
+open func nextBlock() -> StretchBlock  {
+    return try!  FfiConverterTypeStretchBlock_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_stretcher_next_block(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Moves to `song_seconds` into the original song. The sound already
+     * rendered fades into the new place rather than cutting.
+     */
+open func seek(songSeconds: Double)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_stretcher_seek(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(songSeconds),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Changes the stretch while it plays. A new window or method starts
+     * its windows afresh, so the sound dips for a moment.
+     */
+open func setSettings(settings: StretchSettings)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_stretcher_set_settings(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeStretchSettings_lower(settings),uniffiCallStatus
+    )
+}
+}
+    
+open func settings() -> StretchSettings  {
+    return try!  FfiConverterTypeStretchSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_stretcher_settings(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * How long the original song is, in seconds, as far as it has
+     * arrived.
+     */
+open func songSeconds() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_stretcher_song_seconds(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStretcher: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = Stretcher
+
+    public static func lift(_ handle: UInt64) throws -> Stretcher {
+        return Stretcher(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: Stretcher) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Stretcher {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: Stretcher, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretcher_lift(_ handle: UInt64) throws -> Stretcher {
+    return try FfiConverterTypeStretcher.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretcher_lower(_ value: Stretcher) -> UInt64 {
+    return FfiConverterTypeStretcher.lower(value)
+}
+
+
+
+
 /**
  * Where the app may keep files. Absolute paths, given by the host
  * at launch. On iOS the container path changes between installs,
@@ -10237,6 +10518,293 @@ public func FfiConverterTypeStation_lower(_ value: Station) -> RustBuffer {
 
 
 /**
+ * One block of stretched sound.
+ */
+public struct StretchBlock: Equatable, Hashable {
+    public var state: StretchState
+    /**
+     * Interleaved samples, channel by channel (left, right, left, ...),
+     * between -1 and 1. Empty unless `state` is `Playing`.
+     */
+    public var samples: [Float]
+    /**
+     * Where in the original song the stretch is, in seconds.
+     */
+    public var songSeconds: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(state: StretchState, 
+        /**
+         * Interleaved samples, channel by channel (left, right, left, ...),
+         * between -1 and 1. Empty unless `state` is `Playing`.
+         */samples: [Float], 
+        /**
+         * Where in the original song the stretch is, in seconds.
+         */songSeconds: Double) {
+        self.state = state
+        self.samples = samples
+        self.songSeconds = songSeconds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StretchBlock: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStretchBlock: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StretchBlock {
+        return
+            try StretchBlock(
+                state: FfiConverterTypeStretchState.read(from: &buf), 
+                samples: FfiConverterSequenceFloat.read(from: &buf), 
+                songSeconds: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StretchBlock, into buf: inout [UInt8]) {
+        FfiConverterTypeStretchState.write(value.state, into: &buf)
+        FfiConverterSequenceFloat.write(value.samples, into: &buf)
+        FfiConverterDouble.write(value.songSeconds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchBlock_lift(_ buf: RustBuffer) throws -> StretchBlock {
+    return try FfiConverterTypeStretchBlock.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchBlock_lower(_ value: StretchBlock) -> RustBuffer {
+    return FfiConverterTypeStretchBlock.lower(value)
+}
+
+
+/**
+ * A stretch the app offers: a name and its factor.
+ */
+public struct StretchChoice: Equatable, Hashable {
+    /**
+     * "1,000×".
+     */
+    public var label: String
+    public var factor: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * "1,000×".
+         */label: String, factor: Double) {
+        self.label = label
+        self.factor = factor
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StretchChoice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStretchChoice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StretchChoice {
+        return
+            try StretchChoice(
+                label: FfiConverterString.read(from: &buf), 
+                factor: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StretchChoice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterDouble.write(value.factor, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchChoice_lift(_ buf: RustBuffer) throws -> StretchChoice {
+    return try FfiConverterTypeStretchChoice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchChoice_lower(_ value: StretchChoice) -> RustBuffer {
+    return FfiConverterTypeStretchChoice.lower(value)
+}
+
+
+/**
+ * How a song is stretched. Changing these while it plays is allowed
+ * ([`Stretcher::set_settings`]).
+ */
+public struct StretchSettings: Equatable, Hashable {
+    /**
+     * How many times longer the song lasts: 1 to 10,000.
+     */
+    public var factor: Double
+    /**
+     * The longest window, in seconds (the lowest band's, with `Bands`):
+     * short keeps more of the song's detail, long blurs it into one tone.
+     */
+    public var windowSeconds: Double
+    public var method: StretchMethod
+    /**
+     * Start again from the beginning at the end of the song, for ever.
+     */
+    public var loopAtEnd: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * How many times longer the song lasts: 1 to 10,000.
+         */factor: Double, 
+        /**
+         * The longest window, in seconds (the lowest band's, with `Bands`):
+         * short keeps more of the song's detail, long blurs it into one tone.
+         */windowSeconds: Double, method: StretchMethod, 
+        /**
+         * Start again from the beginning at the end of the song, for ever.
+         */loopAtEnd: Bool) {
+        self.factor = factor
+        self.windowSeconds = windowSeconds
+        self.method = method
+        self.loopAtEnd = loopAtEnd
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StretchSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStretchSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StretchSettings {
+        return
+            try StretchSettings(
+                factor: FfiConverterDouble.read(from: &buf), 
+                windowSeconds: FfiConverterDouble.read(from: &buf), 
+                method: FfiConverterTypeStretchMethod.read(from: &buf), 
+                loopAtEnd: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StretchSettings, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.factor, into: &buf)
+        FfiConverterDouble.write(value.windowSeconds, into: &buf)
+        FfiConverterTypeStretchMethod.write(value.method, into: &buf)
+        FfiConverterBool.write(value.loopAtEnd, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchSettings_lift(_ buf: RustBuffer) throws -> StretchSettings {
+    return try FfiConverterTypeStretchSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchSettings_lower(_ value: StretchSettings) -> RustBuffer {
+    return FfiConverterTypeStretchSettings.lower(value)
+}
+
+
+/**
+ * A texture the app offers: what it calls it and its longest window.
+ */
+public struct StretchTexture: Equatable, Hashable {
+    /**
+     * "Detailed", "Classic", "Dreamy", "Endless".
+     */
+    public var label: String
+    public var windowSeconds: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * "Detailed", "Classic", "Dreamy", "Endless".
+         */label: String, windowSeconds: Double) {
+        self.label = label
+        self.windowSeconds = windowSeconds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StretchTexture: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStretchTexture: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StretchTexture {
+        return
+            try StretchTexture(
+                label: FfiConverterString.read(from: &buf), 
+                windowSeconds: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StretchTexture, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterDouble.write(value.windowSeconds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchTexture_lift(_ buf: RustBuffer) throws -> StretchTexture {
+    return try FfiConverterTypeStretchTexture.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchTexture_lower(_ value: StretchTexture) -> RustBuffer {
+    return FfiConverterTypeStretchTexture.lower(value)
+}
+
+
+/**
  * One take of a song.
  */
 public struct Take: Equatable, Hashable {
@@ -13786,6 +14354,169 @@ public func FfiConverterTypeStationSeed_lower(_ value: StationSeed) -> RustBuffe
 }
 
 
+
+/**
+ * How the song is taken apart.
+ */
+
+public enum StretchMethod: Equatable, Hashable {
+    
+    /**
+     * NessStretch: frequency bands, the higher the shorter their window,
+     * so the top stays crisp.
+     */
+    case bands
+    /**
+     * PaulStretch: one window for every frequency; softer and blurrier.
+     */
+    case single
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension StretchMethod: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStretchMethod: FfiConverterRustBuffer {
+    typealias SwiftType = StretchMethod
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StretchMethod {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .bands
+        
+        case 2: return .single
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StretchMethod, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .bands:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .single:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchMethod_lift(_ buf: RustBuffer) throws -> StretchMethod {
+    return try FfiConverterTypeStretchMethod.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchMethod_lower(_ value: StretchMethod) -> RustBuffer {
+    return FfiConverterTypeStretchMethod.lower(value)
+}
+
+
+
+/**
+ * What a call to [`Stretcher::next_block`] found.
+ */
+
+public enum StretchState: Equatable, Hashable {
+    
+    /**
+     * The block holds sound.
+     */
+    case playing
+    /**
+     * The song hasn't arrived far enough yet; the block is empty. Ask
+     * again once more has been appended.
+     */
+    case waiting
+    /**
+     * The song has been played through (and isn't looping); the block
+     * is empty and every later one will be.
+     */
+    case ended
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension StretchState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStretchState: FfiConverterRustBuffer {
+    typealias SwiftType = StretchState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StretchState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .playing
+        
+        case 2: return .waiting
+        
+        case 3: return .ended
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StretchState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .playing:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .waiting:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ended:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchState_lift(_ buf: RustBuffer) throws -> StretchState {
+    return try FfiConverterTypeStretchState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStretchState_lower(_ value: StretchState) -> RustBuffer {
+    return FfiConverterTypeStretchState.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -14262,6 +14993,31 @@ fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
+    typealias SwiftType = [Float]
+
+    public static func write(_ value: [Float], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterFloat.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Float] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Float]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterFloat.read(from: &buf))
         }
         return seq
     }
@@ -15120,6 +15876,56 @@ fileprivate struct FfiConverterSequenceTypeStation: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeStretchChoice: FfiConverterRustBuffer {
+    typealias SwiftType = [StretchChoice]
+
+    public static func write(_ value: [StretchChoice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStretchChoice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StretchChoice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StretchChoice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStretchChoice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStretchTexture: FfiConverterRustBuffer {
+    typealias SwiftType = [StretchTexture]
+
+    public static func write(_ value: [StretchTexture], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStretchTexture.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StretchTexture] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StretchTexture]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStretchTexture.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTake: FfiConverterRustBuffer {
     typealias SwiftType = [Take]
 
@@ -15765,6 +16571,49 @@ public func repeatAfter(`repeat`: RepeatMode) -> RepeatMode  {
     )
 })
 }
+/**
+ * The settings the Stretch screen opens with.
+ */
+public func defaultStretchSettings() -> StretchSettings  {
+    return try!  FfiConverterTypeStretchSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_default_stretch_settings(uniffiCallStatus
+    )
+})
+}
+/**
+ * The stretches the app offers, slowest last.
+ */
+public func stretchFactors() -> [StretchChoice]  {
+    return try!  FfiConverterSequenceTypeStretchChoice.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_stretch_factors(uniffiCallStatus
+    )
+})
+}
+/**
+ * The textures the app offers, most detailed first.
+ */
+public func stretchTextures() -> [StretchTexture]  {
+    return try!  FfiConverterSequenceTypeStretchTexture.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_stretch_textures(uniffiCallStatus
+    )
+})
+}
+/**
+ * How long a song of `song_seconds` lasts stretched `factor` times, in
+ * words: "30 s", "6 min", "2 h 38 min", "21 days".
+ */
+public func stretchedLength(songSeconds: Double, factor: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_stretched_length(
+        FfiConverterDouble.lower(songSeconds),
+        FfiConverterDouble.lower(factor),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -15878,6 +16727,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_repeat_after() != 38396) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_default_stretch_settings() != 63022) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_stretch_factors() != 43723) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_stretch_textures() != 60902) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_stretched_length() != 27353) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_method_soundscapecore_add_catalogue_tracks() != 7908) {
@@ -16282,10 +17143,40 @@ private let initializationResult: InitializationResult = {
     if (uniffi_soundscape_core_checksum_method_httptransport_cancel() != 42409) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_soundscape_core_checksum_method_stretcher_append() != 56821) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_stretcher_band_count() != 63506) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_stretcher_finish_input() != 3306) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_stretcher_has_whole_song() != 51251) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_stretcher_next_block() != 11973) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_stretcher_seek() != 58356) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_stretcher_set_settings() != 21650) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_stretcher_settings() != 48279) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_stretcher_song_seconds() != 64761) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_soundscape_core_checksum_constructor_soundscapecore_new() != 45) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_constructor_soundscapecore_start_fresh() != 10569) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_constructor_stretcher_new() != 63860) {
         return InitializationResult.apiChecksumMismatch
     }
 
