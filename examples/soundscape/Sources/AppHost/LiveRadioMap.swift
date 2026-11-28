@@ -18,23 +18,31 @@ struct LiveStationGroup: Identifiable {
     /// Most played first.
     let stations: [LiveStation]
 
-    /// Groups `stations` (most played first) into cells about a fourteenth
-    /// of the view's height across, so pins never hide each other; stations
-    /// at the very same place always share one.
+    /// Groups `stations` (most played first) around anchors: each station
+    /// joins the first group whose pin is within about a fourteenth of the
+    /// view's height of it, or starts its own. Pins are drawn at their
+    /// anchor, so no two pins sit closer than that, whichever side of any
+    /// grid line they fall; stations at the very same place always share one.
     static func make(_ stations: [LiveStation], span latitudeDelta: Double) -> [LiveStationGroup] {
-        let cell = max(latitudeDelta / 14, 0.0005)
-        var order: [String] = []
-        var members: [String: [LiveStation]] = [:]
+        let reach = max(latitudeDelta / 14, 0.0005)
+        var anchors: [LiveLocation] = []
+        var members: [[LiveStation]] = []
         for station in stations {
             guard let at = station.location else { continue }
-            let key = "\(Int((at.latitude / cell).rounded(.down))):\(Int((at.longitude / cell).rounded(.down)))"
-            if members[key] == nil { order.append(key) }
-            members[key, default: []].append(station)
+            let near = anchors.firstIndex { anchor in
+                let across = abs(anchor.longitude - at.longitude)
+                return abs(anchor.latitude - at.latitude) < reach && min(across, 360 - across) < reach
+            }
+            if let near {
+                members[near].append(station)
+            } else {
+                anchors.append(at)
+                members.append([station])
+            }
         }
-        return order.compactMap { key in
-            guard let group = members[key], let first = group.first, let at = first.location else { return nil }
-            return LiveStationGroup(
-                id: first.uuid,
+        return zip(anchors, members).map { at, group in
+            LiveStationGroup(
+                id: group[0].uuid,
                 coordinate: CLLocationCoordinate2D(latitude: at.latitude, longitude: at.longitude),
                 stations: group
             )
