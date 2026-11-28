@@ -26,6 +26,9 @@ pub const MAX_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_IMAGE_SIDE: u32 = 6000;
 /// Largest pack file (a zip, or a lone profile), in bytes.
 pub const MAX_PACK_BYTES: u64 = 64 * 1024 * 1024;
+/// The most all of a pack's pictures may hold once read, so a shop with many
+/// products can't make one import hold hundreds of megabytes.
+pub const MAX_IMAGES_BYTES: u64 = 96 * 1024 * 1024;
 /// Most entries a zipped pack may hold (the extractor's page text included).
 pub const MAX_ZIP_ENTRIES: usize = 500;
 
@@ -321,6 +324,11 @@ pub fn named_images(profile: &Profile) -> Vec<(&'static str, &str)> {
     if let Some(hero) = &profile.branding.hero {
         out.push(("hero image", hero.value.as_str()));
     }
+    for product in &profile.products {
+        for photo in &product.images {
+            out.push(("product photo", photo.value.as_str()));
+        }
+    }
     out
 }
 
@@ -342,6 +350,7 @@ fn check(files: &mut dyn Files) -> Result<Pack, PackError> {
         .transpose()?;
 
     let mut images = BTreeMap::new();
+    let mut total: u64 = 0;
     for (what, path) in named_images(&profile) {
         image_path_ok(path).map_err(|reason| PackError::BadImage {
             path: path.to_string(),
@@ -366,6 +375,13 @@ fn check(files: &mut dyn Files) -> Result<Pack, PackError> {
                 reason: format!(
                     "the {what} is {w} by {h} pixels; each side must be 1 to {MAX_IMAGE_SIDE}"
                 ),
+            });
+        }
+        total += bytes.len() as u64;
+        if total > MAX_IMAGES_BYTES {
+            return Err(PackError::TooLarge {
+                what: "the pack's pictures together".into(),
+                max_bytes: MAX_IMAGES_BYTES,
             });
         }
         images.insert(path.to_string(), bytes);
