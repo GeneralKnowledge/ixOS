@@ -454,6 +454,21 @@ pub(crate) fn hold_group_message(
     Ok(true)
 }
 
+/// Whether message `id` from `sender` is held for `group`.
+pub(crate) fn is_held(
+    c: &Connection,
+    group: &str,
+    sender: &str,
+    id: &str,
+) -> Result<bool, RelayError> {
+    let held: i64 = c.query_row(
+        "SELECT COUNT(*) FROM group_held WHERE grp = ?1 AND sender = ?2 AND id = ?3",
+        params![group, sender, id],
+        |r| r.get(0),
+    )?;
+    Ok(held > 0)
+}
+
 /// Takes every message held for `group`: (sender, id, body, held at).
 pub(crate) fn take_held(
     c: &Connection,
@@ -850,6 +865,29 @@ pub(crate) fn file(c: &Connection, conversation: &str, id: &str) -> Option<PathB
     .ok()
     .flatten()
     .map(PathBuf::from)
+}
+
+/// Whether a saved attachment, or a group message held here, names the
+/// file at `path`: a received file reused for another is removed only
+/// when none does.
+pub(crate) fn file_in_use(c: &Connection, path: &Path) -> Result<bool, RelayError> {
+    let path = path.to_string_lossy();
+    let saved: i64 = c.query_row(
+        "SELECT COUNT(*) FROM attachments WHERE path = ?1",
+        [&path],
+        |r| r.get(0),
+    )?;
+    if saved > 0 {
+        return Ok(true);
+    }
+    let mut statement = c.prepare("SELECT body FROM group_held")?;
+    let held = statement
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(held.iter().any(|body| {
+        serde_json::from_str::<serde_json::Value>(body)
+            .is_ok_and(|v| v["path"].as_str() == Some(&*path))
+    }))
 }
 
 #[cfg(test)]
