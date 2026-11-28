@@ -108,10 +108,22 @@ fn three(dir: &Path) -> (Arc<RelayCore>, Arc<RelayCore>, Arc<RelayCore>) {
     (phone, laptop, tablet)
 }
 
+/// What members wrote in the group, without its event lines.
 fn bodies(core: &RelayCore, group: &str) -> Vec<String> {
     core.group_messages(group)
         .unwrap()
         .into_iter()
+        .filter(|m| !m.is_event())
+        .map(|m| m.body)
+        .collect()
+}
+
+/// The group's event lines ("phone added tablet"), oldest first.
+fn events(core: &RelayCore, group: &str) -> Vec<String> {
+    core.group_messages(group)
+        .unwrap()
+        .into_iter()
+        .filter(|m| m.is_event())
         .map(|m| m.body)
         .collect()
 }
@@ -466,4 +478,71 @@ fn the_admin_leaving_hands_the_group_to_the_next_member() {
     let d = tablet.group_delivery(id.clone(), sent.id).unwrap();
     assert_eq!(d.of, 1);
     assert!(bodies(&phone, &id).is_empty());
+}
+
+#[test]
+fn what_changes_in_a_group_shows_as_lines_and_never_as_unread() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, laptop, tablet) = three(dir.path());
+    let (laptop_id, tablet_id) = (id_of(&laptop), id_of(&tablet));
+    let id = block_on(phone.create_group("Trip".into(), vec![laptop_id.clone()]))
+        .unwrap()
+        .id;
+    eventually("the group on the laptop", || in_group(&laptop, &id));
+    let folder = dir
+        .path()
+        .join("laptop-chat")
+        .to_string_lossy()
+        .into_owned();
+    let laptop_chat = ChatCore::with_memory_credentials(folder).unwrap();
+    Arc::clone(&laptop_chat).use_relay(Arc::clone(&laptop));
+    block_on(laptop_chat.list_conversations()).unwrap();
+
+    // Added: the tablet says something while it is in.
+    block_on(phone.add_group_members(id.clone(), vec![tablet_id.clone()])).unwrap();
+    eventually("the tablet in", || in_group(&tablet, &id));
+    block_on(tablet.send_group_message(&id, "hi all".into())).unwrap();
+    eventually("the tablet's message on the laptop", || {
+        bodies(&laptop, &id) == ["hi all"]
+    });
+    // Removed, then the admin leaves.
+    block_on(phone.remove_group_member(id.clone(), tablet_id.clone())).unwrap();
+    eventually("the tablet out", || !in_group(&tablet, &id));
+    block_on(phone.leave_group(id.clone())).unwrap();
+    let lines = [
+        "phone added tablet",
+        "phone removed tablet",
+        "phone left. You're now the admin",
+    ];
+    eventually("the lines on the laptop", || events(&laptop, &id) == lines);
+    assert_eq!(
+        events(&phone, &id),
+        [
+            "You added tablet",
+            "You removed tablet",
+            "You left. laptop is now the admin"
+        ]
+    );
+    assert_eq!(events(&tablet, &id), ["You were removed"]);
+
+    // In Chats they are lines, not messages: only the tablet's message
+    // is unread.
+    let conversation = format!("group:{id}");
+    eventually("the last line in Chats", || {
+        block_on(laptop_chat.list_conversations())
+            .unwrap()
+            .iter()
+            .find(|c| c.id == conversation)
+            .and_then(|c| c.last_message.as_ref())
+            .is_some_and(|m| m.is_event && m.body == lines[2])
+    });
+    let listed = block_on(laptop_chat.list_conversations()).unwrap();
+    let listed = listed.iter().find(|c| c.id == conversation).unwrap();
+    assert_eq!(listed.unread_count, 1);
+    let shown = block_on(laptop_chat.sync_messages(conversation.clone())).unwrap();
+    let kinds: Vec<(bool, bool)> = shown.iter().map(|m| (m.is_event, m.is_mine)).collect();
+    assert_eq!(
+        kinds,
+        [(true, false), (false, false), (true, false), (true, false)]
+    );
 }

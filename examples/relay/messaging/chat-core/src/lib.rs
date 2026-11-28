@@ -41,7 +41,7 @@ pub use http::{
 pub use memory::{InMemoryRepo, MEMORY_HEARTBEAT};
 pub use repo::{ChatRepo, OutgoingMessage, RemoteConversation, RemoteEvent, RemoteStream};
 pub use store::{ChatSnapshot, ChatStore, StoreError};
-pub use types::{ChatError, ChatEvent, Conversation, Message, MessageStatus};
+pub use types::{ChatError, ChatEvent, Conversation, Message, MessageStatus, EVENT_AUTHOR_ID};
 
 /// The storage engine compiled into this build, e.g. "SQLite 3.50.2".
 pub fn storage_engine() -> String {

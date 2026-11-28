@@ -187,6 +187,23 @@ member's mailbox expires after 7. Such a copy counts as not delivered.
   everyone.
 - Each message shows its sender's name. Under your own: "Delivered to 3 of
   4" until all have it.
+- **What changed shows in the conversation**, as a small centred line, as
+  Messages does: "Create added Tablet", "Create removed Tablet", "Phone
+  left", "Phone left. Create is now the admin", "Create renamed the group
+  to Weekend", "You left", "You were removed". Each device writes its own
+  lines: the admin from its own changes, a member from the updates and
+  leaves it takes (by comparing the group it had with the update). They
+  are rows of the conversation marked with chat-core's event author
+  (`relay:event`), never sent, never unread and never notified; the app
+  shows them as captions (`chat.event`), not bubbles. Members are named
+  as this device shows them (as in Group Info), and this device as
+  "You". A line's id comes from the group's version and what changed, so
+  an update taken twice adds nothing twice, and a member's message can't
+  use such an id. While this device is out of the group nothing that
+  changes in it is shown, until it is added again ("Create added you").
+  A member that leaves and is then left out of the admin's next update
+  shows once, as "Phone left"; if the update arrives first, it reads as a
+  removal.
 - On the command line: `relay group create NAME DEVICE...`,
   `relay group add|remove GROUP DEVICE`, `relay group leave GROUP`,
   `relay group send GROUP TEXT`, `relay groups`.

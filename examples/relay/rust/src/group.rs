@@ -28,6 +28,7 @@ use std::sync::{Arc, Weak};
 
 use chat_core::{
     ChatError, ChatRepo, Message, MessageStatus, OutgoingMessage, RemoteConversation, RemoteStream,
+    EVENT_AUTHOR_ID,
 };
 use forge_net::CancelHandle;
 use forge_runtime::{lock, now_ms};
@@ -54,6 +55,9 @@ const CHANGED_MEANWHILE: &str = "The group changed meanwhile: try again";
 /// How long a held message waits for the update that explains it.
 const HELD_FOR_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const PREFIX: &str = "group:";
+/// How an event line's id starts ([`Record::group_events`]). A member's
+/// message id never does, so a message can't take an event's place.
+const EVENT_ID: &str = "relay:event:";
 
 /// The conversation id of group `id` (32 hex characters).
 pub fn group_conversation(id: &str) -> String {
@@ -319,6 +323,7 @@ impl Record {
             GroupItem::Message { group, message } => {
                 if message.id.is_empty()
                     || message.id.chars().count() > crate::device_chat::MAX_ID_CHARS
+                    || message.id.starts_with(EVENT_ID)
                 {
                     return refuse("A message id that isn't usable");
                 }
@@ -396,6 +401,7 @@ impl Record {
                             // Already here: a retry.
                             return Ok(());
                         }
+                        let before = g.clone();
                         // Leaving is this device's own choice: an update
                         // the admin sent before it heard doesn't undo it.
                         let left_by_me = g.left_by_me && mine;
@@ -422,6 +428,13 @@ impl Record {
                             waiting,
                             ..update
                         };
+                        let after = g.clone();
+                        // What changed, as lines in the conversation; none
+                        // while this device stays out of the group.
+                        if !(before.left && after.left) {
+                            let events = self.group_events(&before, &after, me);
+                            add_group_events(c, &id, events)?;
+                        }
                     }
                     // Not added, or already removed before it arrived:
                     // nothing to keep.
@@ -469,13 +482,25 @@ impl Record {
                 self.release_held(c, &id, None)
             }
             GroupItem::Leave { group } => {
+                let Some(g) = self.group(&group) else {
+                    return Ok(());
+                };
+                let Some(member) = g.member(from).filter(|_| from != me) else {
+                    // Not a member (any more): a retry, say.
+                    return Ok(());
+                };
+                let line = (!g.left).then(|| {
+                    let name = self.shown_member(member, me);
+                    (
+                        format!("{}left:{from}", event_id(g)),
+                        format!("{name} left"),
+                    )
+                });
                 if let Some(g) = self.group_mut(&group) {
-                    if from != me && g.member(from).is_some() {
-                        g.members.retain(|m| m.endpoint_id != from);
-                        g.removed_at.insert(from.to_string(), now_ms());
-                    }
+                    g.members.retain(|m| m.endpoint_id != from);
+                    g.removed_at.insert(from.to_string(), now_ms());
                 }
-                Ok(())
+                add_group_events(c, &group, line.into_iter().collect())
             }
         }
     }
@@ -538,6 +563,86 @@ impl Record {
             self.add_group_message(c, id, &sender, &name, message, body, reply_to)?;
         }
         Ok(())
+    }
+
+    /// The name this device shows for group member `m`, as Group Info
+    /// does: "You" for itself, its own name for a trusted device here, else
+    /// the name the admin gave it.
+    fn shown_member(&self, m: &GroupMember, me: &str) -> String {
+        if m.endpoint_id == me {
+            return "You".into();
+        }
+        self.devices
+            .get(&m.endpoint_id)
+            .filter(|d| d.trust == SavedTrust::Trusted)
+            .map(|d| d.shown_name().to_string())
+            .unwrap_or_else(|| m.name.clone())
+    }
+
+    /// What changed from `before` to `after`, a change its admin made, as
+    /// event lines ("Create added Tablet", "Phone left. Create is now the
+    /// admin"): each with an id made from the version and what changed,
+    /// so taking the same update twice adds nothing twice.
+    pub(crate) fn group_events(
+        &self,
+        before: &SavedGroup,
+        after: &SavedGroup,
+        me: &str,
+    ) -> Vec<(String, String)> {
+        let name = |id: &str, roster: &SavedGroup| {
+            roster
+                .member(id)
+                .map(|m| self.shown_member(m, me))
+                .unwrap_or_else(|| "Someone".into())
+        };
+        let by = name(&before.admin, before);
+        let at = event_id(after);
+        let mut lines = Vec::new();
+        // The admin leaving, handing the group on.
+        let handed = after.admin != before.admin && after.member(&before.admin).is_none();
+        if handed {
+            let next = if after.admin == me {
+                "You're now the admin".to_string()
+            } else {
+                format!("{} is now the admin", name(&after.admin, after))
+            };
+            lines.push((
+                format!("{at}left:{}", before.admin),
+                format!("{by} left. {next}"),
+            ));
+        }
+        for m in &before.members {
+            if after.member(&m.endpoint_id).is_some() || (handed && m.endpoint_id == before.admin) {
+                continue;
+            }
+            let text = if m.endpoint_id == me {
+                "You were removed".to_string()
+            } else {
+                format!("{by} removed {}", self.shown_member(m, me))
+            };
+            lines.push((format!("{at}removed:{}", m.endpoint_id), text));
+        }
+        for m in &after.members {
+            if before.member(&m.endpoint_id).is_some() {
+                continue;
+            }
+            let who = if m.endpoint_id == me {
+                "you".to_string()
+            } else {
+                self.shown_member(m, me)
+            };
+            lines.push((
+                format!("{at}added:{}", m.endpoint_id),
+                format!("{by} added {who}"),
+            ));
+        }
+        if after.name != before.name {
+            lines.push((
+                format!("{at}renamed"),
+                format!("{by} renamed the group to {}", after.name),
+            ));
+        }
+        lines
     }
 
     /// Adds a member's message to the group's conversation, by the
@@ -1089,15 +1194,18 @@ impl RelayCore {
         let me = me.to_string();
         self.rt
             .command("leave-group", move |state| {
-                state.change(|r| {
+                state.change_with(|r, c| {
                     if let Some(g) = r.group_mut(&group) {
                         if g.admin == me && !g.left && g.others(&me).next().is_some() {
                             return Err(RelayError::Declined {
                                 reason: CHANGED_MEANWHILE.into(),
                             });
                         }
+                        let line = (!g.left)
+                            .then(|| (format!("{}left:{me}", event_id(g)), "You left".into()));
                         g.left = true;
                         g.left_by_me = true;
+                        add_group_events(c, &group, line.into_iter().collect())?;
                     }
                     for to in &others {
                         r.queue_message(
@@ -1137,7 +1245,13 @@ impl RelayCore {
         let (saved, firsts, to) = self
             .rt
             .command("change-group", move |state| {
-                state.change(|r| {
+                state.change_with(|r, c| {
+                    // What this change does, as lines in the conversation
+                    // (none for a new group).
+                    let events = r
+                        .group(&saved.id)
+                        .map(|before| r.group_events(before, &saved, &me))
+                        .unwrap_or_default();
                     match r.group_mut(&saved.id) {
                         // Made from the group as it was read: another
                         // change since then would be lost, so this one is
@@ -1168,6 +1282,7 @@ impl RelayCore {
                             ..saved.clone()
                         }),
                     }
+                    add_group_events(c, &saved.id, events)?;
                     let mut firsts = Vec::new();
                     for member in &to {
                         let delivery = new_id();
@@ -1249,6 +1364,33 @@ fn same_others(stored: &SavedGroup, saved: &SavedGroup, me: &str) -> bool {
         .others(me)
         .map(|m| &m.endpoint_id)
         .eq(saved.others(me).map(|m| &m.endpoint_id))
+}
+
+/// The start of the ids of the event lines for `g` at its version.
+fn event_id(g: &SavedGroup) -> String {
+    format!("{EVENT_ID}{}:", g.version)
+}
+
+/// Adds event lines `(id, text)` to group `group`'s conversation: local
+/// only, never sent, never unread ([`EVENT_AUTHOR_ID`]). A line already
+/// there (by id) isn't added again.
+pub(crate) fn add_group_events(
+    c: &mut Conversations<'_>,
+    group: &str,
+    lines: Vec<(String, String)>,
+) -> Result<(), RelayError> {
+    for (id, body) in lines {
+        c.add(
+            &group_conversation(group),
+            Message {
+                id,
+                author_id: EVENT_AUTHOR_ID.into(),
+                body,
+                ..Message::default()
+            },
+        )?;
+    }
+    Ok(())
 }
 
 fn no_group(id: &str) -> RelayError {
@@ -1485,6 +1627,24 @@ mod tests {
         }
     }
 
+    /// The messages members wrote in group `id`'s conversation, without
+    /// its event lines.
+    fn said(c: &forge_storage::rusqlite::Connection, id: &str) -> Result<Vec<Message>, RelayError> {
+        let all = crate::store::since(c, &group_conversation(id), None)?;
+        Ok(all.into_iter().filter(|m| !m.is_event()).collect())
+    }
+
+    /// The event lines in group `id`'s conversation, oldest first.
+    fn events(store: &crate::store::Store, id: &str) -> Vec<String> {
+        store
+            .read(|c| crate::store::since(c, &group_conversation(id), None))
+            .unwrap()
+            .into_iter()
+            .filter(|m| m.is_event())
+            .map(|m| m.body)
+            .collect()
+    }
+
     fn take(r: &mut Record, me: &str, from: &str, item: GroupItem) -> Result<(), RelayError> {
         let store = crate::store::Store::in_memory();
         store.write(|c| {
@@ -1708,9 +1868,7 @@ mod tests {
                 Ok::<_, RelayError>(())
             })
             .unwrap();
-        let messages = store
-            .read(|c| crate::store::since(c, &group_conversation(&id), None))
-            .unwrap();
+        let messages = store.read(|c| said(c, &id)).unwrap();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].body, "hello");
         assert_eq!(messages[0].author_id, "b");
@@ -1741,9 +1899,7 @@ mod tests {
                 Ok::<_, RelayError>(())
             })
             .unwrap();
-        let messages = store
-            .read(|c| crate::store::since(c, &group_conversation(&id), None))
-            .unwrap();
+        let messages = store.read(|c| said(c, &id)).unwrap();
         let bodies: Vec<&str> = messages.iter().map(|m| m.body.as_str()).collect();
         assert_eq!(bodies, ["early"]);
         let held = |store: &crate::store::Store| {
@@ -1785,9 +1941,7 @@ mod tests {
                 Ok::<_, RelayError>(())
             })
             .unwrap();
-        let messages = store
-            .read(|c| crate::store::since(c, &group_conversation(&id), None))
-            .unwrap();
+        let messages = store.read(|c| said(c, &id)).unwrap();
         let bodies: Vec<&str> = messages.iter().map(|m| m.body.as_str()).collect();
         assert_eq!(bodies, ["early", "spam"]);
         assert_eq!(held(&store), 0);
@@ -1827,7 +1981,7 @@ mod tests {
         write(&mut r, "b", msg("after removal"));
         write(&mut r, "a", GroupItem::Update(v1));
         let bodies: Vec<String> = store
-            .read(|c| crate::store::since(c, &group_conversation(&id), None))
+            .read(|c| said(c, &id))
             .unwrap()
             .into_iter()
             .map(|m| m.body)
@@ -1873,9 +2027,7 @@ mod tests {
         let mut forged = group("x", &["x", "me"], 1);
         forged.id = id.clone();
         assert!(write(&mut r, "x", GroupItem::Update(forged)).is_err());
-        let bodies = store
-            .read(|c| crate::store::since(c, &group_conversation(&id), None))
-            .unwrap();
+        let bodies = store.read(|c| said(c, &id)).unwrap();
         assert!(bodies.is_empty());
     }
 
@@ -2058,9 +2210,7 @@ mod tests {
             "a",
             GroupItem::Update(at(&["a", "b", "me"], 2, "F")),
         );
-        let shown = store
-            .read(|c| crate::store::since(c, &group_conversation(&id), None))
-            .unwrap();
+        let shown = store.read(|c| said(c, &id)).unwrap();
         assert!(shown.is_empty(), "sent after b went: never shown");
     }
 
@@ -2111,5 +2261,132 @@ mod tests {
         assert_eq!(conversation_group(&group_conversation(id)), Some(id));
         assert_eq!(conversation_group("group:../x"), None);
         assert_eq!(conversation_group("device:abc"), None);
+    }
+
+    #[test]
+    fn what_the_admin_changes_shows_as_lines_on_a_member_once() {
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let v1 = group("a", &["a", "b", "me"], 1);
+        let id = v1.id.clone();
+        let at = |admin: &str, members: &[&str], version: u64| {
+            let mut g = group(admin, members, version);
+            g.id = id.clone();
+            g
+        };
+        let write = |r: &mut Record, from: &str, item: GroupItem| {
+            store
+                .write(|c| {
+                    let mut cs = Conversations::new(c);
+                    r.take_group_item(&mut cs, "me", from, item)
+                })
+                .unwrap()
+        };
+        // A group new here: no line.
+        write(&mut r, "a", GroupItem::Update(v1));
+        assert!(events(&store, &id).is_empty());
+        let added = at("a", &["a", "b", "me", "c"], 2);
+        write(&mut r, "a", GroupItem::Update(added.clone()));
+        // The same update again (a retry) adds nothing.
+        write(&mut r, "a", GroupItem::Update(added));
+        write(
+            &mut r,
+            "a",
+            GroupItem::Update(at("a", &["a", "me", "c"], 3)),
+        );
+        write(
+            &mut r,
+            "a",
+            GroupItem::Update(at("a", &["a", "me", "c"], 4).renamed("Weekend")),
+        );
+        // A member leaving, twice.
+        let leave = || GroupItem::Leave { group: id.clone() };
+        write(&mut r, "c", leave());
+        write(&mut r, "c", leave());
+        // Named as this device shows them: "a" is the trusted device "A".
+        assert_eq!(
+            events(&store, &id),
+            [
+                "A added c",
+                "A removed b",
+                "A renamed the group to Weekend",
+                "c left",
+            ]
+        );
+        // The admin leaves, handing the group to this device.
+        write(
+            &mut r,
+            "a",
+            GroupItem::Update(at("me", &["me"], 5).renamed("Weekend")),
+        );
+        assert_eq!(
+            events(&store, &id).last().unwrap(),
+            "A left. You're now the admin"
+        );
+        // Lines never count as a member's message.
+        assert!(store.read(|c| said(c, &id)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_member_sees_its_own_removal_and_return_and_nothing_between() {
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let id = group("a", &[], 1).id;
+        let write = |r: &mut Record, item: GroupItem| {
+            store
+                .write(|c| {
+                    let mut cs = Conversations::new(c);
+                    r.take_group_item(&mut cs, "me", "a", item)
+                })
+                .unwrap()
+        };
+        write(&mut r, GroupItem::Update(group("a", &["a", "b", "me"], 1)));
+        write(&mut r, GroupItem::Update(group("a", &["a", "b"], 2)));
+        // Out of the group: what changes in it isn't shown.
+        write(&mut r, GroupItem::Update(group("a", &["a"], 3)));
+        write(&mut r, GroupItem::Update(group("a", &["a", "me"], 4)));
+        assert_eq!(events(&store, &id), ["You were removed", "A added you"]);
+    }
+
+    #[test]
+    fn the_admins_own_changes_read_as_its_own() {
+        let mut r = Record::default();
+        r.devices.trust("b", "Tablet", 1);
+        let before = group("me", &["me", "b", "c"], 1);
+        let mut after = group("me", &["me", "c"], 2).renamed("Weekend");
+        after.id = before.id.clone();
+        let lines: Vec<String> = r
+            .group_events(&before, &after, "me")
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+        assert_eq!(
+            lines,
+            ["You removed Tablet", "You renamed the group to Weekend"]
+        );
+        let handed = handed_over(&after, "me").unwrap();
+        let lines: Vec<String> = r
+            .group_events(&after, &handed, "me")
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+        assert_eq!(lines, ["You left. c is now the admin"]);
+    }
+
+    #[test]
+    fn a_message_cant_take_an_events_place() {
+        let mut r = paired_with_admin();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        take(&mut r, "me", "a", GroupItem::Update(g)).unwrap();
+        let fake = GroupItem::Message {
+            group: id,
+            message: PeerMessage {
+                id: format!("{EVENT_ID}2:renamed"),
+                body: "b renamed the group".into(),
+                reply_to: None,
+            },
+        };
+        assert!(take(&mut r, "me", "b", fake).is_err());
     }
 }

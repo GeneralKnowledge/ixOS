@@ -82,6 +82,11 @@ pub struct ChatMessage {
     /// Relay only: still sending, and waiting in its device's mailbox for
     /// that device to collect it (it wasn't reachable).
     pub in_mailbox: bool,
+    /// Not a message but what changed in the conversation ("Create added
+    /// Tablet"), written on this device only: show `body` as a centred
+    /// caption, with no author, bubble or menu. Never unread.
+    #[uniffi(default = false)]
+    pub is_event: bool,
 }
 
 /// A file a message carries.
@@ -381,6 +386,7 @@ pub(crate) fn message(m: chat_core::Message, user_id: &str) -> ChatMessage {
     reactions.sort_by_key(|r| std::cmp::Reverse(r.count));
     ChatMessage {
         is_mine: !user_id.is_empty() && m.author_id == user_id,
+        is_event: m.is_event(),
         reply_to: m.reply_to,
         edited: m.edited_at.is_some(),
         deleted: m.deleted,

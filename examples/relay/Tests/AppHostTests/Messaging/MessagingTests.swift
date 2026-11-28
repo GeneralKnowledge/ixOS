@@ -281,13 +281,33 @@ final class TranscriptTests: XCTestCase {
 
     private func message(
         _ id: String, by author: String, at minutes: Int64, mine: Bool = false,
-        status: ChatMessageStatus = .sent
+        status: ChatMessageStatus = .sent, event: Bool = false
     ) -> ChatMessage {
         ChatMessage(
             id: id, conversationId: "general", author: author, authorId: "id-\(author)",
             isMine: mine, body: id, sentAt: base + minutes * minute, status: status,
             replyTo: nil, edited: false, deleted: false, reactions: [], attachments: [],
-            inMailbox: false)
+            inMailbox: false, isEvent: event)
+    }
+
+    /// A group's change line is a caption between bubbles: it ends the
+    /// group before it and never counts as new.
+    func testAGroupsChangeLineIsACaptionNotAMessage() {
+        let messages = [
+            message("a1", by: "Ana", at: 0),
+            message("e1", by: "", at: 1, event: true),
+            message("a2", by: "Ana", at: 2),
+        ]
+        let rows = Transcript.rows(messages)
+        XCTAssertTrue(rows.contains {
+            if case .event(let line) = $0.kind { return line.id == "e1" }
+            return false
+        })
+        let place = places(rows)
+        XCTAssertNil(place["e1"])
+        XCTAssertEqual(place["a1"]?.endsGroup, true)
+        XCTAssertEqual(place["a2"]?.showsAuthor, true)
+        XCTAssertEqual(Transcript.unreadCount(messages, from: "e1"), 1)
     }
 
     private func places(_ rows: [Transcript.Row]) -> [String: Transcript.Place] {
