@@ -688,3 +688,92 @@ fn what_changes_in_a_group_shows_as_lines_and_never_as_unread() {
         [(true, false), (false, false), (true, false), (true, false)]
     );
 }
+
+/// A photo whose copies all ended unsent (both members were revoked while
+/// away) is "Not Delivered" in the group; trusted again, Try Again sends
+/// it from Relay's store to the members that don't have it, and each gets
+/// it once. Before, chat-core looked for it in its own store and failed it
+/// again.
+#[test]
+fn a_failed_group_photo_is_sent_again_by_try_again_and_arrives_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, laptop, tablet) = three(dir.path());
+    let (laptop_id, tablet_id) = (id_of(&laptop), id_of(&tablet));
+    let group =
+        block_on(phone.create_group("Pier".into(), vec![laptop_id.clone(), tablet_id.clone()]))
+            .unwrap();
+    let id = group.id.clone();
+    eventually("the group on the laptop and tablet", || {
+        in_group(&laptop, &id) && in_group(&tablet, &id)
+    });
+    let folder = dir.path().join("phone-chat").to_string_lossy().into_owned();
+    let phone_chat = ChatCore::with_memory_credentials(folder).unwrap();
+    Arc::clone(&phone_chat).use_relay(Arc::clone(&phone));
+    // Chats lists its conversations, as the app does on launch.
+    let listed = block_on(phone_chat.list_conversations()).unwrap();
+    assert!(listed.iter().any(|c| c.id == group.conversation_id));
+    drop(laptop);
+    drop(tablet);
+    std::thread::sleep(Duration::from_millis(500));
+
+    let staged = dir.path().join("3F2A-staged.jpg");
+    std::fs::write(&staged, b"not really a photo").unwrap();
+    let sent = block_on(phone_chat.send_files(
+        group.conversation_id.clone(),
+        String::new(),
+        None,
+        vec![relay_core::chat::ChatOutgoingFile {
+            path: staged.to_string_lossy().into_owned(),
+            name: "pier.jpg".into(),
+            mime: "image/jpeg".into(),
+        }],
+    ))
+    .unwrap();
+    assert_eq!(sent.status, ChatMessageStatus::Sending, "both copies wait");
+    block_on(phone.revoke_device(laptop_id.clone())).unwrap();
+    block_on(phone.revoke_device(tablet_id.clone())).unwrap();
+    let status = || {
+        block_on(phone_chat.sync_messages(group.conversation_id.clone()))
+            .unwrap()
+            .iter()
+            .find(|m| m.id == sent.id)
+            .map(|m| m.status)
+    };
+    eventually("the photo failed", || {
+        status() == Some(ChatMessageStatus::Failed)
+    });
+    std::fs::remove_file(&staged).unwrap();
+
+    block_on(phone.trust_device(laptop_id.clone())).unwrap();
+    block_on(phone.trust_device(tablet_id.clone())).unwrap();
+    let again = block_on(phone_chat.retry_message(sent.id.clone())).unwrap();
+    assert_eq!(again.id, sent.id);
+    assert_eq!(again.status, ChatMessageStatus::Sending, "queued again");
+    let laptop = device(dir.path(), "laptop");
+    let tablet = device(dir.path(), "tablet");
+    sees(&phone, &[&laptop, &tablet]);
+    sees(&laptop, &[&phone, &tablet]);
+    sees(&tablet, &[&phone, &laptop]);
+    for (core, name) in [(&laptop, "laptop"), (&tablet, "tablet")] {
+        eventually(&format!("the photo on the {name}"), || {
+            core.group_messages(&id).unwrap().len() == 1
+        });
+        let got = core.group_messages(&id).unwrap();
+        assert_eq!(got[0].id, sent.id);
+        let saved = core.device_attachment(&got[0].attachments[0].id).unwrap();
+        assert_eq!(std::fs::read(&saved).unwrap(), b"not really a photo");
+    }
+    eventually("delivered to both", || {
+        let d = phone.group_delivery(id.clone(), sent.id.clone()).unwrap();
+        (d.delivered, d.of) == (2, 2)
+    });
+    eventually("sent in Chats", || {
+        status() == Some(ChatMessageStatus::Sent)
+    });
+    // Sent now: another Try Again sends nothing more.
+    block_on(phone_chat.retry_message(sent.id.clone())).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    for core in [&laptop, &tablet] {
+        assert_eq!(core.group_messages(&id).unwrap().len(), 1, "once");
+    }
+}
