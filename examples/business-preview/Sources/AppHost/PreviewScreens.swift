@@ -49,7 +49,7 @@ private struct WebPage: Identifiable {
 }
 
 private enum PreviewTab: Hashable {
-    case home, services, visit
+    case home, shop, services, visit
 }
 
 /// What the screens can do: open a contact or the book button, copy a
@@ -77,13 +77,21 @@ private struct BusinessApp: View {
         let actions = Actions(open: openLink, copy: copy, show: { tab = $0 })
         TabView(selection: $tab) {
             screen { HomeScreen(business: business, actions: actions) }
-                .tabItem { Label("Home", systemImage: "house") }
+                .tabItem { Label("Home", systemImage: "house").accessibilityIdentifier("preview.tab.home") }
                 .tag(PreviewTab.home)
-            screen { ServicesScreen(business: business, actions: actions) }
-                .tabItem { Label(business.words.servicesTitle, systemImage: "list.bullet.rectangle") }
-                .tag(PreviewTab.services)
+            if !business.products.isEmpty {
+                screen { ShopScreen(business: business, actions: actions) }
+                    .tabItem { Label("Shop", systemImage: "bag").accessibilityIdentifier("preview.tab.shop") }
+                    .tag(PreviewTab.shop)
+            }
+            // A shop with nothing on the services list doesn't need the tab.
+            if !business.serviceGroups.isEmpty || business.products.isEmpty {
+                screen { ServicesScreen(business: business, actions: actions) }
+                    .tabItem { Label(business.words.servicesTitle, systemImage: "list.bullet.rectangle").accessibilityIdentifier("preview.tab.services") }
+                    .tag(PreviewTab.services)
+            }
             screen { VisitScreen(business: business, actions: actions) }
-                .tabItem { Label("Visit", systemImage: "mappin.and.ellipse") }
+                .tabItem { Label("Visit", systemImage: "mappin.and.ellipse").accessibilityIdentifier("preview.tab.visit") }
                 .tag(PreviewTab.visit)
         }
         .forgeTheme(BrandTheme.theme(business.brand))
@@ -353,6 +361,7 @@ private struct HomeScreen: View {
                     if let book = business.book {
                         BookButton(book: book, open: actions.open)
                     }
+                    shopShelf
                     featured
                     todayCard
                     if let description = business.description {
@@ -443,6 +452,26 @@ private struct HomeScreen: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("preview.home.service.\(index)")
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .scrollClipDisabled()
+            }
+        }
+    }
+
+    /// The first few products, each opening its page on their store.
+    @ViewBuilder
+    private var shopShelf: some View {
+        if !business.products.isEmpty {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                ForgeSectionHeader("Shop", actionTitle: "See All") { actions.show(.shop) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: theme.spacing.m) {
+                        ForEach(Array(business.products.prefix(8).enumerated()), id: \.offset) { index, product in
+                            ProductLink(business: business, product: product, actions: actions, width: 150)
+                                .accessibilityIdentifier("preview.home.product.\(index)")
                         }
                     }
                     .padding(.vertical, 4)
@@ -598,6 +627,260 @@ private struct BookButton: View {
         case .call: "Calls them."
         case .email: "Writes them an email."
         }
+    }
+}
+
+// MARK: Shop
+
+/// What they sell, as a photo grid, by the store's own product types when
+/// it has several. Each product opens a product page; buying happens on
+/// their store, never in the preview.
+private struct ShopScreen: View {
+    let business: BusinessView
+    let actions: Actions
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: theme.spacing.l) {
+                if business.productGroups.isEmpty {
+                    grid(Array(business.products.indices))
+                } else {
+                    ForEach(Array(business.productGroups.enumerated()), id: \.offset) { _, group in
+                        VStack(alignment: .leading, spacing: theme.spacing.s) {
+                            Text(group.name)
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(theme.colors.textPrimary)
+                                .accessibilityAddTraits(.isHeader)
+                            grid(group.products.map { Int($0) })
+                        }
+                    }
+                }
+                if business.hiddenPrices > 0 {
+                    Text("Some prices are shown once the business confirms them.")
+                        .font(.footnote)
+                        .foregroundStyle(theme.colors.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding()
+        }
+        .background(theme.colors.groupedBackground.ignoresSafeArea())
+        .navigationTitle("Shop")
+    }
+
+    private func grid(_ indexes: [Int]) -> some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 150), spacing: theme.spacing.m, alignment: .top)],
+            alignment: .leading, spacing: theme.spacing.l
+        ) {
+            ForEach(indexes, id: \.self) { index in
+                ProductLink(business: business, product: business.products[index], actions: actions, width: nil)
+                    .accessibilityIdentifier("preview.shop.product.\(index)")
+            }
+        }
+    }
+}
+
+/// A product tile that opens its product page.
+private struct ProductLink: View {
+    let business: BusinessView
+    let product: ProductView
+    let actions: Actions
+    let width: CGFloat?
+
+    var body: some View {
+        NavigationLink {
+            ProductPage(business: business, product: product, actions: actions)
+        } label: {
+            ProductTile(product: product, width: width)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([product.name, product.price, product.soldOut ? "Sold out" : nil]
+            .compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint("Shows its photos, options and details.")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// One product: its photos, price, options and description, and a way to
+/// buy it on their own store.
+private struct ProductPage: View {
+    let business: BusinessView
+    let product: ProductView
+    let actions: Actions
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: theme.spacing.l) {
+                photos
+                VStack(alignment: .leading, spacing: theme.spacing.s) {
+                    if let kind = product.productType {
+                        Text(kind)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(theme.colors.textSecondary)
+                    }
+                    Text(product.name)
+                        .font(.title2.bold())
+                        .foregroundStyle(theme.colors.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("preview.product.name")
+                    HStack(spacing: theme.spacing.s) {
+                        if let price = product.price {
+                            Text(price)
+                                .font(.title3.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(theme.colors.accent.text)
+                        }
+                        if product.soldOut {
+                            Text("Sold Out")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(theme.colors.surfaceRaised, in: Capsule())
+                        }
+                    }
+                }
+                if let url = product.url {
+                    Button {
+                        actions.open(url, true)
+                    } label: {
+                        Label("Buy on Their Store", systemImage: "bag")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(ForgeButtonStyle(.primary, expands: true))
+                    .accessibilityHint("Opens this product on \(business.name)'s own store.")
+                    .accessibilityIdentifier("preview.product.buy")
+                }
+                if !product.variants.isEmpty {
+                    ForgeCard {
+                        Text("Options")
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        VStack(spacing: 0) {
+                            ForEach(Array(product.variants.enumerated()), id: \.offset) { index, variant in
+                                if index > 0 { Divider() }
+                                VariantRow(variant: variant)
+                                    .accessibilityIdentifier("preview.product.variant.\(index)")
+                            }
+                        }
+                    }
+                }
+                if let description = product.description {
+                    ForgeCard {
+                        Text("Details")
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(description)
+                            .font(.body)
+                            .foregroundStyle(theme.colors.textPrimary)
+                    }
+                }
+                if let asOf = product.pricesAsOf {
+                    Text("\(asOf). The store has the current price.")
+                        .font(.footnote)
+                        .foregroundStyle(theme.colors.textSecondary)
+                }
+            }
+            .padding()
+        }
+        .background(theme.colors.groupedBackground.ignoresSafeArea())
+        .navigationTitle(product.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The photos to swipe through, or a placeholder when there are none.
+    @ViewBuilder
+    private var photos: some View {
+        if product.imagePaths.count > 1 {
+            ForgeThumbnail {
+                TabView {
+                    ForEach(product.imagePaths, id: \.self) { path in
+                        PackImage(path: path, width: 400, fit: true)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .always))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
+            }
+            .accessibilityLabel("\(product.imagePaths.count) photos of \(product.name)")
+            .accessibilityIdentifier("preview.product.photos")
+        } else {
+            ForgeThumbnail {
+                if let path = product.imagePaths.first {
+                    PackImage(path: path, width: 400, fit: true)
+                } else {
+                    ForgeThumbnailPlaceholder(.empty, systemImage: "bag")
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct VariantRow: View {
+    let variant: VariantView
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(variant.name)
+                .font(.body)
+                .foregroundStyle(variant.soldOut ? theme.colors.textSecondary : theme.colors.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if variant.soldOut {
+                Text("Sold Out")
+                    .font(.subheadline)
+                    .foregroundStyle(theme.colors.textSecondary)
+            }
+            if let price = variant.price {
+                Text(price)
+                    .font(.body.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(theme.colors.accent.text)
+            }
+        }
+        .padding(.vertical, theme.spacing.s)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ProductTile: View {
+    let product: ProductView
+    let width: CGFloat?
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            ForgeThumbnail {
+                if let path = product.imagePaths.first {
+                    PackImage(path: path, width: width ?? 200)
+                } else {
+                    ForgeThumbnailPlaceholder(.empty, systemImage: "bag")
+                }
+            }
+                .overlay(alignment: .topLeading) {
+                    if product.soldOut {
+                        Text("Sold Out")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding(8)
+                    }
+                }
+                .accessibilityHidden(true)
+            Text(product.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.colors.textPrimary)
+                .lineLimit(2, reservesSpace: true)
+            if let price = product.price {
+                Text(price)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(theme.colors.accent.text)
+            }
+        }
+        .frame(width: width)
+        .contentShape(Rectangle())
     }
 }
 

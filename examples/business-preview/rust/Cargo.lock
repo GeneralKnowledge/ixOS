@@ -129,7 +129,7 @@ dependencies = [
 [[package]]
 name = "business-profile"
 version = "0.1.0"
-source = "git+https://github.com/GeneralKnowledge/BusinessForge?rev=c573a2389fd5efaa3d9b5918b57b0dd3a64dc9ba#c573a2389fd5efaa3d9b5918b57b0dd3a64dc9ba"
+source = "git+https://github.com/GeneralKnowledge/BusinessForge?rev=003eee0a32bd731cef8f472f66593785d0bd3c6f#003eee0a32bd731cef8f472f66593785d0bd3c6f"
 dependencies = [
  "schemars",
  "serde",
