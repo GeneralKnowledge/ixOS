@@ -281,6 +281,36 @@ next radio step, before P0.
 Phone, Reuben, 28 November (Device Lab with #471): "The radio map is looking good" (checks 1-4 in general).
 Phone, Reuben, 28 November 19:21 (Device Lab 1.29931554, with #473's screen-point grouping): "The map is looking
 good" (general; check 5's steps, including rotate and tilt, not reported one by one).
+Phone, Reuben, 28 November 20:31 (same build): stacked pins open a list of their stations, station logos show,
+and tapping the station already playing keeps it playing ("That's all working"). Rotate and tilt not reported.
+
+## P0, as built (28 November)
+
+Speed, skip amounts and the place in long items. Rust keeps the settings and the rules; Swift plays them.
+
+- **Speed**: 50% to 200% (Rust's `playback_speeds`, nine steps), saved with the other listening settings and used
+  for everything that plays from the queue. Pitch stays the same (`spectral` time-pitch). The lock screen gets the
+  real rate, so its progress bar keeps pace. Gapless hand-over waits the right time at any speed. Now Playing >
+  More > **Speed**.
+- **Skip amounts**: back and forward each 5, 10, 15, 30, 45 or 60 seconds (Rust's `skip_amounts`; back 10 and
+  forward 30 to start). Now Playing has Skip Back and Skip Forward either side of Previous and Next, the compact
+  player's buttons use the same amounts, and so do the lock screen and headphones. Now Playing > More > **Skip
+  Amounts**.
+- **The place in long items**: an item 10 minutes or longer (`keeps_position`) carries on where it was left, even
+  after other songs or a restart. The place is kept whenever playback is (every 5 seconds while playing, and on
+  pause), forgotten once within 30 seconds of the end, and at most 200 items are kept. Songs always start from
+  the top. A restored queue's own position, or a seek before the item loads, wins.
+- **Not yet**: a per-podcast speed (P1), and live radio ignores speed (it is live).
+
+### P0 phone checks (about 5 minutes, Device Lab)
+
+1. Play a song. Now Playing > More > Speed > 1.5×: it plays faster at the same pitch, and the lock screen's
+   progress moves at that pace. Set it back to 1×.
+2. Now Playing > More > Skip Amounts: Back 15, Forward 45. The buttons beside Previous and Next show 15 and 45 and
+   move that far; the lock screen's skip buttons show the same amounts.
+3. Play an item over 10 minutes (an Internet Archive concert), go to about 5 minutes in, play another song, then
+   the long item again: it carries on near 5 minutes. Close and reopen the app: still there.
+4. With crossfade off (No Gap) and speed 1.25×, let one song run into the next: no gap and no overlap.
 
 ## Milestones
 
@@ -289,7 +319,7 @@ good" (general; check 5's steps, including rotate and tilt, not reported one by 
 | Gate | Owed Soundscape checks | Step 0 of Soundscape in [app-plan.md](../../../docs/app-plan.md#soundscape), the one list | Already written |
 | 1 | **L1 Live Radio** | Now Playing helper gets a live flag (framework PR). Radio Browser client in Rust (search; browse by country, language, genre; top stations; codec filter; station UUIDs), live-station play state, favourites and recents. Rust PR, then a screens PR (Discover section, Search results, Library "Stations", Live state in mini-player and Now Playing) | One MP3, one AAC and one HLS station, each played on the iPhone; a station from Japan and one from the UK; save one and replay it after a restart; lock screen shows it as live |
 | 2 | **L2 Live Radio, finished** | Re-resolve by UUID, failure memory, dead-stream message, codec check on connect, now-playing titles where sent, "Around the World" shelf, sleep timer on live, rejoin after interruptions, click-reporting setting | A phone call mid-stream; Wi-Fi to mobile data and back; a station that has stopped broadcasting; an unsupported-codec station refused clearly |
-| 3 | **P0 player features** | Speed (and the real rate on the lock screen), skip amounts, saved position per item (music benefits too) | Short listening check |
+| 3 | **P0 player features** (built 28 November, above) | Speed (and the real rate on the lock screen), skip amounts, saved position per item (music benefits too) | Short listening check (P0 phone checks above) |
 | 4 | **P1 Podcasts** (only when Reuben asks) | Soundscape's own feed handling (feed-rs), Apple search and feed addresses, optional Podcast Index (Keychain), subscriptions, episodes, stream and user-started download, played state, OPML. Tab review here | Subscribe to a fixture feed from the laptop and one real show; download, play offline, resume; a refused download shows its reason |
 | 5 | P2 to P4 | Download rules, gPodder sync, chapters and transcripts, as approved | As in android-ports.md |
 | Later | Feed extraction | Shared feed code into the framework, once podcasts and Commonplace's feeds have both passed on the phone | Both apps' feed checks again |

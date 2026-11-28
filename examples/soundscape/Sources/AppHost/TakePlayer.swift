@@ -113,6 +113,25 @@ final class TakePlayer {
     var crossfade: Double = 0 {
         didSet { cancelPrepared() }
     }
+    /// How fast everything plays; 1 is normal. Set from Rust's saved
+    /// setting (`playback_speed_percent`). Pitch stays the same.
+    var speed: Float = 1 {
+        didSet { applySpeed() }
+    }
+    /// How far Skip Back and Skip Forward move, in seconds, here and on
+    /// the lock screen. Set from Rust's saved setting (`skip_seconds`).
+    private(set) var skipBack: Double = 10
+    private(set) var skipForward: Double = 30
+    /// Where a long item was left (Rust's `resume_position`), asked when
+    /// one loads, so it carries on from there.
+    @ObservationIgnored var resumeAt: ((_ recordingId: String) -> Double?)?
+    /// Called with how far into the song playback is, whenever playback is
+    /// kept (`save`), for Rust to keep the place in long items
+    /// (`remember_position`).
+    @ObservationIgnored var onPosition: ((_ recordingId: String, _ seconds: Double, _ length: Double) -> Void)?
+    /// The place to carry on from, once the item loaded can seek. A seek
+    /// before then (a restored queue, a drag) wins.
+    @ObservationIgnored private var pendingResume: Double?
     /// How long before a song ends the next is loaded.
     static let prepareAhead: TimeInterval = 30
     /// How long before a song ends the next is started at the exact moment
@@ -260,6 +279,7 @@ final class TakePlayer {
         isPlaying = false
         time = 0
         duration = 0
+        pendingResume = nil
         artworkTask?.cancel()
         artwork = nil
         artworkUrl = nil
@@ -279,6 +299,7 @@ final class TakePlayer {
         time = 0
         duration = 0
         counted = false
+        pendingResume = b == nil ? resumeAt?(a.id) : nil
         playerA.replaceCurrentItem(with: Self.item(a.audioUrl))
         playerB.replaceCurrentItem(with: b.flatMap { Self.item($0.audioUrl) })
         applyVolumes()
@@ -291,6 +312,8 @@ final class TakePlayer {
         guard let url = URL(string: audioUrl) else { return nil }
         let item = AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 30
+        // Faster or slower without the voice going up or down.
+        item.audioTimePitchAlgorithm = .spectral
         return item
     }
 
@@ -398,6 +421,7 @@ final class TakePlayer {
         time = 0
         duration = 0
         counted = false
+        pendingResume = resumeAt?(next.id)
         failure = nil
         ending.pause()
         ending.replaceCurrentItem(with: nil)
@@ -632,6 +656,9 @@ final class TakePlayer {
         // `time` belongs to the song heard; a queue already on another song
         // (one loading, or just chosen) starts that song from the top.
         let heard = switching == nil && queueCurrent(queue: queue)?.recording.id == a?.id
+        if heard, let a, duration > 0, pendingResume == nil {
+            onPosition?(a.id, time, duration)
+        }
         onSave?(SavedPlayback(queue: queue, seconds: heard ? time : 0, savedMs: Int64(Date().timeIntervalSince1970 * 1000)))
     }
 
@@ -645,6 +672,7 @@ final class TakePlayer {
     }
 
     func seek(to seconds: Double) {
+        pendingResume = nil
         let target = CMTime(seconds: max(0, seconds), preferredTimescale: 600)
         playerA.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
         if isComparing {
@@ -656,6 +684,27 @@ final class TakePlayer {
 
     func skip(_ seconds: Double) {
         seek(to: min(max(0, time + seconds), duration > 0 ? duration : time + seconds))
+    }
+
+    /// Back or forward by the amounts set (`skipBack`, `skipForward`).
+    func skipBackward() { skip(-skipBack) }
+    func skipAhead() { skip(skipForward) }
+
+    /// Sets how far the skip buttons move, here and on the lock screen.
+    func setSkip(back: Double, forward: Double) {
+        skipBack = back
+        skipForward = forward
+        if nowPlaying.hasCommands { setUpRemoteCommands(replacing: true) }
+    }
+
+    /// Plays at `speed` from now on: the players' default rate (what
+    /// `play()` uses) and, while playing, the rate itself.
+    private func applySpeed() {
+        for player in players {
+            player.defaultRate = speed
+            if player.rate > 0 { player.rate = speed }
+        }
+        updateNowPlaying()
     }
 
     /// Switches which take you hear in a comparison, at the same moment.
@@ -700,6 +749,10 @@ final class TakePlayer {
             // The length is known only once the stream has started, after
             // the lock screen was first told about the song.
             duration = d
+            if let at = pendingResume {
+                pendingResume = nil
+                if at > 0, at < d { seek(to: at) }
+            }
             updateNowPlaying()
         }
         isBuffering = heard.timeControlStatus == .waitingToPlayAtSpecifiedRate
@@ -901,10 +954,12 @@ final class TakePlayer {
             // Starts the moment A's song ends, by the host clock, so there
             // is no gap.
             let left = (ending.currentItem?.duration.seconds ?? 0) - ending.currentTime().seconds
-            let wait = CMTime(seconds: left.isFinite ? max(0, left) : 0, preferredTimescale: 1_000_000_000)
+            // Media seconds left, heard at `speed`.
+            let wall = left.isFinite ? max(0, left) / Double(speed) : 0
+            let wait = CMTime(seconds: wall, preferredTimescale: 1_000_000_000)
             next.volume = 1
             next.automaticallyWaitsToMinimizeStalling = false
-            next.setRate(1, time: .zero, atHostTime: CMTimeAdd(CMClockGetTime(CMClockGetHostTimeClock()), wait))
+            next.setRate(speed, time: .zero, atHostTime: CMTimeAdd(CMClockGetTime(CMClockGetHostTimeClock()), wait))
             fadeLength = 0
         }
         self.prepared = nil
@@ -916,6 +971,7 @@ final class TakePlayer {
         queue = prepared.to
         duration = 0
         counted = false
+        pendingResume = resumeAt?(prepared.loaded.id)
         failure = nil
         observeEnds()
         loadArtwork(prepared.loaded.artworkUrl)
@@ -999,7 +1055,8 @@ final class TakePlayer {
             position: time,
             playing: isPlaying,
             queueIndex: isComparing ? nil : queue.map { Int($0.position) },
-            queueCount: isComparing ? nil : queue.map { $0.order.count }
+            queueCount: isComparing ? nil : queue.map { $0.order.count },
+            rate: Double(speed)
         ))
     }
 
@@ -1026,8 +1083,8 @@ final class TakePlayer {
 
     /// Puts the player's buttons on the lock screen and headphones on the
     /// first song after a stop; `stop()` takes them away again.
-    private func setUpRemoteCommands() {
-        guard !nowPlaying.hasCommands else { return }
+    private func setUpRemoteCommands(replacing: Bool = false) {
+        guard replacing || !nowPlaying.hasCommands else { return }
         nowPlaying.commands(.init(
             play: { [weak self] in self?.resume() },
             pause: { [weak self] in self?.pause() },
@@ -1043,7 +1100,8 @@ final class TakePlayer {
                 if self.isComparing { self.hear(self.active == .a ? .b : .a) } else { self.previous() }
             },
             seek: { [weak self] seconds in self?.seek(to: seconds) },
-            skipBackward: (interval: 10, run: { [weak self] in self?.skip(-10) })
+            skipBackward: (interval: skipBack, run: { [weak self] in self?.skipBackward() }),
+            skipForward: (interval: skipForward, run: { [weak self] in self?.skipAhead() })
         ))
     }
 }

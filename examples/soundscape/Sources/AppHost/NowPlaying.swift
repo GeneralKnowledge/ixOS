@@ -333,6 +333,8 @@ struct NowPlayingView: View {
             }
             Section {
                 SleepTimerMenu(player: player)
+                SpeedMenu(model: model, player: player)
+                SkipMenu(model: model, player: player)
                 if !player.isComparing {
                     CrossfadeMenu(model: model, player: player)
                 }
@@ -430,6 +432,9 @@ struct NowPlayingView: View {
 
     private var transport: some View {
         HStack {
+            TransportButton(systemImage: skipSymbol("gobackward", player.skipBack), size: 22,
+                            label: "Back \(Int(player.skipBack)) seconds",
+                            identifier: "nowPlayingSheet.skipBack") { player.skipBackward() }
             Spacer()
             TransportButton(systemImage: "backward.fill", size: 30, label: "Previous",
                             identifier: "nowPlayingSheet.previous") { player.previous() }
@@ -442,6 +447,9 @@ struct NowPlayingView: View {
                             identifier: "nowPlayingSheet.next") { player.next() }
                 .disabled(!player.hasNext)
             Spacer()
+            TransportButton(systemImage: skipSymbol("goforward", player.skipForward), size: 22,
+                            label: "Forward \(Int(player.skipForward)) seconds",
+                            identifier: "nowPlayingSheet.skipForward") { player.skipAhead() }
         }
         .padding(.vertical, 18)
         // The song asked for, loading while this one plays on.
@@ -616,8 +624,8 @@ private struct NowPlayingScrubber: View {
         .accessibilityValue("\(TakeFormat.time(shown)) of \(TakeFormat.time(player.duration))")
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: player.skip(10)
-            case .decrement: player.skip(-10)
+            case .increment: player.skipAhead()
+            case .decrement: player.skipBackward()
             @unknown default: break
             }
         }
