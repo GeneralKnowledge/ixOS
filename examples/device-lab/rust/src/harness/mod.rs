@@ -350,6 +350,10 @@ pub const SCRATCH_PROJECT: &str = "scratch";
 /// PL1a).
 pub const LADDER_FOLDER: &str = ".ladder";
 
+/// Ladder tasks added after PL1a moved the ladder into [`LADDER_FOLDER`].
+/// Add every new task's id here.
+const ADDED_AFTER_PL1A: &[&str] = &["t12-three-file-project", "h8-expenses"];
+
 /// Whether `name` is a ladder task's id (ignoring case), which a person's
 /// project may not be called.
 pub fn is_ladder_task(name: &str) -> bool {
@@ -360,8 +364,15 @@ pub fn is_ladder_task(name: &str) -> bool {
 /// Moves ladder projects left at the top of `projects` by builds before
 /// PL1a into [`LADDER_FOLDER`], once. Best effort: a folder that can't be
 /// moved stays where it is.
+///
+/// Only tasks that existed before PL1a: a later task was never saved at
+/// the top, so a top-level folder with its name is the person's own
+/// project (made before the name was reserved) and stays theirs.
 pub fn move_old_ladder_projects(projects: &Path) {
-    for task in evidence::ladder() {
+    for task in evidence::ladder()
+        .into_iter()
+        .filter(|task| !ADDED_AFTER_PL1A.contains(&task.id))
+    {
         let old = projects.join(task.id);
         let new = projects.join(LADDER_FOLDER).join(task.id);
         if old.is_dir() && !new.exists() {
