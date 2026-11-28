@@ -354,12 +354,36 @@ fn a_price_ladder_is_one_card_with_a_from_price() {
     let data = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
     let core = open(data.path());
-    import(&core, &folder(work.path(), &profile_text())).unwrap();
+    // The fixture's two lessons under one name, at two lengths and prices.
+    let mut profile: serde_json::Value = serde_json::from_str(&profile_text()).unwrap();
+    let services = profile["services"].as_array_mut().unwrap();
+    let name = services[0]["name"].clone();
+    services[1]["name"] = name;
+    for s in services.iter_mut() {
+        if let Some(price) = s.get_mut("price") {
+            price["verified"] = serde_json::Value::Bool(true);
+        }
+    }
+    let ladder = serde_json::to_string(&profile).unwrap();
+    import(&core, &folder(work.path(), &ladder)).unwrap();
     let shown = block_on(core.business("riding-school-example".into())).unwrap();
-    // Every service is in exactly one group, in the site's order.
-    let options: usize = shown.service_groups.iter().map(|g| g.options.len()).sum();
-    assert_eq!(options, shown.services.len());
-    assert_eq!(shown.service_groups[0].name, shown.services[0].name);
+    let first = &shown.service_groups[0];
+    assert_eq!(first.options.len(), 2, "{first:?}");
+    assert_eq!(shown.service_groups.len(), shown.services.len() - 1);
+    let prices: Vec<_> = first.options.iter().map(|o| o.price.clone()).collect();
+    assert!(prices.iter().all(Option::is_some), "{prices:?}");
+    let cheapest = prices
+        .iter()
+        .flatten()
+        .min_by(|a, b| {
+            let n = |p: &str| p.trim_start_matches('£').parse::<f64>().unwrap();
+            n(a).total_cmp(&n(b))
+        })
+        .unwrap();
+    assert_eq!(
+        first.price_summary.as_deref(),
+        Some(format!("from {cheapest}").as_str())
+    );
     // The fixture's Saturday hours come through as a span.
     assert_eq!(shown.open_spans.len(), 1);
     assert_eq!(shown.open_spans[0].weekday, 5);

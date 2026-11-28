@@ -620,7 +620,7 @@ private struct ServicesScreen: View {
                 ScrollView {
                     VStack(spacing: theme.spacing.m) {
                         ForEach(Array(business.serviceGroups.enumerated()), id: \.offset) { index, group in
-                            ServiceCard(group: group, book: business.book, open: actions.open)
+                            ServiceCard(group: group, index: index, book: business.book, open: actions.open)
                                 .accessibilityIdentifier("preview.service.\(index)")
                         }
                         if business.hiddenPrices > 0 {
@@ -642,6 +642,7 @@ private struct ServicesScreen: View {
 /// One service, with each length and price it comes in.
 private struct ServiceCard: View {
     let group: ServiceGroup
+    let index: Int
     let book: BookView?
     let open: (String, Bool) -> Void
     @Environment(\.forgeTheme) private var theme
@@ -680,6 +681,7 @@ private struct ServiceCard: View {
                 }
                 .buttonStyle(ForgeButtonStyle(.secondary, expands: true))
                 .accessibilityLabel("\(book.label): \(group.name)")
+                .accessibilityIdentifier("preview.service.\(index).book")
             }
         }
     }

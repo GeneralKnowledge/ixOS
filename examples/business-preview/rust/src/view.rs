@@ -380,21 +380,41 @@ pub fn open_status(spans: &[OpenSpan], weekday: u8, minute: u32) -> Option<OpenS
     if spans.is_empty() || weekday > 6 || minute >= 1440 {
         return None;
     }
-    let yesterday = (weekday + 6) % 7;
-    // Open now: a span today, or yesterday's that runs past midnight.
-    let current = spans
+    // Open now: on a week-long timeline (with last and next week's spans,
+    // so Sunday night runs into Monday), find the span holding now, then
+    // follow spans that touch or overlap it to where they really close.
+    const WEEK_MINUTES: u32 = 7 * 1440;
+    let now = u32::from(weekday) * 1440 + minute + WEEK_MINUTES;
+    let timeline: Vec<(u32, u32)> = (0..3)
+        .flat_map(|w| {
+            spans.iter().map(move |s| {
+                let start = w * WEEK_MINUTES + u32::from(s.weekday) * 1440;
+                (start + s.opens, start + s.closes)
+            })
+        })
+        .collect();
+    let holding = timeline
         .iter()
-        .filter(|s| s.weekday == weekday && s.opens <= minute && minute < s.closes)
-        .map(|s| s.closes - minute)
-        .chain(
-            spans
-                .iter()
-                .filter(|s| s.weekday == yesterday && minute + 1440 < s.closes)
-                .map(|s| s.closes - (minute + 1440)),
-        )
+        .filter(|(o, c)| *o <= now && now < *c)
+        .map(|&(_, c)| c)
         .max();
-    if let Some(left) = current {
-        let closes = clock(minute + left);
+    if let Some(mut end) = holding {
+        while let Some(later) = timeline
+            .iter()
+            .filter(|(o, c)| *o <= end && *c > end)
+            .map(|&(_, c)| c)
+            .max()
+        {
+            end = later;
+            if end - now >= WEEK_MINUTES {
+                return Some(OpenStatus {
+                    open: true,
+                    text: "Open 24 hours".into(),
+                });
+            }
+        }
+        let left = end - now;
+        let closes = clock(end);
         let text = if left <= 60 {
             format!("Closes soon, at {closes}")
         } else {
@@ -666,6 +686,29 @@ mod tests {
         let late = [span(4, 1080, 1560)];
         assert_eq!(
             open_status(&late, 5, 30).map(|s| s.text),
+            Some("Open until 02:00".into())
+        );
+        // A morning and an afternoon that meet are one opening.
+        let split = [span(0, 540, 720), span(0, 720, 1020)];
+        assert_eq!(
+            open_status(&split, 0, 690).map(|s| s.text),
+            Some("Open until 17:00".into())
+        );
+        // A lunch break is a real gap.
+        let lunch = [span(0, 540, 720), span(0, 780, 1020)];
+        assert_eq!(
+            open_status(&lunch, 0, 690).map(|s| s.text),
+            Some("Closes soon, at 12:00".into())
+        );
+        // Every day 00:00 to 24:00, and Sunday night into Monday.
+        let always: Vec<_> = (0..7).map(|d| span(d, 0, 1440)).collect();
+        assert_eq!(
+            open_status(&always, 6, 1430).map(|s| s.text),
+            Some("Open 24 hours".into())
+        );
+        let sunday_late = [span(6, 1200, 1440), span(0, 0, 120)];
+        assert_eq!(
+            open_status(&sunday_late, 6, 1380).map(|s| s.text),
             Some("Open until 02:00".into())
         );
     }
