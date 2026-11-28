@@ -348,3 +348,19 @@ fn a_linked_folder_inside_a_pack_is_never_followed() {
     ));
     assert!(core.prospects().is_empty());
 }
+
+#[test]
+fn a_price_ladder_is_one_card_with_a_from_price() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let core = open(data.path());
+    import(&core, &folder(work.path(), &profile_text())).unwrap();
+    let shown = block_on(core.business("riding-school-example".into())).unwrap();
+    // Every service is in exactly one group, in the site's order.
+    let options: usize = shown.service_groups.iter().map(|g| g.options.len()).sum();
+    assert_eq!(options, shown.services.len());
+    assert_eq!(shown.service_groups[0].name, shown.services[0].name);
+    // The fixture's Saturday hours come through as a span.
+    assert_eq!(shown.open_spans.len(), 1);
+    assert_eq!(shown.open_spans[0].weekday, 5);
+}

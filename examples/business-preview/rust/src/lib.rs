@@ -24,8 +24,8 @@ use serde::{Deserialize, Serialize};
 
 use pack::PackError;
 pub use view::{
-    BookKind, BookView, BusinessView, ContactKind, ContactView, DayHours, ServiceView, Words,
-    CONCEPT_LABEL,
+    BookKind, BookView, BusinessView, ContactKind, ContactView, DayHours, OpenSpan, OpenStatus,
+    ServiceGroup, ServiceOption, ServiceView, Words, CONCEPT_LABEL,
 };
 
 uniffi::setup_scaffolding!();
@@ -144,6 +144,17 @@ pub fn business_preview_concept_label() -> String {
 #[uniffi::export]
 pub fn business_preview_max_pack_bytes() -> u64 {
     pack::MAX_PACK_BYTES
+}
+
+/// Whether the business is open on `weekday` (0 is Monday) at `minute`
+/// past midnight, local time, in words. None when the site gives no hours.
+#[uniffi::export]
+pub fn business_preview_open_status(
+    spans: Vec<OpenSpan>,
+    weekday: u8,
+    minute: u32,
+) -> Option<OpenStatus> {
+    view::open_status(&spans, weekday, minute)
 }
 
 /// One business on the prospects list.

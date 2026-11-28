@@ -466,6 +466,22 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt8: FfiConverterPrimitive {
+    typealias FfiType = UInt8
+    typealias SwiftType = UInt8
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt8 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: UInt8, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
     typealias FfiType = UInt32
     typealias SwiftType = UInt32
@@ -1107,10 +1123,19 @@ public struct BusinessView: Equatable, Hashable {
     public var words: Words
     public var services: [ServiceView]
     /**
+     * The services with one name gathered into one card: "Private lesson"
+     * at 30 and 45 minutes is one group with two options.
+     */
+    public var serviceGroups: [ServiceGroup]
+    /**
      * Prices on the site that no person has checked yet, so not shown.
      */
     public var hiddenPrices: UInt32
     public var hours: [DayHours]
+    /**
+     * The same hours as spans, for working out whether they're open now.
+     */
+    public var openSpans: [OpenSpan]
     public var contact: [ContactView]
     public var book: BookView?
     /**
@@ -1135,8 +1160,15 @@ public struct BusinessView: Equatable, Hashable {
          * Where the logo and hero image are on the phone.
          */logoPath: String?, heroPath: String?, words: Words, services: [ServiceView], 
         /**
+         * The services with one name gathered into one card: "Private lesson"
+         * at 30 and 45 minutes is one group with two options.
+         */serviceGroups: [ServiceGroup], 
+        /**
          * Prices on the site that no person has checked yet, so not shown.
-         */hiddenPrices: UInt32, hours: [DayHours], contact: [ContactView], book: BookView?, 
+         */hiddenPrices: UInt32, hours: [DayHours], 
+        /**
+         * The same hours as spans, for working out whether they're open now.
+         */openSpans: [OpenSpan], contact: [ContactView], book: BookView?, 
         /**
          * `Some(CONCEPT_LABEL)` on every screen while the business hasn't agreed.
          */conceptLabel: String?) {
@@ -1152,8 +1184,10 @@ public struct BusinessView: Equatable, Hashable {
         self.heroPath = heroPath
         self.words = words
         self.services = services
+        self.serviceGroups = serviceGroups
         self.hiddenPrices = hiddenPrices
         self.hours = hours
+        self.openSpans = openSpans
         self.contact = contact
         self.book = book
         self.conceptLabel = conceptLabel
@@ -1187,8 +1221,10 @@ public struct FfiConverterTypeBusinessView: FfiConverterRustBuffer {
                 heroPath: FfiConverterOptionString.read(from: &buf), 
                 words: FfiConverterTypeWords.read(from: &buf), 
                 services: FfiConverterSequenceTypeServiceView.read(from: &buf), 
+                serviceGroups: FfiConverterSequenceTypeServiceGroup.read(from: &buf), 
                 hiddenPrices: FfiConverterUInt32.read(from: &buf), 
                 hours: FfiConverterSequenceTypeDayHours.read(from: &buf), 
+                openSpans: FfiConverterSequenceTypeOpenSpan.read(from: &buf), 
                 contact: FfiConverterSequenceTypeContactView.read(from: &buf), 
                 book: FfiConverterOptionTypeBookView.read(from: &buf), 
                 conceptLabel: FfiConverterOptionString.read(from: &buf)
@@ -1208,8 +1244,10 @@ public struct FfiConverterTypeBusinessView: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.heroPath, into: &buf)
         FfiConverterTypeWords.write(value.words, into: &buf)
         FfiConverterSequenceTypeServiceView.write(value.services, into: &buf)
+        FfiConverterSequenceTypeServiceGroup.write(value.serviceGroups, into: &buf)
         FfiConverterUInt32.write(value.hiddenPrices, into: &buf)
         FfiConverterSequenceTypeDayHours.write(value.hours, into: &buf)
+        FfiConverterSequenceTypeOpenSpan.write(value.openSpans, into: &buf)
         FfiConverterSequenceTypeContactView.write(value.contact, into: &buf)
         FfiConverterOptionTypeBookView.write(value.book, into: &buf)
         FfiConverterOptionString.write(value.conceptLabel, into: &buf)
@@ -1432,6 +1470,133 @@ public func FfiConverterTypeImported_lower(_ value: Imported) -> RustBuffer {
 
 
 /**
+ * One opening period: `weekday` 0 is Monday; minutes since midnight, and
+ * `closes` may pass 1440 for a period that runs past midnight.
+ */
+public struct OpenSpan: Equatable, Hashable {
+    public var weekday: UInt8
+    public var opens: UInt32
+    public var closes: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(weekday: UInt8, opens: UInt32, closes: UInt32) {
+        self.weekday = weekday
+        self.opens = opens
+        self.closes = closes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OpenSpan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOpenSpan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OpenSpan {
+        return
+            try OpenSpan(
+                weekday: FfiConverterUInt8.read(from: &buf), 
+                opens: FfiConverterUInt32.read(from: &buf), 
+                closes: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OpenSpan, into buf: inout [UInt8]) {
+        FfiConverterUInt8.write(value.weekday, into: &buf)
+        FfiConverterUInt32.write(value.opens, into: &buf)
+        FfiConverterUInt32.write(value.closes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpenSpan_lift(_ buf: RustBuffer) throws -> OpenSpan {
+    return try FfiConverterTypeOpenSpan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpenSpan_lower(_ value: OpenSpan) -> RustBuffer {
+    return FfiConverterTypeOpenSpan.lower(value)
+}
+
+
+/**
+ * Whether the business is open at a moment, in words.
+ */
+public struct OpenStatus: Equatable, Hashable {
+    public var `open`: Bool
+    /**
+     * "Open until 19:00", "Closes soon, at 19:00", "Opens at 10:00",
+     * "Opens tomorrow at 09:00", "Opens Wednesday at 10:00".
+     */
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(`open`: Bool, 
+        /**
+         * "Open until 19:00", "Closes soon, at 19:00", "Opens at 10:00",
+         * "Opens tomorrow at 09:00", "Opens Wednesday at 10:00".
+         */text: String) {
+        self.`open` = `open`
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OpenStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOpenStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OpenStatus {
+        return
+            try OpenStatus(
+                open: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OpenStatus, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.`open`, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpenStatus_lift(_ buf: RustBuffer) throws -> OpenStatus {
+    return try FfiConverterTypeOpenStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpenStatus_lower(_ value: OpenStatus) -> RustBuffer {
+    return FfiConverterTypeOpenStatus.lower(value)
+}
+
+
+/**
  * One business on the prospects list.
  */
 public struct Prospect: Equatable, Hashable {
@@ -1525,6 +1690,162 @@ public func FfiConverterTypeProspect_lift(_ buf: RustBuffer) throws -> Prospect 
 #endif
 public func FfiConverterTypeProspect_lower(_ value: Prospect) -> RustBuffer {
     return FfiConverterTypeProspect.lower(value)
+}
+
+
+/**
+ * Services that share a name, shown as one card.
+ */
+public struct ServiceGroup: Equatable, Hashable {
+    public var name: String
+    /**
+     * Notes every option shares.
+     */
+    public var notes: String?
+    public var options: [ServiceOption]
+    /**
+     * "£27.50" for one price, "from £27.50" for several, None without one.
+     */
+    public var priceSummary: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, 
+        /**
+         * Notes every option shares.
+         */notes: String?, options: [ServiceOption], 
+        /**
+         * "£27.50" for one price, "from £27.50" for several, None without one.
+         */priceSummary: String?) {
+        self.name = name
+        self.notes = notes
+        self.options = options
+        self.priceSummary = priceSummary
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ServiceGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeServiceGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ServiceGroup {
+        return
+            try ServiceGroup(
+                name: FfiConverterString.read(from: &buf), 
+                notes: FfiConverterOptionString.read(from: &buf), 
+                options: FfiConverterSequenceTypeServiceOption.read(from: &buf), 
+                priceSummary: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ServiceGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.notes, into: &buf)
+        FfiConverterSequenceTypeServiceOption.write(value.options, into: &buf)
+        FfiConverterOptionString.write(value.priceSummary, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServiceGroup_lift(_ buf: RustBuffer) throws -> ServiceGroup {
+    return try FfiConverterTypeServiceGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServiceGroup_lower(_ value: ServiceGroup) -> RustBuffer {
+    return FfiConverterTypeServiceGroup.lower(value)
+}
+
+
+/**
+ * One way to take a service: a length and its price.
+ */
+public struct ServiceOption: Equatable, Hashable {
+    /**
+     * "30 min", or None when the site gives no length.
+     */
+    public var duration: String?
+    /**
+     * Only when a person has verified it.
+     */
+    public var price: String?
+    /**
+     * Notes that belong to this option only.
+     */
+    public var notes: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * "30 min", or None when the site gives no length.
+         */duration: String?, 
+        /**
+         * Only when a person has verified it.
+         */price: String?, 
+        /**
+         * Notes that belong to this option only.
+         */notes: String?) {
+        self.duration = duration
+        self.price = price
+        self.notes = notes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ServiceOption: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeServiceOption: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ServiceOption {
+        return
+            try ServiceOption(
+                duration: FfiConverterOptionString.read(from: &buf), 
+                price: FfiConverterOptionString.read(from: &buf), 
+                notes: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ServiceOption, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.duration, into: &buf)
+        FfiConverterOptionString.write(value.price, into: &buf)
+        FfiConverterOptionString.write(value.notes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServiceOption_lift(_ buf: RustBuffer) throws -> ServiceOption {
+    return try FfiConverterTypeServiceOption.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeServiceOption_lower(_ value: ServiceOption) -> RustBuffer {
+    return FfiConverterTypeServiceOption.lower(value)
 }
 
 
@@ -2134,6 +2455,30 @@ fileprivate struct FfiConverterOptionTypeBrandColors: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeOpenStatus: FfiConverterRustBuffer {
+    typealias SwiftType = OpenStatus?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeOpenStatus.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeOpenStatus.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -2209,6 +2554,31 @@ fileprivate struct FfiConverterSequenceTypeDayHours: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeOpenSpan: FfiConverterRustBuffer {
+    typealias SwiftType = [OpenSpan]
+
+    public static func write(_ value: [OpenSpan], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOpenSpan.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OpenSpan] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OpenSpan]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOpenSpan.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeProspect: FfiConverterRustBuffer {
     typealias SwiftType = [Prospect]
 
@@ -2226,6 +2596,56 @@ fileprivate struct FfiConverterSequenceTypeProspect: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeProspect.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeServiceGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [ServiceGroup]
+
+    public static func write(_ value: [ServiceGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeServiceGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ServiceGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ServiceGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeServiceGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeServiceOption: FfiConverterRustBuffer {
+    typealias SwiftType = [ServiceOption]
+
+    public static func write(_ value: [ServiceOption], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeServiceOption.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ServiceOption] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ServiceOption]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeServiceOption.read(from: &buf))
         }
         return seq
     }
@@ -2336,6 +2756,20 @@ public func businessPreviewMaxPackBytes() -> UInt64  {
 })
 }
 /**
+ * Whether the business is open on `weekday` (0 is Monday) at `minute`
+ * past midnight, local time, in words. None when the site gives no hours.
+ */
+public func businessPreviewOpenStatus(spans: [OpenSpan], weekday: UInt8, minute: UInt32) -> OpenStatus?  {
+    return try!  FfiConverterOptionTypeOpenStatus.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_business_preview_core_fn_func_business_preview_open_status(
+        FfiConverterSequenceTypeOpenSpan.lower(spans),
+        FfiConverterUInt8.lower(weekday),
+        FfiConverterUInt32.lower(minute),uniffiCallStatus
+    )
+})
+}
+/**
  * Checks an address typed to download a pack from, and returns it as the
  * download should use it. Packs come over https only.
  */
@@ -2370,6 +2804,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_business_preview_core_checksum_func_business_preview_max_pack_bytes() != 33478) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_business_preview_core_checksum_func_business_preview_open_status() != 33985) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_business_preview_core_checksum_func_business_preview_pack_address() != 43583) {
