@@ -162,7 +162,14 @@ final class StretchPlayer {
         songPosition = seconds
         feed.restart(at: seconds)
         if phase == .ended {
-            if !engine.isRunning { try? engine.start() }
+            if !engine.isRunning {
+                do {
+                    try engine.start()
+                } catch {
+                    fail(StretchSource.message(error))
+                    return
+                }
+            }
             feed.node.play()
             phase = .playing
             updateLockScreen()
