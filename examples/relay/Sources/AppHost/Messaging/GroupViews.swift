@@ -156,7 +156,11 @@ struct GroupInfoView: View {
                     Button("Leave Group", role: .destructive) { leave() }
                         .accessibilityIdentifier("groupInfo.leaveConfirm")
                 } message: {
-                    Text("You won't get its messages any more. The conversation stays on this device.")
+                    if let next = nextAdmin {
+                        Text("You won't get its messages any more, and \(next) becomes its admin. The conversation stays on this device.")
+                    } else {
+                        Text("You won't get its messages any more. The conversation stays on this device.")
+                    }
                 }
                 .confirmationDialog(
                     "Delete this conversation?", isPresented: $confirmingDelete, titleVisibility: .visible
@@ -167,6 +171,13 @@ struct GroupInfoView: View {
                     Text("Its messages are deleted from this device.")
                 }
         }
+    }
+
+    /// Who becomes admin when this device, the admin, leaves: the next
+    /// member in the list (Relay hands the group over the same way).
+    private var nextAdmin: String? {
+        guard let group, group.isAdmin else { return nil }
+        return group.members.first { !$0.isMe }?.name
     }
 
     @ViewBuilder private var content: some View {

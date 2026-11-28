@@ -980,13 +980,10 @@ struct SpeedMenu: View {
     var body: some View {
         Menu {
             Picker("Speed", selection: Binding(
-                get: { model.speedPercent },
+                get: { UInt32((player.speed * 100).rounded()) },
                 set: { percent in
                     player.speed = Float(percent) / 100
-                    Task {
-                        await model.setSpeed(percent)
-                        player.speed = Float(model.speedPercent) / 100
-                    }
+                    Task { await model.setSpeed(percent) }
                 }
             )) {
                 ForEach(model.offeredSpeeds, id: \.self) { percent in
@@ -1007,19 +1004,19 @@ struct SkipMenu: View {
     let model: ListenModel
     let player: TakePlayer
 
+    /// The player holds both amounts at once, so a second pick while the
+    /// first still saves keeps the first (the model's copy updates only
+    /// when a save returns). Saves run in order in Rust.
     private func save(back: UInt32, forward: UInt32) {
         player.setSkip(back: Double(back), forward: Double(forward))
-        Task {
-            await model.setSkip(back: back, forward: forward)
-            player.setSkip(back: Double(model.skip.back), forward: Double(model.skip.forward))
-        }
+        Task { await model.setSkip(back: back, forward: forward) }
     }
 
     var body: some View {
         Menu {
             Picker("Skip Back", selection: Binding(
-                get: { model.skip.back },
-                set: { save(back: $0, forward: model.skip.forward) }
+                get: { UInt32(player.skipBack) },
+                set: { save(back: $0, forward: UInt32(player.skipForward)) }
             )) {
                 ForEach(model.offeredSkips, id: \.self) { seconds in
                     Text("Back \(seconds) Seconds").tag(seconds)
@@ -1027,8 +1024,8 @@ struct SkipMenu: View {
                 }
             }
             Picker("Skip Forward", selection: Binding(
-                get: { model.skip.forward },
-                set: { save(back: model.skip.back, forward: $0) }
+                get: { UInt32(player.skipForward) },
+                set: { save(back: UInt32(player.skipBack), forward: $0) }
             )) {
                 ForEach(model.offeredSkips, id: \.self) { seconds in
                     Text("Forward \(seconds) Seconds").tag(seconds)
@@ -1038,7 +1035,7 @@ struct SkipMenu: View {
         } label: {
             Label("Skip Amounts", systemImage: "arrow.uturn.forward")
         }
-        .accessibilityValue("Back \(model.skip.back) seconds, forward \(model.skip.forward) seconds")
+        .accessibilityValue("Back \(Int(player.skipBack)) seconds, forward \(Int(player.skipForward)) seconds")
         .accessibilityIdentifier("nowPlayingSheet.skipAmounts")
     }
 }

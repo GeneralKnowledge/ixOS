@@ -22,6 +22,7 @@ pub mod plan;
 mod prompt;
 pub mod python_lab;
 pub mod samples;
+mod settings;
 #[cfg(test)]
 mod tests;
 
@@ -86,6 +87,11 @@ pub trait Environment: Send + Sync {
     fn checkpoint(&self, name: &str) -> std::io::Result<()>;
     /// Puts the workspace back as the checkpoint `name` kept it.
     fn restore(&self, name: &str) -> std::io::Result<()>;
+    /// Whether Python may reach the internet here (off unless the person
+    /// turned it on for the project, H7).
+    fn network(&self) -> bool {
+        false
+    }
 }
 
 /// A model the harness can drive, implemented by the host (iOS: llama.cpp's
@@ -496,6 +502,37 @@ impl BonsaiHarness {
         }
     }
 
+    /// Whether Python may reach the internet in the person's project
+    /// `name`. Off unless they turned it on (H7).
+    pub fn project_network(&self, name: String) -> Result<bool, HarnessError> {
+        let (_, root) = self.project_root(&name)?;
+        Ok(settings::read(&root).network)
+    }
+
+    /// Turns the network on or off for the person's project `name`. Only
+    /// the person does this, from the screen; the model has no tool for
+    /// it. Not while a task runs, so a run never changes under itself.
+    pub fn set_project_network(&self, name: String, allow: bool) -> Result<(), HarnessError> {
+        let (_, root) = self.project_root(&name)?;
+        let state = lock(&self.shared.state);
+        if state.running {
+            return Err(HarnessError::Busy);
+        }
+        if !root.is_dir() {
+            return Err(HarnessError::Storage {
+                reason: format!("There is no project called {name}."),
+            });
+        }
+        let mut current = settings::read(&root);
+        current.network = allow;
+        settings::write(&root, &current).map_err(|err| HarnessError::Storage {
+            reason: format!("Could not save the project's settings: {err}"),
+        })?;
+        drop(state);
+        logging::info!(target: "harness", "network {} for a project", if allow { "on" } else { "off" });
+        Ok(())
+    }
+
     /// Whether a plan waits for the person's approval before it runs.
     pub fn set_approve_plans(&self, approve: bool) {
         lock(&self.shared.state).approve_plans = approve;
@@ -830,6 +867,20 @@ impl BonsaiHarness {
         Ok((name, root))
     }
 
+    /// The lab for a project the person works in, with the network as
+    /// they set it for that project (off unless they turned it on, H7).
+    /// A ladder task's project never has the setting, so its network
+    /// stays off.
+    fn project_lab(&self, root: PathBuf) -> PythonLab {
+        let network = settings::read(&root).network;
+        PythonLab::new(
+            root,
+            Arc::clone(&self.python),
+            Duration::from_secs(self.limits.run_seconds.into()),
+        )
+        .with_network(network)
+    }
+
     /// A ladder task's project, under [`LADDER_FOLDER`].
     fn ladder_root(&self, id: &str) -> Result<PathBuf, HarnessError> {
         calls::check_path(id).map_err(|reason| HarnessError::Storage { reason })?;
@@ -912,11 +963,6 @@ impl BonsaiHarness {
                 reason: format!("There is no project called {project} any more. Choose another."),
             });
         }
-        let lab = PythonLab::new(
-            root.clone(),
-            Arc::clone(&self.python),
-            Duration::from_secs(self.limits.run_seconds.into()),
-        );
         self.claim()?;
         if let Err(err) = std::fs::create_dir_all(&root) {
             self.release();
@@ -924,6 +970,9 @@ impl BonsaiHarness {
                 reason: err.to_string(),
             });
         }
+        // Read the network setting only once the harness is claimed, so a
+        // switch turned off before now always applies to this run.
+        let lab = self.project_lab(root.clone());
         let job = match kind {
             // Each planned task carries its own checks.
             RequestKind::Plan => Job::Plan {
@@ -1013,11 +1062,7 @@ impl BonsaiHarness {
         // leaves a plan to resume, not a question to answer again.
         lock(&self.shared.state).entries.push(entry);
         let brain = Self::resume_brain(model, &project, &view);
-        let lab = PythonLab::new(
-            root,
-            Arc::clone(&self.python),
-            Duration::from_secs(self.limits.run_seconds.into()),
-        );
+        let lab = self.project_lab(root);
         self.launch(
             brain,
             Arc::new(lab),
@@ -1040,11 +1085,7 @@ impl BonsaiHarness {
     ) -> Result<(), HarnessError> {
         let (project, root, view) = self.claim_plan(PlanView::can_continue)?;
         let brain = brain(&project, &view);
-        let lab = PythonLab::new(
-            root,
-            Arc::clone(&self.python),
-            Duration::from_secs(self.limits.run_seconds.into()),
-        );
+        let lab = self.project_lab(root);
         self.launch(
             brain,
             Arc::new(lab),
@@ -1577,7 +1618,14 @@ impl Run {
                     format!("{} plans in a row couldn't be used.", refused.len()),
                 ));
             }
-            let messages = plan::messages(request, &overview, &earlier, progress, &refused);
+            let messages = plan::messages(
+                request,
+                &overview,
+                &earlier,
+                progress,
+                &refused,
+                self.environment.network(),
+            );
             let (text, model_ms) = self.ask(messages, &grammar)?;
             match plan::parse(&text, &done) {
                 Ok((thought, tasks)) => {
@@ -1865,7 +1913,7 @@ impl Run {
     ) -> Result<End, End> {
         let tools = with_finish(&self.environment.tools());
         let grammar = calls::grammar(&tools);
-        let system = prompt::instructions(&tools);
+        let system = prompt::instructions(&tools, self.environment.network());
         let overview = self.environment.overview();
         let earlier = {
             let state = lock(&self.shared.state);

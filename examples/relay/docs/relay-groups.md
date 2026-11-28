@@ -70,7 +70,7 @@ the same on every member's device:
 |---|---|
 | `id` | 16 random bytes, chosen by the creator; the conversation is `group:<hex>` |
 | `name` | Shown in Chats; the admin can rename it |
-| `admin` | The endpoint id of the device that created it |
+| `admin` | The endpoint id of the device that changes it: its creator, until that one leaves |
 | `members` | Endpoint id and display name of each member, the admin included |
 | `version` | Raised by one on every change; a member keeps the highest version it was sent |
 
@@ -79,6 +79,35 @@ Only the admin changes the group: it sends the whole record, as
 renames. A member accepts an update only from the admin, and only with a
 higher version than it has. A member can always leave: it tells everyone,
 and the admin's next update leaves it out.
+
+**The admin leaving.** So a group always has someone who can add, remove
+and rename, the admin's Leave Group hands it on: one update, a version
+on, naming the next member in the list (the one in the group longest) as
+admin and leaving the old admin out. Members take it because it comes
+from the admin they have; after it, only the new admin's updates count.
+A group new to a device must come from the admin it names. Leave Group
+on the iPhone says who becomes admin. A lone admin just leaves.
+
+- The handover reaches every remaining member, including ones only the
+  group made contacts of: leaving doesn't stop it.
+- The successor is chosen in the same step that saves the handover; if a
+  member left since the group was read, it is chosen again.
+- Two handovers can arrive out of order (A to B, then B to C, with C
+  hearing B first). A newer update from a member that isn't admin yet
+  waits (at most 8 per group) and is taken once a handover makes its
+  sender admin. When full, the lowest version goes, so a newer handover
+  isn't pushed out by older updates that came after it.
+- A handover from a paired device can come before the group itself (by
+  mailbox): it waits, and is taken as soon as the group arrives.
+- A member leaving rechecks, as it commits, whether a handover has made
+  it admin meanwhile; if so it hands over instead. If the handover comes
+  after it left (the two crossed), it hands the group on as soon as it
+  takes it, and the others keep it listed until that arrives.
+- A device that handed a group over and is later added back by the new
+  admin is a member again.
+- An older update arriving late explains held messages only if its admin
+  is one this device has had: an update can't make its sender admin by
+  naming it.
 
 **Who can be added.** The admin picks members from its own trusted people
 and devices, so every member was paired with the admin by word code.

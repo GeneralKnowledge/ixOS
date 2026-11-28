@@ -715,9 +715,112 @@ impl RelayCore {
     }
 }
 
+/// Try Again on a photo or file in a device conversation
+/// (`ChatCore::retry_message`).
+impl RelayCore {
+    /// Sends our files message `message_id` to `endpoint_id` again after
+    /// it failed: it is Queued again, with its content back in the blob
+    /// store ([`restore_attachment`](RelayCore::restore_attachment)), under
+    /// the delivery id it had, which its message id is made of on both
+    /// sides, so the device keeps it once. One that isn't Failed comes
+    /// back as it is.
+    pub(crate) async fn retry_device_files(
+        &self,
+        endpoint_id: &str,
+        message_id: &str,
+    ) -> Result<Message, RelayError> {
+        let log = self.peer_logs.get(endpoint_id)?;
+        let message = log.get(message_id)?.ok_or_else(|| RelayError::File {
+            reason: "that message is no longer here".into(),
+        })?;
+        let (Some(delivery), [attachment], true) = (
+            files_delivery(message_id),
+            message.attachments.as_slice(),
+            message.author_id == ME,
+        ) else {
+            return Err(RelayError::File {
+                reason: "only our own files can be sent again".into(),
+            });
+        };
+        if message.status != MessageStatus::Failed {
+            return Ok(message);
+        }
+        self.trusted(endpoint_id)?;
+        let offer = self
+            .restore_attachment(endpoint_id, attachment, &[delivery])
+            .await?;
+        let file = log.file(&attachment.id);
+        let item = crate::record::SavedItem::File {
+            name: attachment.name.clone(),
+            size: attachment.size,
+            file: file.map(|p| p.to_string_lossy().into_owned()),
+        };
+        let payload = crate::outbox::Payload::files(&offer);
+        let (to, id) = (endpoint_id.to_string(), message_id.to_string());
+        let queued = self
+            .rt
+            .command("retry-files", move |state| {
+                state.change_with(|r, c| {
+                    let trusted = r
+                        .devices
+                        .get(&to)
+                        .is_some_and(|d| d.trust == crate::trust::SavedTrust::Trusted);
+                    if !trusted {
+                        return Err(RelayError::UnknownPeer { id: to });
+                    }
+                    let found = c.get(&to, &id)?.ok_or_else(|| RelayError::File {
+                        reason: "that message is no longer here".into(),
+                    })?;
+                    // Sent again meanwhile: on its way already.
+                    if found.status != MessageStatus::Failed
+                        || r.delivery(&crate::hex::hex(&delivery)).is_some()
+                    {
+                        return Ok((found, false));
+                    }
+                    c.set_status(&to, &id, MessageStatus::Queued)?;
+                    r.queue(&delivery, &to, item, payload, forge_runtime::now_ms());
+                    Ok((c.get(&to, &id)?.unwrap_or(found), true))
+                })
+            })
+            .await;
+        if let Ok((message, true)) = queued {
+            self.wake(endpoint_id);
+            return Ok(message);
+        }
+        // Nothing was queued: the content's tag can go, unless another
+        // retry meanwhile queued the same delivery, which holds it.
+        let pending = self
+            .record
+            .get()
+            .delivery(&crate::hex::hex(&delivery))
+            .is_some();
+        if !pending {
+            self.let_go_tags(&[delivery]).await;
+        }
+        queued.map(|(message, _)| message)
+    }
+}
+
+/// The delivery id a files message's id is made of
+/// ([`files_message_id`]).
+fn files_delivery(message_id: &str) -> Option<[u8; 16]> {
+    let hex = message_id.strip_prefix("file-")?;
+    crate::hex::unhex(hex)?.try_into().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_files_message_id_gives_back_its_delivery() {
+        let delivery = crate::outbox::new_id();
+        let id = files_message_id(&crate::hex::hex(&delivery));
+        assert_eq!(files_delivery(&id), Some(delivery));
+        assert_eq!(files_delivery("file-zz"), None);
+        assert_eq!(files_delivery("file-abcd"), None, "too short");
+        assert_eq!(files_delivery(&crate::hex::hex(&delivery)), None);
+    }
 
     fn logs(dir: &Path) -> PeerLogs {
         PeerLogs::new(dir.to_path_buf(), Arc::new(Store::in_memory()))

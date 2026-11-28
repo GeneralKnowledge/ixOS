@@ -675,6 +675,12 @@ impl ChatCore {
     /// Sends a `Failed` (or still queued) message again now, with the same id.
     pub async fn retry_message(&self, message_id: String) -> Result<ChatMessage, ChatError> {
         let (client, user_id) = self.route_message(&message_id)?;
+        // A photo or file in a device or group conversation goes again the
+        // way it went (`send_files`): through Relay's outbox, to whoever
+        // doesn't have it.
+        if let Some(conversation_id) = relay_files_message(&client, &message_id) {
+            return self.retry_relay_files(conversation_id, message_id).await;
+        }
         let result = background("chat-retry", move || {
             client
                 .retry_message(&message_id)
@@ -1879,6 +1885,54 @@ impl ChatCore {
                 reason: "the file's message wasn't saved".into(),
             })?;
         Ok(types::message(sent, crate::device_chat::ME))
+    }
+}
+
+/// The conversation of `message_id` in `client`'s cache when it is a
+/// message with files in a device or group conversation: chat-core can't
+/// send those again (their content is in Relay's store, not its own).
+fn relay_files_message(client: &ChatClient, message_id: &str) -> Option<String> {
+    client.cached_conversations().into_iter().find_map(|c| {
+        let relay = crate::device_chat::conversation_device(&c.id).is_some()
+            || crate::group::conversation_group(&c.id).is_some();
+        if !relay {
+            return None;
+        }
+        client
+            .cached_messages(&c.id)
+            .iter()
+            .any(|m| m.id == message_id && !m.attachments.is_empty())
+            .then_some(c.id)
+    })
+}
+
+/// Not across the boundary: `retry_message` calls it.
+impl ChatCore {
+    /// Try Again on a photo or file in a device or group conversation:
+    /// Relay sends it again from its blob store, only to whoever doesn't
+    /// have it. Resolves with the message, Queued (or as it is when it
+    /// wasn't Failed).
+    async fn retry_relay_files(
+        &self,
+        conversation_id: String,
+        message_id: String,
+    ) -> Result<ChatMessage, ChatError> {
+        let relay = self.relay().ok_or(ChatError::NotSignedIn)?;
+        let result = if let Some(group) = crate::group::conversation_group(&conversation_id) {
+            relay.retry_group_files(group, &message_id).await
+        } else if let Some(endpoint) = crate::device_chat::conversation_device(&conversation_id) {
+            relay.retry_device_files(endpoint, &message_id).await
+        } else {
+            return Err(ChatError::NotFound { conversation_id });
+        };
+        match result {
+            Ok(message) => Ok(types::message(message, crate::device_chat::ME)),
+            // The file is gone: nothing to send, and nothing changed.
+            Err(crate::model::RelayError::File { reason }) => {
+                Err(ChatError::InvalidInput { reason })
+            }
+            Err(e) => Err(crate::device_chat::chat_error(e).into()),
+        }
     }
 }
 

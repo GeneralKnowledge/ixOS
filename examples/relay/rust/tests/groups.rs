@@ -474,6 +474,47 @@ fn a_group_made_while_chats_is_open_is_listed() {
     assert!(cached.iter().any(|c| c.id == second.conversation_id));
 }
 
+#[test]
+fn the_admin_leaving_hands_the_group_to_the_next_member() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, laptop, tablet) = three(dir.path());
+    let (laptop_id, tablet_id) = (id_of(&laptop), id_of(&tablet));
+    let id =
+        block_on(phone.create_group("Trip".into(), vec![laptop_id.clone(), tablet_id.clone()]))
+            .unwrap()
+            .id;
+    eventually("the group on the laptop and tablet", || {
+        in_group(&laptop, &id) && in_group(&tablet, &id)
+    });
+
+    // The admin leaves: the laptop, next in the list, is admin everywhere.
+    block_on(phone.leave_group(id.clone())).unwrap();
+    assert!(!in_group(&phone, &id));
+    eventually("the laptop is admin", || {
+        block_on(laptop.group(id.clone())).unwrap().is_admin
+    });
+    eventually("the tablet knows", || {
+        let g = block_on(tablet.group(id.clone())).unwrap();
+        g.admin == laptop_id && g.members.len() == 2
+    });
+
+    // The new admin changes the group; the old one can't any more.
+    assert!(block_on(phone.rename_group(id.clone(), "Mine".into())).is_err());
+    block_on(laptop.rename_group(id.clone(), "Weekend".into())).unwrap();
+    eventually("the rename on the tablet", || {
+        block_on(tablet.group(id.clone())).unwrap().name == "Weekend"
+    });
+
+    // And the two left still talk, without the phone.
+    let sent = block_on(tablet.send_group_message(&id, "still on?".into())).unwrap();
+    eventually("the laptop has it", || {
+        bodies(&laptop, &id) == ["still on?"]
+    });
+    let d = tablet.group_delivery(id.clone(), sent.id).unwrap();
+    assert_eq!(d.of, 1);
+    assert!(bodies(&phone, &id).is_empty());
+}
+
 /// A photo picked in Chats for a group goes to every member, the way one
 /// goes to a trusted device: a message with one attachment, verified by
 /// its BLAKE3 hash, then its caption. Here to a member the sender never
@@ -675,4 +716,93 @@ fn a_group_left_can_be_deleted_and_a_later_rename_doesnt_bring_it_back() {
     assert!(block_on(laptop.groups()).unwrap().is_empty());
     assert!(laptop.group_messages(&id).unwrap().is_empty());
     assert!(!listed(&laptop_chat));
+}
+
+/// A photo whose copies all ended unsent (both members were revoked while
+/// away) is "Not Delivered" in the group; trusted again, Try Again sends
+/// it from Relay's store to the members that don't have it, and each gets
+/// it once. Before, chat-core looked for it in its own store and failed it
+/// again.
+#[test]
+fn a_failed_group_photo_is_sent_again_by_try_again_and_arrives_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, laptop, tablet) = three(dir.path());
+    let (laptop_id, tablet_id) = (id_of(&laptop), id_of(&tablet));
+    let group =
+        block_on(phone.create_group("Pier".into(), vec![laptop_id.clone(), tablet_id.clone()]))
+            .unwrap();
+    let id = group.id.clone();
+    eventually("the group on the laptop and tablet", || {
+        in_group(&laptop, &id) && in_group(&tablet, &id)
+    });
+    let folder = dir.path().join("phone-chat").to_string_lossy().into_owned();
+    let phone_chat = ChatCore::with_memory_credentials(folder).unwrap();
+    Arc::clone(&phone_chat).use_relay(Arc::clone(&phone));
+    // Chats lists its conversations, as the app does on launch.
+    let listed = block_on(phone_chat.list_conversations()).unwrap();
+    assert!(listed.iter().any(|c| c.id == group.conversation_id));
+    drop(laptop);
+    drop(tablet);
+    std::thread::sleep(Duration::from_millis(500));
+
+    let staged = dir.path().join("3F2A-staged.jpg");
+    std::fs::write(&staged, b"not really a photo").unwrap();
+    let sent = block_on(phone_chat.send_files(
+        group.conversation_id.clone(),
+        String::new(),
+        None,
+        vec![relay_core::chat::ChatOutgoingFile {
+            path: staged.to_string_lossy().into_owned(),
+            name: "pier.jpg".into(),
+            mime: "image/jpeg".into(),
+        }],
+    ))
+    .unwrap();
+    assert_eq!(sent.status, ChatMessageStatus::Sending, "both copies wait");
+    block_on(phone.revoke_device(laptop_id.clone())).unwrap();
+    block_on(phone.revoke_device(tablet_id.clone())).unwrap();
+    let status = || {
+        block_on(phone_chat.sync_messages(group.conversation_id.clone()))
+            .unwrap()
+            .iter()
+            .find(|m| m.id == sent.id)
+            .map(|m| m.status)
+    };
+    eventually("the photo failed", || {
+        status() == Some(ChatMessageStatus::Failed)
+    });
+    std::fs::remove_file(&staged).unwrap();
+
+    block_on(phone.trust_device(laptop_id.clone())).unwrap();
+    block_on(phone.trust_device(tablet_id.clone())).unwrap();
+    let again = block_on(phone_chat.retry_message(sent.id.clone())).unwrap();
+    assert_eq!(again.id, sent.id);
+    assert_eq!(again.status, ChatMessageStatus::Sending, "queued again");
+    let laptop = device(dir.path(), "laptop");
+    let tablet = device(dir.path(), "tablet");
+    sees(&phone, &[&laptop, &tablet]);
+    sees(&laptop, &[&phone, &tablet]);
+    sees(&tablet, &[&phone, &laptop]);
+    for (core, name) in [(&laptop, "laptop"), (&tablet, "tablet")] {
+        eventually(&format!("the photo on the {name}"), || {
+            core.group_messages(&id).unwrap().len() == 1
+        });
+        let got = core.group_messages(&id).unwrap();
+        assert_eq!(got[0].id, sent.id);
+        let saved = core.device_attachment(&got[0].attachments[0].id).unwrap();
+        assert_eq!(std::fs::read(&saved).unwrap(), b"not really a photo");
+    }
+    eventually("delivered to both", || {
+        let d = phone.group_delivery(id.clone(), sent.id.clone()).unwrap();
+        (d.delivered, d.of) == (2, 2)
+    });
+    eventually("sent in Chats", || {
+        status() == Some(ChatMessageStatus::Sent)
+    });
+    // Sent now: another Try Again sends nothing more.
+    block_on(phone_chat.retry_message(sent.id.clone())).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    for core in [&laptop, &tablet] {
+        assert_eq!(core.group_messages(&id).unwrap().len(), 1, "once");
+    }
 }
