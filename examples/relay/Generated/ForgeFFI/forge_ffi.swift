@@ -5409,9 +5409,9 @@ public protocol RelayCoreProtocol: AnyObject, Sendable {
     /**
      * Deletes a group conversation this device has left or was removed
      * from, as Messages deletes a conversation: the group, its messages,
-     * messages held for it and files only its attachments used. Nothing
-     * is sent; a later update for it is dropped, so it doesn't come back.
-     * A group this device is still in is refused: leave it first.
+     * messages held for it, and the files only it used. Nothing is sent;
+     * a later item for it is dropped, so it doesn't come back. A group
+     * this device is still in is refused: leave it first.
      */
     func deleteGroup(id: String) async throws 
     
@@ -6467,9 +6467,9 @@ open func createGroup(name: String, members: [String])async throws  -> RelayGrou
     /**
      * Deletes a group conversation this device has left or was removed
      * from, as Messages deletes a conversation: the group, its messages,
-     * messages held for it and files only its attachments used. Nothing
-     * is sent; a later update for it is dropped, so it doesn't come back.
-     * A group this device is still in is refused: leave it first.
+     * messages held for it, and the files only it used. Nothing is sent;
+     * a later item for it is dropped, so it doesn't come back. A group
+     * this device is still in is refused: leave it first.
      */
 open func deleteGroup(id: String)async throws   {
     return
@@ -16125,7 +16125,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_relay_core_checksum_method_relaycore_create_group() != 45680) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_relay_core_checksum_method_relaycore_delete_group() != 60576) {
+    if (uniffi_relay_core_checksum_method_relaycore_delete_group() != 37464) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_core_checksum_method_relaycore_group() != 62003) {

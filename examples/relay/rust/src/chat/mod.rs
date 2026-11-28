@@ -519,6 +519,13 @@ impl ChatCore {
                 .send_files_to_device(conversation_id, endpoint_id, body, reply_to, files)
                 .await;
         }
+        if let Some(group) = crate::group::conversation_group(&conversation_id) {
+            self.ensure_running()?;
+            let group = group.to_string();
+            return self
+                .send_files_to_group(conversation_id, group, body, reply_to, files)
+                .await;
+        }
         let (client, user_id) = self.route(&conversation_id)?;
         let result = background("chat-send-files", move || {
             let files: Vec<chat_core::OutgoingFile> = files.into_iter().map(Into::into).collect();
@@ -1740,6 +1747,126 @@ impl ChatCore {
             .into_iter()
             .rev()
             .find(|m| m.author_id == crate::device_chat::ME && !m.attachments.is_empty())
+            .ok_or_else(|| ChatError::Internal {
+                reason: "the file's message wasn't saved".into(),
+            })?;
+        Ok(types::message(sent, crate::device_chat::ME))
+    }
+}
+
+/// Not across the boundary: `send_files` calls it.
+impl ChatCore {
+    /// Photos and documents to a group go as they go to a trusted device
+    /// (`send_files_to_device`): each through Relay's outbox as a message
+    /// with one attachment, one copy for each member, so they wait while
+    /// a member is away. A caption follows them as a message of its own.
+    /// Resolves with the last message.
+    async fn send_files_to_group(
+        &self,
+        conversation_id: String,
+        group: String,
+        body: String,
+        reply_to: Option<String>,
+        files: Vec<ChatOutgoingFile>,
+    ) -> Result<ChatMessage, ChatError> {
+        let relay = self.relay().ok_or(ChatError::NotSignedIn)?;
+        // All or none: the limits are checked before the first one goes.
+        if files.len() > chat_core::MAX_ATTACHMENTS_PER_MESSAGE {
+            return Err(ChatError::InvalidInput {
+                reason: format!(
+                    "at most {} files at a time",
+                    chat_core::MAX_ATTACHMENTS_PER_MESSAGE
+                ),
+            });
+        }
+        if body.chars().count() > chat_core::MAX_BODY_CHARS {
+            return Err(ChatError::InvalidInput {
+                reason: format!(
+                    "message body is longer than {} characters",
+                    chat_core::MAX_BODY_CHARS
+                ),
+            });
+        }
+        if let (false, Some(target)) = (body.is_empty(), reply_to.as_deref()) {
+            let found = relay
+                .group_messages(&group)
+                .map_err(crate::device_chat::chat_error)?
+                .iter()
+                .any(|m| m.id == target && !m.deleted);
+            if !found {
+                return Err(ChatError::InvalidInput {
+                    reason: format!("no message {target:?} to reply to"),
+                });
+            }
+        }
+        // And the group: one this device has left refuses the first file.
+        if !relay.record.get().group(&group).is_some_and(|g| !g.left) {
+            return Err(ChatError::InvalidInput {
+                reason: "you're no longer in this group".into(),
+            });
+        }
+        let mut paths = Vec::with_capacity(files.len());
+        let mut dirs = Vec::new();
+        for file in &files {
+            match named_copy(file) {
+                Ok(Some((dir, path))) => {
+                    dirs.push(dir);
+                    paths.push(path);
+                }
+                Ok(None) => paths.push(std::path::PathBuf::from(&file.path)),
+                Err(e) => {
+                    for dir in &dirs {
+                        let _ = std::fs::remove_dir_all(dir);
+                    }
+                    return Err(ChatError::Storage {
+                        reason: e.to_string(),
+                    });
+                }
+            }
+        }
+        let count = paths.len();
+        let mut last = None;
+        for (sent, path) in paths.into_iter().enumerate() {
+            let kept = std::sync::atomic::AtomicBool::new(false);
+            let result = relay.queue_group_file(&group, &path, &kept).await;
+            let (message, firsts) = match result {
+                Ok(queued) => queued,
+                Err(e) => {
+                    // As for a device: only a first file that left nothing
+                    // in the conversation refuses the whole message.
+                    let kept = kept.load(std::sync::atomic::Ordering::SeqCst);
+                    return Err(if sent == 0 && !kept {
+                        ChatError::Storage {
+                            reason: e.to_string(),
+                        }
+                    } else if kept {
+                        crate::device_chat::chat_error(e).into()
+                    } else {
+                        ChatError::Internal {
+                            reason: format!(
+                                "{sent} of {count} files went; the rest weren't sent ({e})"
+                            ),
+                        }
+                    });
+                }
+            };
+            for first in firsts {
+                let _ = first.await;
+            }
+            last = Some(message.id);
+        }
+        if !body.is_empty() {
+            return self.send_reply(conversation_id, body, reply_to).await;
+        }
+        // The last file's message, as the conversation keeps it.
+        let sent = last
+            .and_then(|id| {
+                relay
+                    .group_messages(&group)
+                    .ok()?
+                    .into_iter()
+                    .find(|m| m.id == id)
+            })
             .ok_or_else(|| ChatError::Internal {
                 reason: "the file's message wasn't saved".into(),
             })?;

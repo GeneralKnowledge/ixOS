@@ -2191,7 +2191,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_relay_core_checksum_method_relaycore_create_group() and 0xFFFF) != 45680) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_relay_core_checksum_method_relaycore_delete_group() and 0xFFFF) != 60576) {
+    if ((lib.uniffi_relay_core_checksum_method_relaycore_delete_group() and 0xFFFF) != 37464) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_relay_core_checksum_method_relaycore_group() and 0xFFFF) != 62003) {
@@ -9916,9 +9916,9 @@ public interface RelayCoreInterface {
     /**
      * Deletes a group conversation this device has left or was removed
      * from, as Messages deletes a conversation: the group, its messages,
-     * messages held for it and files only its attachments used. Nothing
-     * is sent; a later update for it is dropped, so it doesn't come back.
-     * A group this device is still in is refused: leave it first.
+     * messages held for it, and the files only it used. Nothing is sent;
+     * a later item for it is dropped, so it doesn't come back. A group
+     * this device is still in is refused: leave it first.
      */
     suspend fun `deleteGroup`(`id`: kotlin.String)
     
@@ -11323,9 +11323,9 @@ open class RelayCore: Disposable, AutoCloseable, RelayCoreInterface
     /**
      * Deletes a group conversation this device has left or was removed
      * from, as Messages deletes a conversation: the group, its messages,
-     * messages held for it and files only its attachments used. Nothing
-     * is sent; a later update for it is dropped, so it doesn't come back.
-     * A group this device is still in is refused: leave it first.
+     * messages held for it, and the files only it used. Nothing is sent;
+     * a later item for it is dropped, so it doesn't come back. A group
+     * this device is still in is refused: leave it first.
      */
     @Throws(RelayException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")

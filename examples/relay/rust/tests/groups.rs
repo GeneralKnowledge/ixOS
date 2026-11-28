@@ -194,6 +194,53 @@ fn a_group_message_reaches_every_member_and_only_the_admin_changes_the_group() {
     assert_eq!(bodies(&tablet, &id).len(), 2, "nothing after the removal");
 }
 
+/// A message and a file queued for a member that is then removed are
+/// never sent to it: it hears only that it's out, and the others' copies
+/// still end.
+#[test]
+fn what_was_queued_for_a_removed_member_isnt_sent_to_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, laptop, tablet) = three(dir.path());
+    let (laptop_id, tablet_id) = (id_of(&laptop), id_of(&tablet));
+    let id = block_on(phone.create_group("Trip".into(), vec![laptop_id, tablet_id.clone()]))
+        .unwrap()
+        .id;
+    eventually("the group on the laptop and tablet", || {
+        in_group(&laptop, &id) && in_group(&tablet, &id)
+    });
+
+    // The tablet is away while a message and a photo wait for it, and
+    // then it's removed.
+    drop(tablet);
+    std::thread::sleep(Duration::from_millis(500));
+    let message = block_on(phone.send_group_message(&id, "only for now".into())).unwrap();
+    let photo = dir.path().join("plan.txt");
+    std::fs::write(&photo, b"the plan").unwrap();
+    let file = block_on(phone.send_group_file(&id, photo.to_string_lossy().into_owned())).unwrap();
+    block_on(phone.remove_group_member(id.clone(), tablet_id)).unwrap();
+
+    // Back: it hears it's out, and nothing queued before.
+    let tablet = device(dir.path(), "tablet");
+    sees(&phone, &[&laptop, &tablet]);
+    sees(&tablet, &[&phone, &laptop]);
+    sees(&laptop, &[&phone, &tablet]);
+    eventually("the tablet out", || !in_group(&tablet, &id));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(bodies(&tablet, &id).is_empty(), "nothing after it went");
+    // Each is sent: the laptop has it, and nothing waits for the tablet.
+    for sent in [&message, &file] {
+        eventually("sent to the laptop", || {
+            phone
+                .group_messages(&id)
+                .unwrap()
+                .iter()
+                .any(|m| m.id == sent.id && m.status == MessageStatus::Sent)
+        });
+        let d = phone.group_delivery(id.clone(), sent.id.clone()).unwrap();
+        assert_eq!(d.delivered, 1);
+    }
+}
+
 #[test]
 fn members_the_admin_introduced_talk_in_the_group_and_nothing_else() {
     let dir = tempfile::tempdir().unwrap();
@@ -427,6 +474,101 @@ fn a_group_made_while_chats_is_open_is_listed() {
     assert!(cached.iter().any(|c| c.id == second.conversation_id));
 }
 
+/// A photo picked in Chats for a group goes to every member, the way one
+/// goes to a trusted device: a message with one attachment, verified by
+/// its BLAKE3 hash, then its caption. Here to a member the sender never
+/// paired with (the admin introduced it), who still can't send it a file
+/// outside the group.
+#[test]
+fn a_photo_sent_from_chats_reaches_every_member_of_the_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let phone = device(dir.path(), "phone");
+    let laptop = device(dir.path(), "laptop");
+    let tablet = device(dir.path(), "tablet");
+    pair(dir.path(), &phone, &laptop);
+    pair(dir.path(), &phone, &tablet);
+    sees(&phone, &[&laptop, &tablet]);
+    sees(&laptop, &[&phone, &tablet]);
+    sees(&tablet, &[&phone, &laptop]);
+    let (laptop_id, tablet_id) = (id_of(&laptop), id_of(&tablet));
+    let group =
+        block_on(phone.create_group("Beach".into(), vec![laptop_id.clone(), tablet_id.clone()]))
+            .unwrap();
+    let id = group.id.clone();
+    eventually("the group on the laptop and tablet", || {
+        in_group(&laptop, &id) && in_group(&tablet, &id)
+    });
+
+    let folder = dir
+        .path()
+        .join("laptop-chat")
+        .to_string_lossy()
+        .into_owned();
+    let laptop_chat = ChatCore::with_memory_credentials(folder).unwrap();
+    Arc::clone(&laptop_chat).use_relay(Arc::clone(&laptop));
+    // A picked photo waits under a temporary name.
+    let staged = dir.path().join("3F2A-staged.jpg");
+    std::fs::write(&staged, b"not really a photo").unwrap();
+    let sent = block_on(laptop_chat.send_files(
+        group.conversation_id.clone(),
+        "the harbour".into(),
+        None,
+        vec![relay_core::chat::ChatOutgoingFile {
+            path: staged.to_string_lossy().into_owned(),
+            name: "harbour.jpg".into(),
+            mime: "image/jpeg".into(),
+        }],
+    ))
+    .unwrap();
+    assert_eq!(sent.body, "the harbour", "the caption comes last");
+
+    for (core, name) in [(&phone, "phone"), (&tablet, "tablet")] {
+        eventually(&format!("the photo and its caption on the {name}"), || {
+            core.group_messages(&id).unwrap().len() == 2
+        });
+        let got = core.group_messages(&id).unwrap();
+        assert_eq!(got[0].author, "laptop");
+        let photo = &got[0].attachments[0];
+        assert_eq!(photo.name, "harbour.jpg");
+        let saved = core.device_attachment(&photo.id).unwrap();
+        assert_eq!(std::fs::read(&saved).unwrap(), b"not really a photo");
+        assert_eq!(got[1].body, "the harbour");
+    }
+    let mine = laptop.group_messages(&id).unwrap();
+    let photo = &mine[0];
+    assert_eq!(photo.attachments.len(), 1);
+    eventually("the photo delivered to both", || {
+        let d = laptop.group_delivery(id.clone(), photo.id.clone()).unwrap();
+        (d.delivered, d.of) == (2, 2)
+    });
+    // It opens on the sender too.
+    assert!(laptop.device_attachment(&photo.attachments[0].id).is_some());
+
+    // The tablet and the laptop aren't trusted devices of each other: no
+    // file outside the group.
+    let file = dir.path().join("private.txt");
+    std::fs::write(&file, b"just for you").unwrap();
+    assert!(block_on(
+        tablet.send_to_device(laptop_id.clone(), vec![file.to_string_lossy().into_owned()])
+    )
+    .is_err());
+
+    // A file from the command line's way reaches everyone too.
+    let notes = dir.path().join("notes.txt");
+    std::fs::write(&notes, b"pack sunscreen").unwrap();
+    let m = block_on(tablet.send_group_file(&id, notes.to_string_lossy().into_owned())).unwrap();
+    assert_eq!(m.attachments[0].name, "notes.txt");
+    eventually("the tablet's file on the laptop and phone", || {
+        laptop.group_messages(&id).unwrap().len() == 3
+            && phone.group_messages(&id).unwrap().len() == 3
+    });
+    let on_laptop = laptop.group_messages(&id).unwrap();
+    let saved = laptop
+        .device_attachment(&on_laptop[2].attachments[0].id)
+        .unwrap();
+    assert_eq!(std::fs::read(saved).unwrap(), b"pack sunscreen");
+}
+
 #[test]
 fn a_group_left_can_be_deleted_and_a_later_rename_doesnt_bring_it_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -439,6 +581,37 @@ fn a_group_left_can_be_deleted_and_a_later_rename_doesnt_bring_it_back() {
     eventually("the message on the laptop", || {
         bodies(&laptop, &id) == ["packing list"]
     });
+    // A file sent one to one first, then the same in the group (which may
+    // reuse the laptop's saved file), and a photo only the group has.
+    let (laptop_id, phone_id) = (id_of(&laptop), id_of(&phone));
+    let dunes = dir.path().join("dunes.jpg");
+    std::fs::write(&dunes, b"also one to one").unwrap();
+    let dunes = dunes.to_string_lossy().into_owned();
+    block_on(phone.send_to_device(laptop_id.clone(), vec![dunes.clone()])).unwrap();
+    eventually("the one-to-one file on the laptop", || {
+        laptop
+            .device_messages(&phone_id)
+            .unwrap()
+            .iter()
+            .any(|m| !m.attachments.is_empty())
+    });
+    let beach = dir.path().join("beach.jpg");
+    std::fs::write(&beach, b"only in the group").unwrap();
+    let photo = block_on(phone.send_group_file(&id, beach.to_string_lossy().into_owned())).unwrap();
+    let again = block_on(phone.send_group_file(&id, dunes)).unwrap();
+    eventually("the photos on the laptop", || {
+        laptop.group_messages(&id).unwrap().len() == 3
+    });
+    let one_to_one = laptop
+        .device_messages(&phone_id)
+        .unwrap()
+        .into_iter()
+        .find_map(|m| m.attachments.first().cloned())
+        .unwrap();
+    assert_eq!(one_to_one.id, again.attachments[0].id, "the same content");
+    let one_to_one_path = laptop.device_attachment(&one_to_one.id).unwrap();
+    let photo_path = laptop.device_attachment(&photo.attachments[0].id).unwrap();
+    assert!(std::path::Path::new(&photo_path).exists());
 
     let folder = dir
         .path()
@@ -475,6 +648,14 @@ fn a_group_left_can_be_deleted_and_a_later_rename_doesnt_bring_it_back() {
         .iter()
         .all(|c| c.id != conversation));
     assert!(laptop_chat.cached_messages(conversation.clone()).is_empty());
+    // The group's photo goes; the file the one-to-one conversation uses
+    // stays, and still opens there.
+    assert!(!std::path::Path::new(&photo_path).exists(), "{photo_path}");
+    assert!(std::path::Path::new(&one_to_one_path).exists());
+    assert_eq!(
+        laptop.device_attachment(&one_to_one.id).as_deref(),
+        Some(one_to_one_path.as_str())
+    );
 
     // Back, the admin renames the group before the laptop's leave reaches
     // it, so the update still lists the laptop: taken there and dropped,

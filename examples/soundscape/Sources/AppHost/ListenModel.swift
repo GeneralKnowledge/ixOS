@@ -50,6 +50,13 @@ public final class ListenModel {
     @ObservationIgnored private var jamendoArtistIds: [String: String] = [:]
     /// Seconds songs overlap as one ends and the next starts; 0 is gapless.
     public private(set) var crossfadeSeconds: UInt32
+    /// How fast everything plays, in percent; 100 is normal.
+    public private(set) var speedPercent: UInt32
+    /// How far Skip Back and Skip Forward move.
+    public private(set) var skip: SkipSeconds
+    /// The speeds and skip amounts offered (Rust's lists).
+    public let offeredSpeeds: [UInt32] = playbackSpeeds()
+    public let offeredSkips: [UInt32] = skipAmounts()
     /// The library as kept on the phone; refreshed from the take server.
     public private(set) var library: Library {
         didSet {
@@ -89,6 +96,8 @@ public final class ListenModel {
         server = core.listenServer()
         jamendoClientId = core.jamendoClientId()
         crossfadeSeconds = core.crossfadeSeconds()
+        speedPercent = core.playbackSpeedPercent()
+        skip = core.skipSeconds()
         library = core.library()
         collection = core.collection()
         duplicates = core.duplicateSongs()
@@ -219,6 +228,39 @@ public final class ListenModel {
             crossfadeSeconds = try await core.setCrossfadeSeconds(seconds: seconds)
         } catch {
             report(error)
+        }
+    }
+
+    /// Saves the speed (percent; Rust picks the nearest offered); a
+    /// failure shows in an alert.
+    public func setSpeed(_ percent: UInt32) async {
+        do {
+            speedPercent = try await core.setPlaybackSpeedPercent(percent: percent)
+        } catch {
+            report(error)
+        }
+    }
+
+    /// Saves both skip amounts; a failure shows in an alert.
+    public func setSkip(back: UInt32, forward: UInt32) async {
+        do {
+            skip = try await core.setSkipSeconds(skip: SkipSeconds(back: back, forward: forward))
+        } catch {
+            report(error)
+        }
+    }
+
+    /// Where the long item `recordingId` was left, if anywhere.
+    public func resumePosition(_ recordingId: String) -> Double? {
+        core.resumePosition(recordingId: recordingId)
+    }
+
+    /// Keeps the place in a long item (Rust ignores songs).
+    public func rememberPosition(_ recordingId: String, seconds: Double, length: Double) async {
+        do {
+            try await core.rememberPosition(recordingId: recordingId, seconds: seconds, length: length)
+        } catch {
+            log.warn("position not kept: \(error)")
         }
     }
 

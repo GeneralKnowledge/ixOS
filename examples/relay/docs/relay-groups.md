@@ -166,21 +166,56 @@ member's mailbox expires after 7. Such a copy counts as not delivered.
   Group Info, both shown only once the group is left, each after a
   confirmation. Deleting removes, from this device only, the group's
   record, its conversation and messages, the messages held for it, and the
-  files only its attachments used that Relay keeps itself (its copies of
-  what was sent, and the inbox; a file saved where the Files app shows it,
-  or one the history still lists, stays). Nothing is sent, and no other
-  group, conversation or file is touched. A group this device is still in
+  files only it used: the photos and files it received, those held for it
+  (when saving them made the file), and its copies of what this device
+  sent. A file another conversation's attachment, a held message or the
+  history still uses stays, and so does a file sent from elsewhere on the
+  device. Nothing is sent, and no other group, conversation or file is
+  touched. A group this device is still in
   is refused: "Leave the group first". The device keeps a small list of
   the groups it deleted (the last 256 ids, never sent): a later item for
   one, a rename the admin sent before hearing of the leave and that waited
   in a mailbox, say, is taken (so the sender stops) and dropped, so the
-  group doesn't come back.
+  group doesn't come back. A photo or file for it isn't fetched at all
+  (answered Done), and one already saved when its group was deleted goes.
 - Each message shows its sender's name. Under your own: "Delivered to 3 of
   4" until all have it.
+- **Photos and files**: the + button in the group's chat, as in any
+  conversation (see Photos and files below).
 - On the command line: `relay group create NAME DEVICE...`,
   `relay group add|remove GROUP DEVICE`, `relay group leave GROUP`,
   `relay group delete GROUP` (a group left),
-  `relay group send GROUP TEXT`, `relay groups`.
+  `relay group send GROUP TEXT`, `relay group send-file GROUP PATH`,
+  `relay groups`.
+
+### 5. Photos and files
+
+A photo or file in a group goes the way one goes to a trusted device
+(Send Files, or the + button in a device's chat), once to each member:
+
+- Its content goes into Relay's blob store once. Each member's copy
+  (`Payload::GroupFile`) offers it, held by that copy's own tag until the
+  copy ends, so it waits in the outbox like any copy and the store lets
+  go of it when the last one is done.
+- On the wire it is `GroupFile { group, id, hash, collection, name, size }`
+  on `relay/device/1`, then the member fetches the content from the
+  sender with iroh-blobs, verified by its BLAKE3 hash, as for `File`. The
+  hash is the attachment's id on every device. In a mailbox it waits as
+  its `GroupFile` with its blobs, up to the mailbox's 50 MB; a bigger one
+  waits for a direct route.
+- It is a group item, so it is taken by the same rules as a message: only
+  from a member (a group contact may send it; a group contact's file
+  outside the group is refused), held when the update that explains its
+  sender hasn't arrived (and deleted with the held message if none ever
+  does), refused once this device has left the group (what was saved for
+  it is deleted). A retry whose answer was lost finds the message, or the
+  held one, by its id and isn't fetched again.
+- In Chats it is a message with one attachment, then the caption as a
+  message of its own, as in a device's chat. "Delivered to 2 of 3" counts
+  it like a message. Try Again on a photo that wasn't sent isn't offered
+  yet, as in device chats.
+- Devices without this build refuse the copy (it ends Not Sent for that
+  member), as an older build refuses any message it can't read.
 
 ## The steps
 
@@ -205,7 +240,12 @@ Each step is a PR, Linux-tested before the phone sees it.
    members who have never met can use each other's mailbox, waits until
    it is needed: a deposit pass is made by its mailbox's owner for one
    sender, so the admin can't make one. Then photos and files in groups
-   (one blob, offered to each member), as its own PR.
+   (one blob, offered to each member; section 5), as its own PR: from
+   Chats' + button and `relay group send-file`, directly and through the
+   mailbox. Tested with three in-process devices: a photo from Chats
+   reaches every member, one of them a member the sender never paired
+   with, and that member still can't send the sender a file outside the
+   group; and through the mailbox to a member who is closed.
 5. One phone run: the phone and two laptop instances ("create" and
    "tablet") in a group, messages all ways, one member offline then back,
    a member removed.

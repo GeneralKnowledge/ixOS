@@ -454,6 +454,21 @@ pub(crate) fn hold_group_message(
     Ok(true)
 }
 
+/// Whether message `id` from `sender` is held for `group`.
+pub(crate) fn is_held(
+    c: &Connection,
+    group: &str,
+    sender: &str,
+    id: &str,
+) -> Result<bool, RelayError> {
+    let held: i64 = c.query_row(
+        "SELECT COUNT(*) FROM group_held WHERE grp = ?1 AND sender = ?2 AND id = ?3",
+        params![group, sender, id],
+        |r| r.get(0),
+    )?;
+    Ok(held > 0)
+}
+
 /// Takes every message held for `group`: (sender, id, body, held at).
 pub(crate) fn take_held(
     c: &Connection,
@@ -470,25 +485,17 @@ pub(crate) fn take_held(
     Ok(held)
 }
 
-/// Drops every message held for `group`, unseen.
-pub(crate) fn drop_held(c: &Connection, group: &str) -> Result<(), RelayError> {
-    c.execute("DELETE FROM group_held WHERE grp = ?1", [group])?;
-    Ok(())
-}
-
 /// Deletes `conversation`: its messages, its stamp, where its attachments
 /// are, and what was kept about its group messages. Returns the files its
-/// attachments use that no other conversation's attachment uses, for the
-/// caller to remove once the transaction is committed.
+/// attachments used, for the caller to check with [`file_in_use`] (now
+/// that its rows are gone) and remove once the transaction is committed.
 pub(crate) fn delete_conversation(
     c: &Connection,
     conversation: &str,
 ) -> Result<Vec<PathBuf>, RelayError> {
-    let only: Vec<String> = {
+    let used: Vec<String> = {
         let mut statement = c.prepare(
-            "SELECT DISTINCT path FROM attachments WHERE conversation = ?1
-             AND path NOT IN (SELECT path FROM attachments WHERE conversation <> ?1)
-             ORDER BY path",
+            "SELECT DISTINCT path FROM attachments WHERE conversation = ?1 ORDER BY path",
         )?;
         let paths = statement.query_map([conversation], |r| r.get(0))?;
         paths.collect::<Result<_, _>>()?
@@ -500,7 +507,7 @@ pub(crate) fn delete_conversation(
         )?;
     }
     c.execute("DELETE FROM conversations WHERE id = ?1", [conversation])?;
-    Ok(only.into_iter().map(PathBuf::from).collect())
+    Ok(used.into_iter().map(PathBuf::from).collect())
 }
 
 /// The group members that have our message `message`.
@@ -883,6 +890,29 @@ pub(crate) fn file(c: &Connection, conversation: &str, id: &str) -> Option<PathB
     .ok()
     .flatten()
     .map(PathBuf::from)
+}
+
+/// Whether a saved attachment, or a group message held here, names the
+/// file at `path`: a received file reused for another is removed only
+/// when none does.
+pub(crate) fn file_in_use(c: &Connection, path: &Path) -> Result<bool, RelayError> {
+    let path = path.to_string_lossy();
+    let saved: i64 = c.query_row(
+        "SELECT COUNT(*) FROM attachments WHERE path = ?1",
+        [&path],
+        |r| r.get(0),
+    )?;
+    if saved > 0 {
+        return Ok(true);
+    }
+    let mut statement = c.prepare("SELECT body FROM group_held")?;
+    let held = statement
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(held.iter().any(|body| {
+        serde_json::from_str::<serde_json::Value>(body)
+            .is_ok_and(|v| v["path"].as_str() == Some(&*path))
+    }))
 }
 
 #[cfg(test)]
