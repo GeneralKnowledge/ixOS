@@ -793,8 +793,16 @@ impl Record {
                 .map(|m| self.shown_member(m, me))
                 .unwrap_or_else(|| "Someone".into())
         };
-        let by = name(&before.admin, before);
         let at = event_id(after);
+        // Back in the group after being out of it: what changed meanwhile
+        // wasn't seen here, so only the return is written.
+        if before.left && !after.left {
+            return vec![(
+                format!("{at}added:{me}"),
+                format!("{} added you", name(&after.admin, after)),
+            )];
+        }
+        let by = name(&before.admin, before);
         let mut lines = Vec::new();
         // The admin leaving, handing the group on.
         let handed = after.admin != before.admin && after.member(&before.admin).is_none();
@@ -3244,6 +3252,23 @@ mod tests {
         write(&mut r, GroupItem::Update(group("a", &["a"], 3)));
         write(&mut r, GroupItem::Update(group("a", &["a", "me"], 4)));
         assert_eq!(events(&store, &id), ["You were removed", "A added you"]);
+        // Out again, and a change missed while out (b removed, a rename):
+        // the return is the only line.
+        write(&mut r, GroupItem::Update(group("a", &["a", "b"], 5)));
+        write(
+            &mut r,
+            GroupItem::Update(group("a", &["a", "me"], 7).renamed("Weekend")),
+        );
+        assert_eq!(
+            events(&store, &id),
+            [
+                "You were removed",
+                "A added you",
+                "You were removed",
+                "A added b",
+                "A added you"
+            ]
+        );
     }
 
     #[test]
