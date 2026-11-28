@@ -296,9 +296,11 @@ impl Record {
                 fresh.list.pop()
             }
             // An older update still queued for a member the group no
-            // longer lists: not through another group it's in.
+            // longer lists, that still names it: not through another group
+            // it's in. Its removal (an update that leaves it out) still goes.
             Payload::GroupUpdate { group: sent }
                 if self.devices.get(to).is_none()
+                    && sent.member(to).is_some()
                     && self
                         .group(&sent.id)
                         .is_some_and(|g| sent.version < g.version && g.member(to).is_none()) =>
@@ -2569,6 +2571,11 @@ mod tests {
         r.groups.push(other);
         assert!(r.is_group_contact("d"));
         assert!(r.group_recipient(&older, "d").is_none());
+        // But d's removal, overtaken by a later change, still reaches it.
+        let removal = Payload::GroupUpdate {
+            group: group("me", &["me", "b", "c"], 1),
+        };
+        assert!(r.group_recipient(&removal, "d").is_some());
         r.groups.pop();
         // Not for a group it was removed from rather than left.
         r.groups[0].left_by_me = false;
