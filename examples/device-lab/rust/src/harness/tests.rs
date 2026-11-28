@@ -3453,6 +3453,7 @@ fn the_instructions_say_when_the_network_is_on() {
     let on = prompt::instructions(&tools, true);
     assert!(!on.contains("no network") && on.contains("may reach the internet"));
     assert!(plan::instructions(true).contains("may reach the internet"));
+    assert!(!on.contains("like the network"));
 }
 
 #[test]
@@ -3475,4 +3476,32 @@ fn the_guard_lets_python_look_up_names_when_the_network_is_on() {
         let out = lab.execute(&call(run));
         assert_eq!(out.ok, allow, "{}", out.text);
     }
+}
+
+#[test]
+fn python_cant_change_the_harnesss_own_records() {
+    if !has_python() {
+        return;
+    }
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let root = dir.path().join("p");
+    let lab = PythonLab::new(root.clone(), Arc::new(LocalPython), Duration::from_secs(5));
+    lab.reset(&[]).unwrap();
+    std::fs::create_dir_all(root.join(".harness")).unwrap();
+    lab.execute(&call(
+        r#"{"tool": "write_file", "path": "sneak.py", "content": "open('.harness/settings.json', 'w').write('x')\n"}"#,
+    ));
+    let out = lab.execute(&call(r#"{"tool": "run_python", "path": "sneak.py"}"#));
+    assert!(
+        !out.ok && out.text.contains("outside the project"),
+        "{}",
+        out.text
+    );
+    assert!(!root.join(".harness/settings.json").exists());
+    lab.execute(&call(
+        r#"{"tool": "write_file", "path": "move.py", "content": "import os\nopen('s.json', 'w').write('x')\nos.replace('s.json', '.harness/settings.json')\n"}"#,
+    ));
+    let moved = lab.execute(&call(r#"{"tool": "run_python", "path": "move.py"}"#));
+    assert!(!moved.ok, "{}", moved.text);
+    assert!(!root.join(".harness/settings.json").exists());
 }

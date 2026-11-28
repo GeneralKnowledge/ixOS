@@ -1300,6 +1300,10 @@ if _guard is None:
             full = os.path.realpath(os.fsdecode(path))
         except Exception:
             return False
+        # The harness's own records (.harness: settings, journal,
+        # checkpoints) are never Python's to change.
+        if any(full == h or full.startswith(h + os.sep) for h in _s.get('hidden', [])):
+            return False
         return any(full == r or full.startswith(r + os.sep) for r in _s['roots'])
     def _hook(event, args, _s=_guard.state):
         if not _s['active']:
@@ -1362,7 +1366,7 @@ _ran.clear()
 os.chdir(_root)
 sys.path.insert(0, _root)
 {stdin}
-_guard.state.update(active=True, roots=[_root, os.path.realpath(tempfile.gettempdir())], network={network})
+_guard.state.update(active=True, roots=[_root, os.path.realpath(tempfile.gettempdir())], hidden=[os.path.join(_root, '.harness')], network={network})
 try:
     {action}
 except BaseException as _error:

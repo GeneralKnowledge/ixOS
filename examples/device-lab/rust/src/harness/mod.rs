@@ -952,7 +952,6 @@ impl BonsaiHarness {
                 reason: format!("There is no project called {project} any more. Choose another."),
             });
         }
-        let lab = self.project_lab(root.clone());
         self.claim()?;
         if let Err(err) = std::fs::create_dir_all(&root) {
             self.release();
@@ -960,6 +959,9 @@ impl BonsaiHarness {
                 reason: err.to_string(),
             });
         }
+        // Read the network setting only once the harness is claimed, so a
+        // switch turned off before now always applies to this run.
+        let lab = self.project_lab(root.clone());
         let job = match kind {
             // Each planned task carries its own checks.
             RequestKind::Plan => Job::Plan {

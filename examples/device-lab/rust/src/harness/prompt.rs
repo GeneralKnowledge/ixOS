@@ -32,9 +32,9 @@ pub fn instructions(tools: &[ToolSpec], network: bool) -> String {
              - Call finish only when a result shows the task is done. The harness checks the \
              evidence and tells you if anything is missing.\n\
              - If the task can't be done as written (a file it needs is missing, or it needs \
-             something not allowed here, like the network), call give_up with the reason instead \
-             of trying again and again.";
-    text
+             something not allowed here, like NOT_ALLOWED), call give_up with the reason instead of trying \
+             again and again.";
+    text.replace("NOT_ALLOWED", if network { "pip" } else { "the network" })
 }
 
 /// What Python can't do here. The network is off unless the person turned
