@@ -34,6 +34,8 @@ struct ConversationListView: View {
     @State private var creatingGroup = false
     /// The left group whose Delete was swiped, while its confirmation shows.
     @State private var deletingGroup: String?
+    /// A delete under way: shown over the list until Relay has removed it.
+    @State private var removingGroup = false
     @State private var query = ""
     @State private var results: [ChatMessage] = []
     /// The query `results` answer: "No Results" waits for the search of
@@ -160,7 +162,9 @@ struct ConversationListView: View {
         // Full width like Messages, not an inset card.
         .listStyle(.plain)
         .overlay {
-            if model.conversations.isEmpty && model.listError == nil {
+            if removingGroup {
+                ProgressView()
+            } else if model.conversations.isEmpty && model.listError == nil {
                 if model.hasListed {
                     ForgeStateView.empty(
                         "No Conversations", systemImage: "bubble.left.and.bubble.right",
@@ -176,7 +180,11 @@ struct ConversationListView: View {
             presenting: deletingGroup
         ) { conversationId in
             Button("Delete", role: .destructive) {
-                Task { await model.deleteGroup(conversationId) }
+                Task {
+                    removingGroup = true
+                    await model.deleteGroup(conversationId)
+                    removingGroup = false
+                }
             }
             .accessibilityIdentifier("chats.deleteGroupConfirm")
         } message: { _ in
