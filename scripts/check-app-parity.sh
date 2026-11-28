@@ -188,7 +188,7 @@ def rule_map_pins(app):
         return None
     if own:
         return False, "own map projection (" + ", ".join(own) + "), not forge-map's `group_pins`"
-    if any("forge_map::" in read(p) for p in rust_sources(app)):
+    if any(re.search(r"\bgroup_pins\s*\(", read(p)) and "forge_map" in read(p) for p in rust_sources(app)):
         return True, ""
     return False, f"pins drawn with `Annotation` ({pins[0].name}) but not grouped by forge-map's `group_pins`"
 
