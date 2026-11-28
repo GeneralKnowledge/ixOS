@@ -62,6 +62,9 @@ const MOST_WAITING: usize = 8;
 const CHANGED_MEANWHILE: &str = "The group changed meanwhile: try again";
 /// How long a held message waits for the update that explains it.
 const HELD_FOR_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+/// The most deleted groups remembered (`Record::deleted_groups`), so a
+/// late update doesn't bring one back; the oldest is forgotten first.
+pub const MOST_DELETED: usize = 256;
 const PREFIX: &str = "group:";
 /// How an event line's id starts ([`Record::group_events`]). A member's
 /// message id never does, so a message can't take an event's place.
@@ -230,6 +233,18 @@ pub(crate) enum GroupItem {
     },
 }
 
+impl GroupItem {
+    /// The group the item is for.
+    pub(crate) fn group(&self) -> &str {
+        match self {
+            GroupItem::Message { group, .. }
+            | GroupItem::Leave { group }
+            | GroupItem::File { group, .. } => group,
+            GroupItem::Update(update) => &update.id,
+        }
+    }
+}
+
 impl Record {
     /// Whether `endpoint_id` is a member of a group this device is in
     /// without being paired here: introduced by the group's admin, it is
@@ -270,6 +285,33 @@ impl Record {
     /// but it should still hear).
     pub fn group_recipient(&self, payload: &Payload, to: &str) -> Option<SavedDevice> {
         match payload {
+            // The group deleted since: what this device learned about
+            // the contact still reaches it.
+            Payload::GroupLeave { group }
+                if self.devices.get(to).is_none() && self.group(group).is_none() =>
+            {
+                self.deleted_groups
+                    .iter()
+                    .any(|g| g == group)
+                    .then(|| self.group_contacts.get(to).cloned())
+                    .flatten()
+            }
+            // A handover still owed after the group was deleted here (queued
+            // as this device left, or passed on after): to a member the
+            // handover itself names.
+            Payload::GroupUpdate { group: sent }
+                if self.devices.get(to).is_none()
+                    && self.group(&sent.id).is_none()
+                    && self.deleted_groups.contains(&sent.id) =>
+            {
+                let name = sent.member(to)?.name.clone();
+                if let Some(known) = self.group_contacts.get(to) {
+                    return Some(known.clone());
+                }
+                let mut fresh = crate::trust::Devices::default();
+                fresh.trust(to, &name, 0);
+                fresh.list.pop()
+            }
             Payload::GroupLeave { group } if self.devices.get(to).is_none() => {
                 let name = self.group(group)?.member(to)?.name.clone();
                 if let Some(known) = self.group_contacts.get(to) {
@@ -374,6 +416,53 @@ impl Record {
                 reason: reason.into(),
             })
         };
+        if self.deleted_groups.iter().any(|g| g == item.group()) {
+            // Deleted here: taken, so the sender stops, and dropped, so a
+            // late update (from a mailbox, say) doesn't bring it back. A
+            // file saved for it goes, unless it was here already.
+            //
+            // But a handover to this device that crossed its leaving (from
+            // the device that was its admin here) is passed on, as `hand_on_if_left` would
+            // have: the group must keep an admin that is in it.
+            if let GroupItem::Update(update) = &item {
+                // Only from the device that was its admin here.
+                let known = self
+                    .deleted_group_admins
+                    .get(&update.id)
+                    .is_some_and(|admin| admin == from);
+                if known && update.member(me).is_some() {
+                    if let Some(handed) = handed_over(update, me) {
+                        for member in handed.others(me) {
+                            let trusted_or_unpaired = self
+                                .devices
+                                .get(&member.endpoint_id)
+                                .is_none_or(|d| d.trust == SavedTrust::Trusted);
+                            if trusted_or_unpaired {
+                                self.queue_message(
+                                    &new_id(),
+                                    &member.endpoint_id,
+                                    Payload::GroupUpdate {
+                                        group: handed.shared(),
+                                    },
+                                    now_ms(),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            if let GroupItem::File {
+                path,
+                created: true,
+                ..
+            } = &item
+            {
+                if !crate::store::file_in_use(c.connection(), path)? {
+                    crate::device::remove_placed(path);
+                }
+            }
+            return Ok(());
+        }
         match item {
             GroupItem::Message { group, message } => {
                 if !usable_id(&message.id) {
@@ -667,6 +756,76 @@ impl Record {
             });
         };
         self.add_group_message(c, group, from, &member.name, taken)
+    }
+
+    /// Deletes group `id`, which this device has left or was removed
+    /// from: its record, its conversation and messages, and the messages
+    /// held for it. It is remembered as deleted, so a later item for it is
+    /// dropped. Returns the files that only it used, to remove once this
+    /// is saved: its attachments' and its held files' (a held file only
+    /// when saving it made it), unless another attachment, a held message
+    /// or the history still names it.
+    pub(crate) fn delete_group(
+        &mut self,
+        c: &mut Conversations<'_>,
+        id: &str,
+    ) -> Result<Vec<PathBuf>, RelayError> {
+        let g = self.group(id).ok_or_else(|| no_group(id))?;
+        if !g.left {
+            return Err(RelayError::Declined {
+                reason: "Leave the group first".into(),
+            });
+        }
+        let admin = g.admin.clone();
+        self.groups.retain(|g| g.id != id);
+        self.deleted_groups.retain(|g| g != id);
+        self.deleted_groups.push(id.to_string());
+        let extra = self.deleted_groups.len().saturating_sub(MOST_DELETED);
+        self.deleted_groups.drain(..extra);
+        self.deleted_group_admins.insert(id.to_string(), admin);
+        let kept = &self.deleted_groups;
+        self.deleted_group_admins.retain(|g, _| kept.contains(g));
+        let mut files = Vec::new();
+        for (_, _, kept, _) in crate::store::take_held(c.connection(), id)? {
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(&kept) else {
+                continue;
+            };
+            if value["created"].as_bool().unwrap_or(false) {
+                files.extend(value["path"].as_str().map(PathBuf::from));
+            }
+        }
+        files.extend(crate::store::delete_conversation(
+            c.connection(),
+            &group_conversation(id),
+        )?);
+        files.sort();
+        files.dedup();
+        let mut only = Vec::new();
+        for path in files {
+            if !self.file_named(c.connection(), &path)? {
+                only.push(path);
+            }
+        }
+        Ok(only)
+    }
+
+    /// Whether anything still names the file at `path`: an attachment, a
+    /// held message, or the history.
+    pub(crate) fn file_named(
+        &self,
+        c: &forge_storage::rusqlite::Connection,
+        path: &Path,
+    ) -> Result<bool, RelayError> {
+        let in_history = self.transfers.iter().any(|t| match &t.item {
+            crate::record::SavedItem::File { file: Some(f), .. } => {
+                Path::new(f) == path
+                    || path
+                        .file_name()
+                        .is_some_and(|n| n == std::ffi::OsStr::new(f))
+            }
+            _ => false,
+        });
+        Ok(in_history || crate::store::file_in_use(c, path)?)
     }
 
     /// Takes the messages held for group `id` now that an update came:
@@ -968,6 +1127,10 @@ pub(crate) fn group_delivery_ended(
     to: &str,
     delivered: bool,
 ) -> Result<(), RelayError> {
+    if r.group(group).is_none() {
+        // Deleted here meanwhile: nothing left to mark.
+        return Ok(());
+    }
     let conversation = group_conversation(group);
     if delivered {
         crate::store::set_group_delivered(c.connection(), &conversation, id, to)?;
@@ -1224,6 +1387,111 @@ impl RelayCore {
                 done => return done,
             }
         }
+    }
+
+    /// Deletes a group conversation this device has left or was removed
+    /// from, as Messages deletes a conversation: the group, its messages,
+    /// messages held for it, and the files only it used. Nothing is sent;
+    /// a later item for it is dropped, so it doesn't come back. A group
+    /// this device is still in is refused: leave it first.
+    pub async fn delete_group(&self, id: String) -> Result<(), RelayError> {
+        let group = id.clone();
+        let files = self
+            .rt
+            .command("delete-group", move |state| {
+                state.change_with(|r, c| r.delete_group(c, &group))
+            })
+            .await?;
+        // Only files in Relay's own folders: the conversation's copies of
+        // what it sent, and where received files are saved. A file the
+        // person sent from elsewhere stays theirs.
+        let kept = self
+            .peer_logs
+            .get(&group_conversation(&id))?
+            .dir()
+            .to_path_buf();
+        let ours = [
+            kept.clone(),
+            self.inbox.clone(),
+            self.code_dir.clone(),
+            lock(&self.received_in).clone(),
+        ];
+        // A folder goes file by file, so a file in it that something
+        // else names stays; so does what is left in the group's own folder.
+        let mut left = Vec::new();
+        let mut dirs = Vec::new();
+        // Checked resolved, so a path that names one of these folders but
+        // leads out of it (`..`, a link) is left alone; the path itself is
+        // kept as saved, to match what still names it.
+        let resolved: Vec<PathBuf> = ours
+            .iter()
+            .map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone()))
+            .collect();
+        for path in files {
+            let Ok(real) = std::fs::canonicalize(&path) else {
+                continue;
+            };
+            if !ours.iter().any(|root| path.starts_with(root))
+                || !resolved.iter().any(|root| real.starts_with(root))
+            {
+                continue;
+            }
+            if path.is_dir() {
+                files_under(&path, &mut left);
+                dirs.push(path);
+            } else {
+                left.push(path);
+            }
+        }
+        files_under(&kept, &mut left);
+        dirs.push(kept);
+        // Named itself, or inside a folder something names.
+        let record = self.record.get();
+        let unnamed = self.peer_logs.store().read(|c| {
+            // What is named, resolved too, so a folder named under another
+            // spelling (`..`, a link) still counts.
+            let mut named = crate::store::named_paths(c)?;
+            named.extend(record.transfers.iter().filter_map(|t| match &t.item {
+                crate::record::SavedItem::File { file: Some(f), .. }
+                    if Path::new(f).is_absolute() =>
+                {
+                    Some(PathBuf::from(f))
+                }
+                _ => None,
+            }));
+            let resolved_named: std::collections::BTreeSet<PathBuf> = named
+                .iter()
+                .filter_map(|p| std::fs::canonicalize(p).ok())
+                .collect();
+            let mut unnamed = Vec::new();
+            'files: for path in left {
+                for at in path.ancestors() {
+                    if !ours.iter().any(|root| at.starts_with(root)) {
+                        break;
+                    }
+                    if record.file_named(c, at)?
+                        || std::fs::canonicalize(at)
+                            .is_ok_and(|real| resolved_named.contains(&real))
+                    {
+                        continue 'files;
+                    }
+                    // One of Relay's own folders: checked, and no further.
+                    if ours.iter().any(|root| at == root.as_path()) {
+                        break;
+                    }
+                }
+                unnamed.push(path);
+            }
+            Ok::<_, RelayError>(unnamed)
+        })?;
+        drop(record);
+        for path in unnamed {
+            crate::device::remove_placed(&path);
+        }
+        for dir in dirs {
+            remove_empty_dirs(&dir);
+        }
+        Ok(())
     }
 
     /// How many members have our message `message_id`.
@@ -1736,6 +2004,7 @@ impl RelayCore {
             .rt
             .command("change-group", move |state| {
                 state.change_with(|r, c| {
+                    let deleted = r.deleted_groups.contains(&saved.id);
                     // What this change does, as lines in the conversation
                     // (none for a new group).
                     let events = r
@@ -1766,6 +2035,12 @@ impl RelayCore {
                                 former_admins: std::mem::take(&mut g.former_admins),
                                 ..saved.clone()
                             }
+                        }
+                        // Deleted here meanwhile: it stays deleted.
+                        None if deleted => {
+                            return Err(RelayError::Declined {
+                                reason: "The group was deleted meanwhile".into(),
+                            });
                         }
                         None => r.groups.push(SavedGroup {
                             behind: Vec::new(),
@@ -1808,6 +2083,21 @@ impl RelayCore {
     }
 }
 
+/// The files under `dir`, at any depth.
+fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        match entry.file_type() {
+            Ok(t) if t.is_dir() => files_under(&path, out),
+            Ok(_) => out.push(path),
+            Err(_) => {}
+        }
+    }
+}
+
 /// The group as its admin `me` leaves it: the next member is admin, `me`
 /// is gone, one version on, and here it is left. `None` when `me` isn't
 /// the admin, or is its only member.
@@ -1847,6 +2137,21 @@ fn wait_for_handover(waiting: &mut Vec<(String, SavedGroup)>, from: &str, update
             waiting.remove(lowest);
         }
     }
+}
+
+/// Removes `dir` and the folders under it that are empty, deepest first;
+/// a folder that still holds a file stays.
+fn remove_empty_dirs(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            remove_empty_dirs(&entry.path());
+        }
+    }
+    // Fails, as it should, on a folder that isn't empty.
+    let _ = std::fs::remove_dir(dir);
 }
 
 /// Whether `stored` has the same members as `saved`, but for `me`.
@@ -2314,6 +2619,64 @@ mod tests {
         let g = &r.groups[0];
         assert_eq!(g.version, 3);
         assert!(!g.left && !g.left_by_me);
+    }
+
+    #[test]
+    fn a_handover_that_crosses_a_delete_is_still_handed_on() {
+        // This device left and deleted the group; a's handover to it
+        // crossed that. It is passed on to c (unpaired, routed by the
+        // handover itself), and the group stays deleted.
+        let mut r = paired_with_admin();
+        let id = group("a", &[], 1).id;
+        r.deleted_groups.push(id.clone());
+        r.deleted_group_admins.insert(id.clone(), "a".into());
+        // From a paired device that wasn't its admin: nothing passed on.
+        r.devices.trust("x", "X", 1);
+        take(
+            &mut r,
+            "me",
+            "x",
+            GroupItem::Update(group("me", &["me", "x", "c"], 100)),
+        )
+        .unwrap();
+        assert!(r.deliveries.is_empty());
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("me", &["me", "c"], 2)),
+        )
+        .unwrap();
+        assert!(r.groups.is_empty());
+        let sent: Vec<_> = r
+            .deliveries
+            .iter()
+            .filter_map(|d| match &d.payload {
+                Payload::GroupUpdate { group } => Some((d.to.clone(), group.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent.len(), 1);
+        let (to, handed) = &sent[0];
+        assert_eq!(
+            (to.as_str(), handed.admin.as_str(), handed.version),
+            ("c", "c", 3)
+        );
+        let payload = Payload::GroupUpdate {
+            group: handed.clone(),
+        };
+        assert!(r.group_recipient(&payload, "c").is_some());
+        // Not to a device the handover doesn't name.
+        assert!(r.group_recipient(&payload, "x").is_none());
+        // A rename (not a handover) is dropped as before.
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("a", &["a", "c"], 4).renamed("New")),
+        )
+        .unwrap();
+        assert_eq!(r.deliveries.len(), 1);
     }
 
     #[test]
@@ -3249,6 +3612,274 @@ mod tests {
             Some(crate::device::DeviceMsg::GroupFile { hash, .. }) if hash == [2; 32]
         ));
         assert!(file.offer().is_some());
+    }
+
+    /// `r` (paired with admin "a") in group `id` of "a", "b" and "me",
+    /// with a message from b, and one held from c, not a member yet.
+    fn in_group_with_messages(
+        r: &mut Record,
+        store: &crate::store::Store,
+        g: &SavedGroup,
+    ) -> Result<(), RelayError> {
+        let msg = |text: &str| GroupItem::Message {
+            group: g.id.clone(),
+            message: PeerMessage {
+                id: text.into(),
+                body: text.into(),
+                reply_to: None,
+            },
+        };
+        store.write(|c| {
+            let mut cs = Conversations::new(c);
+            r.take_group_item(&mut cs, "me", "a", GroupItem::Update(g.clone()))?;
+            r.take_group_item(&mut cs, "me", "b", msg("hello"))?;
+            r.take_group_item(&mut cs, "me", "c", msg("early"))
+        })
+    }
+
+    fn delete(
+        r: &mut Record,
+        store: &crate::store::Store,
+        id: &str,
+    ) -> Result<Vec<std::path::PathBuf>, RelayError> {
+        store.write(|c| r.delete_group(&mut Conversations::new(c), id))
+    }
+
+    fn held(store: &crate::store::Store, id: &str) -> i64 {
+        store.read(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM group_held WHERE grp = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap()
+        })
+    }
+
+    fn bodies(store: &crate::store::Store, id: &str) -> Vec<String> {
+        store
+            .read(|c| crate::store::since(c, &group_conversation(id), None))
+            .unwrap()
+            .into_iter()
+            .map(|m| m.body)
+            .collect()
+    }
+
+    #[test]
+    fn a_group_still_in_isnt_deleted() {
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let g = group("a", &["a", "b", "me"], 1);
+        in_group_with_messages(&mut r, &store, &g).unwrap();
+        let err = delete(&mut r, &store, &g.id).unwrap_err();
+        assert!(
+            matches!(&err, RelayError::Declined { reason } if reason == "Leave the group first"),
+            "{err:?}"
+        );
+        assert_eq!(r.groups.len(), 1);
+        assert!(r.deleted_groups.is_empty());
+        assert_eq!(bodies(&store, &g.id), ["hello"]);
+        assert_eq!(held(&store, &g.id), 1);
+        assert!(delete(&mut r, &store, "fedcba9876543210fedcba9876543210").is_err());
+    }
+
+    #[test]
+    fn a_group_left_is_deleted_and_nothing_else() {
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let g = group("a", &["a", "b", "me"], 1);
+        in_group_with_messages(&mut r, &store, &g).unwrap();
+        let mut other = group("a", &["a", "b", "me"], 1);
+        other.id = "fedcba9876543210fedcba9876543210".into();
+        other.name = "Other".into();
+        in_group_with_messages(&mut r, &store, &other).unwrap();
+        // An attachment only this group uses, one it shares with the
+        // other group, and the other group's own.
+        store
+            .write(|c| {
+                let here = group_conversation(&g.id);
+                let there = group_conversation(&other.id);
+                crate::store::set_file(c, &here, "a1", Path::new("/kept/only"))?;
+                crate::store::set_file(c, &here, "a2", Path::new("/kept/shared"))?;
+                crate::store::set_file(c, &there, "a3", Path::new("/kept/shared"))?;
+                crate::store::set_file(c, &there, "a4", Path::new("/kept/theirs"))?;
+                Ok::<_, RelayError>(())
+            })
+            .unwrap();
+        r.groups[0].left = true;
+
+        let files = delete(&mut r, &store, &g.id).unwrap();
+        assert_eq!(files, [std::path::PathBuf::from("/kept/only")]);
+        assert!(r.group(&g.id).is_none());
+        assert_eq!(r.deleted_groups, std::slice::from_ref(&g.id));
+        assert!(bodies(&store, &g.id).is_empty());
+        assert_eq!(held(&store, &g.id), 0);
+        let here = group_conversation(&g.id);
+        assert!(store.read(|c| crate::store::file(c, &here, "a1")).is_none());
+        // The other group is as it was.
+        assert!(r.group(&other.id).is_some());
+        assert_eq!(bodies(&store, &other.id), ["hello"]);
+        assert_eq!(held(&store, &other.id), 1);
+        let there = group_conversation(&other.id);
+        assert!(store
+            .read(|c| crate::store::file(c, &there, "a3"))
+            .is_some());
+    }
+
+    #[test]
+    fn a_later_update_for_a_deleted_group_is_dropped() {
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let g = group("a", &["a", "b", "me"], 1);
+        in_group_with_messages(&mut r, &store, &g).unwrap();
+        r.groups[0].left = true;
+        r.groups[0].left_by_me = true;
+        delete(&mut r, &store, &g.id).unwrap();
+
+        // The admin renames it, still listing this device (sent before it
+        // heard of the leave, and kept in a mailbox): taken, and dropped.
+        let mut renamed = group("a", &["a", "b", "me"], 2);
+        renamed.name = "Renamed".into();
+        let late = GroupItem::Message {
+            group: g.id.clone(),
+            message: PeerMessage {
+                id: "late".into(),
+                body: "late".into(),
+                reply_to: None,
+            },
+        };
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                r.take_group_item(&mut cs, "me", "a", GroupItem::Update(renamed))?;
+                r.take_group_item(&mut cs, "me", "b", late)?;
+                r.take_group_item(
+                    &mut cs,
+                    "me",
+                    "b",
+                    GroupItem::Leave {
+                        group: g.id.clone(),
+                    },
+                )
+            })
+            .unwrap();
+        assert!(r.groups.is_empty());
+        assert!(bodies(&store, &g.id).is_empty());
+        assert_eq!(held(&store, &g.id), 0);
+    }
+
+    /// A deleted group had a photo received here, one held from a sender
+    /// not explained yet, and one reused from a file a device conversation
+    /// uses: the photos only it made go, the shared file stays. A photo
+    /// that comes after is taken and its saved file removed.
+    #[test]
+    fn a_deleted_groups_received_photos_go_and_a_file_another_uses_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let g = group("a", &["a", "b", "me"], 1);
+        let (shown, shown_path) = photo(dir.path(), &g.id, "p1");
+        let (held_photo, held_path) = photo(dir.path(), &g.id, "p2");
+        // Saved for a device conversation first; the group's copy reused it.
+        let shared_path = dir.path().join("shared.jpg");
+        std::fs::write(&shared_path, b"shared").unwrap();
+        let shared = GroupItem::File {
+            group: g.id.clone(),
+            id: "p3".into(),
+            attachment: crate::device_chat::files_attachment(
+                &"cd".repeat(32),
+                false,
+                "shared.jpg",
+                6,
+            ),
+            path: shared_path.clone(),
+            created: false,
+        };
+        store
+            .write(|c| {
+                crate::store::set_file(c, "device:a", "s1", &shared_path)?;
+                let mut cs = Conversations::new(c);
+                r.take_group_item(&mut cs, "me", "a", GroupItem::Update(g.clone()))?;
+                r.take_group_item(&mut cs, "me", "b", shown)?;
+                r.take_group_item(&mut cs, "me", "b", shared)?;
+                // c isn't a member yet: held, with its file.
+                r.take_group_item(&mut cs, "me", "c", held_photo)
+            })
+            .unwrap();
+        assert_eq!(held(&store, &g.id), 1);
+        r.groups[0].left = true;
+
+        let mut files = delete(&mut r, &store, &g.id).unwrap();
+        files.sort();
+        let mut expected = vec![shown_path.clone(), held_path.clone()];
+        expected.sort();
+        assert_eq!(files, expected, "not the file the device conversation uses");
+        assert_eq!(held(&store, &g.id), 0);
+        assert!(bodies(&store, &g.id).is_empty());
+        assert!(store
+            .read(|c| crate::store::file_in_use(c, &shared_path))
+            .unwrap());
+
+        // A photo that comes after: Done for the sender, and what was
+        // saved for it goes; one reused from another conversation stays.
+        let (late, late_path) = photo(dir.path(), &g.id, "p4");
+        let reused = GroupItem::File {
+            group: g.id.clone(),
+            id: "p5".into(),
+            attachment: crate::device_chat::files_attachment(
+                &"cd".repeat(32),
+                false,
+                "shared.jpg",
+                6,
+            ),
+            path: shared_path.clone(),
+            created: false,
+        };
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                r.take_group_item(&mut cs, "me", "b", late)?;
+                r.take_group_item(&mut cs, "me", "b", reused)
+            })
+            .unwrap();
+        assert!(!late_path.exists());
+        assert!(shared_path.exists());
+        assert!(bodies(&store, &g.id).is_empty());
+        assert_eq!(held(&store, &g.id), 0);
+    }
+
+    #[test]
+    fn a_deleted_groups_folder_keeps_a_file_still_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("group-x");
+        std::fs::create_dir_all(kept.join("a/b")).unwrap();
+        std::fs::create_dir_all(kept.join("c")).unwrap();
+        std::fs::write(kept.join("c/named.jpg"), b"x").unwrap();
+        let mut files = Vec::new();
+        files_under(&kept, &mut files);
+        assert_eq!(files, vec![kept.join("c/named.jpg")]);
+        remove_empty_dirs(&kept);
+        assert!(!kept.join("a").exists());
+        assert!(kept.join("c/named.jpg").exists());
+        std::fs::remove_file(kept.join("c/named.jpg")).unwrap();
+        remove_empty_dirs(&kept);
+        assert!(!kept.exists());
+    }
+
+    #[test]
+    fn deleted_groups_are_remembered_up_to_a_limit() {
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        for i in 0..MOST_DELETED + 2 {
+            let mut g = group("a", &["a", "me"], 1);
+            g.id = format!("{i:032x}");
+            take(&mut r, "me", "a", GroupItem::Update(g.clone())).unwrap();
+            r.group_mut(&g.id).unwrap().left = true;
+            delete(&mut r, &store, &g.id).unwrap();
+        }
+        assert_eq!(r.deleted_groups.len(), MOST_DELETED);
+        assert_eq!(r.deleted_groups[0], format!("{:032x}", 2));
+        assert!(r.groups.is_empty());
     }
 
     #[test]

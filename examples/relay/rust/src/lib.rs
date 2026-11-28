@@ -1966,7 +1966,13 @@ impl device::DeviceInbound for CoreDevices {
         let core = self.core.upgrade().ok_or(RelayError::Stopped {
             kind: forge_app::ErrorKind::ShutDown,
         })?;
-        if core.record.get().group(group).is_some_and(|g| g.left) {
+        let record = core.record.get();
+        if record.deleted_groups.iter().any(|g| g == group) {
+            // Deleted here: not fetched, and answered Done so the sender
+            // stops (`Record::take_group_item` drops it the same way).
+            return Ok(false);
+        }
+        if record.group(group).is_some_and(|g| g.left) {
             return Err(RelayError::Declined {
                 reason: "This device has left the group".into(),
             });
@@ -2006,7 +2012,9 @@ impl device::DeviceInbound for CoreDevices {
             Some(d) => trust::may_connect(Some(d.trust)) && d.receives_from,
             None => record.is_group_contact(from),
         };
-        sender && !record.group(group).is_some_and(|g| g.left)
+        sender
+            && !record.group(group).is_some_and(|g| g.left)
+            && !record.deleted_groups.iter().any(|g| g == group)
     }
 
     fn message(&self, from: &str, message: device_chat::PeerMessage) -> Result<(), RelayError> {
