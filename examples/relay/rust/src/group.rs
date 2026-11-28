@@ -1320,13 +1320,15 @@ impl RelayCore {
             let mut unnamed = Vec::new();
             'files: for path in left {
                 for at in path.ancestors() {
-                    if ours.iter().any(|root| at == root.as_path())
-                        || !ours.iter().any(|root| at.starts_with(root))
-                    {
+                    if !ours.iter().any(|root| at.starts_with(root)) {
                         break;
                     }
                     if record.file_named(c, at)? {
                         continue 'files;
+                    }
+                    // One of Relay's own folders: checked, and no further.
+                    if ours.iter().any(|root| at == root.as_path()) {
+                        break;
                     }
                 }
                 unnamed.push(path);
