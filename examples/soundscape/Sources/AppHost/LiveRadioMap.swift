@@ -9,44 +9,15 @@ import SwiftUI
 // the globe. Which stations, and whether they are inside the area asked
 // about, is Rust's (`LiveAsk::Mapped`, `LiveAsk::Near`); this only draws.
 
-/// Stations close together on screen, drawn as one pin: the most played
-/// one's logo and how many there are. Tapping it lists them.
-struct LiveStationGroup: Identifiable {
+/// Stations close together on screen, drawn as one pin (grouped by Rust's
+/// `live_map_pins`): the most played one's logo and how many there are.
+/// Tapping it lists them.
+extension LivePinGroup: Identifiable {
     /// The most played station's UUID.
-    let id: String
-    let coordinate: CLLocationCoordinate2D
-    /// Most played first.
-    let stations: [LiveStation]
+    public var id: String { stations.first?.uuid ?? "" }
 
-    /// Groups `stations` (most played first) around anchors: each station
-    /// joins the first group whose pin is within about a fourteenth of the
-    /// view's height of it, or starts its own. Pins are drawn at their
-    /// anchor, so no two pins sit closer than that, whichever side of any
-    /// grid line they fall; stations at the very same place always share one.
-    static func make(_ stations: [LiveStation], span latitudeDelta: Double) -> [LiveStationGroup] {
-        let reach = max(latitudeDelta / 14, 0.0005)
-        var anchors: [LiveLocation] = []
-        var members: [[LiveStation]] = []
-        for station in stations {
-            guard let at = station.location else { continue }
-            let near = anchors.firstIndex { anchor in
-                let across = abs(anchor.longitude - at.longitude)
-                return abs(anchor.latitude - at.latitude) < reach && min(across, 360 - across) < reach
-            }
-            if let near {
-                members[near].append(station)
-            } else {
-                anchors.append(at)
-                members.append([station])
-            }
-        }
-        return zip(anchors, members).map { at, group in
-            LiveStationGroup(
-                id: group[0].uuid,
-                coordinate: CLLocationCoordinate2D(latitude: at.latitude, longitude: at.longitude),
-                stations: group
-            )
-        }
+    var coordinate: CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
     }
 }
 
@@ -74,15 +45,18 @@ struct LiveRadioMap: View {
     /// The area in view once the map stops moving, when it is small enough
     /// to ask about on its own.
     @State private var area: LiveAsk?
-    /// How much of the globe is in view (degrees of latitude): how close
-    /// pins may be before they are grouped.
-    @State private var span: Double = 120
+    /// What the map shows once it stops moving, and the view's size: where
+    /// pins land on screen, so which are grouped.
+    @State private var shown = LiveMapView(
+        centerLatitude: 30, centerLongitude: 10, longitudeDelta: 360, width: 390, height: 700
+    )
+    @State private var pins: [LivePinGroup] = []
     /// The group whose stations are listed.
-    @State private var opened: LiveStationGroup?
+    @State private var opened: LivePinGroup?
 
     var body: some View {
         Map(position: $position) {
-            ForEach(LiveStationGroup.make(stations, span: span)) { group in
+            ForEach(pins) { group in
                 Annotation(group.stations.count == 1 ? group.stations[0].name : "", coordinate: group.coordinate) {
                     pin(group)
                 }
@@ -96,7 +70,15 @@ struct LiveRadioMap: View {
         }
         .onMapCameraChange(frequency: .onEnd) { context in
             area = Self.area(context.region)
-            span = context.region.span.latitudeDelta
+            shown.centerLatitude = context.region.center.latitude
+            shown.centerLongitude = context.region.center.longitude
+            shown.longitudeDelta = context.region.span.longitudeDelta
+            regroup()
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            shown.width = size.width
+            shown.height = size.height
+            regroup()
         }
         .sheet(item: $opened) { group in
             NavigationStack {
@@ -145,7 +127,7 @@ struct LiveRadioMap: View {
 
     /// One pin: the station's logo (or the most played one's, with how many
     /// are there), ringed while it plays.
-    private func pin(_ group: LiveStationGroup) -> some View {
+    private func pin(_ group: LivePinGroup) -> some View {
         let top = group.stations[0]
         let count = group.stations.count
         let playing = group.stations.contains { $0.uuid == player.station?.uuid }
@@ -172,6 +154,11 @@ struct LiveRadioMap: View {
         .accessibilityLabel(count == 1 ? top.name : "\(count) stations, including \(top.name)")
         .accessibilityHint(count == 1 ? "Plays the station live" : "Lists the stations here")
         .accessibilityIdentifier(count == 1 ? "live.map.pin" : "live.map.groupPin")
+    }
+
+    /// Groups the stations for where the map now is.
+    private func regroup() {
+        pins = liveMapPins(view: shown, stations: stations)
     }
 
     /// Plays `station` and shows its card. Already on: leave it; paused or
@@ -308,6 +295,7 @@ struct LiveRadioMap: View {
         case .success(let found):
             answered = true
             stations = found
+            regroup()
             if let selected, !found.contains(where: { $0.uuid == selected }) { self.selected = nil }
         case .failure(let failure):
             if !failure.stopped { problem = failure.message }

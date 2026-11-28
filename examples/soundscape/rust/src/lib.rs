@@ -67,7 +67,8 @@ pub use listen::{
 };
 use live_radio::LiveRadioFile;
 pub use live_radio::{
-    LiveAsk, LiveCategory, LiveCategoryKind, LiveLocation, LiveRadio, LiveStation,
+    live_map_pins, LiveAsk, LiveCategory, LiveCategoryKind, LiveLocation, LiveMapView,
+    LivePinGroup, LiveRadio, LiveStation,
 };
 pub use lyrics::{lyric_line_at, lyric_lines, lyric_word_at, LyricKind, LyricLine, LyricWord};
 pub use model::{soundscape_error_kind, SoundscapeError, MAX_NAME_CHARS};

@@ -1133,6 +1133,11 @@ RustBuffer uniffi_soundscape_core_fn_func_group_songs(RustBuffer songs, int8_t u
 RustBuffer uniffi_soundscape_core_fn_func_loudness_match(RustBuffer a_lufs, RustBuffer b_lufs, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_LIVE_MAP_PINS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_LIVE_MAP_PINS
+RustBuffer uniffi_soundscape_core_fn_func_live_map_pins(RustBuffer view, RustBuffer stations, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_LYRIC_LINE_AT
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_LYRIC_LINE_AT
 RustBuffer uniffi_soundscape_core_fn_func_lyric_line_at(RustBuffer lines, double seconds, RustCallStatus *_Nonnull out_status
@@ -1544,6 +1549,12 @@ uint16_t uniffi_soundscape_core_checksum_func_group_songs(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_LOUDNESS_MATCH
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_LOUDNESS_MATCH
 uint16_t uniffi_soundscape_core_checksum_func_loudness_match(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_LIVE_MAP_PINS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_LIVE_MAP_PINS
+uint16_t uniffi_soundscape_core_checksum_func_live_map_pins(void
     
 );
 #endif

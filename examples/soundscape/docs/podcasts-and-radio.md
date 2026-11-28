@@ -255,8 +255,13 @@ next radio step, before P0.
   on the globe with the worldwide stations. Move or zoom in and **Stations Here** asks about the area in view; zoom back out to the globe and **Stations
   Worldwide** brings the worldwide stations back. Each pin is the station's logo (Radio Browser's `favicon`; its
   initial when there is none), ringed pink while it plays. Tap a station: it plays, and a card shows it with Save.
-  Stations too close to tell apart share one pin with a count; tapping it lists them (Reuben, 28 November, after
-  the first phone run: stacked pins only ever opened the top one). **Show as List** gives the same stations as a list (also the
+  Stations whose pins would overlap share one pin with a count; tapping it lists them (Reuben, 28 November, after
+  the first phone run: stacked pins only ever opened the top one). Rust groups them (`live_map_pins`): it projects
+  each station onto the screen as Apple's Web Mercator map draws it, from the map's centre, longitude span and
+  view size, and a station joins the first pin less than 40 points away (pins are 34 across). So grouping follows
+  the zoom and the view's shape, latitude stretches near the poles as the map shows it, and no grid line can split
+  two overlapping pins (Reuben's review of the first version, which used a degree grid). On the 3D globe, far out,
+  the flat projection is an approximation. **Show as List** gives the same stations as a list (also the
   VoiceOver route).
 - **Not yet**: the person's own
   location (no permission asked), and live-checking that the servers honour `geo_distance` (the cloud can't
