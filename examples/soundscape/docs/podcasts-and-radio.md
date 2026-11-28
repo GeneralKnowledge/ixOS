@@ -298,8 +298,9 @@ Speed, skip amounts and the place in long items. Rust keeps the settings and the
   Amounts**.
 - **The place in long items**: an item 10 minutes or longer (`keeps_position`) carries on where it was left, even
   after other songs or a restart. The place is kept whenever playback is (every 5 seconds while playing, and on
-  pause), forgotten once within 30 seconds of the end, and at most 200 items are kept. Songs always start from
-  the top. A restored queue's own position, or a seek before the item loads, wins.
+  pause), forgotten once within 30 seconds of the end, and at most 200 items are kept. Shorter songs always start from
+  the top, and so does a long one that was finished. A restored queue's own position (even its start), or a seek
+  before the item loads, wins.
 - **Not yet**: a per-podcast speed (P1), and live radio ignores speed (it is live).
 
 ### P0 phone checks (about 5 minutes, Device Lab)
