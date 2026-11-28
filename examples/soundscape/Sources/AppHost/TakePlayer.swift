@@ -288,6 +288,7 @@ final class TakePlayer {
     }
 
     private func load(a: Loaded, b: Loaded?, match: LoudnessMatch?) {
+        rememberOutgoing()
         cancelSwitch()
         endHandover()
         cancelPrepared()
@@ -416,6 +417,7 @@ final class TakePlayer {
         let starting = playerB
         starting.volume = 1
         if isPlaying, starting.timeControlStatus == .paused { starting.play() }
+        rememberOutgoing()
         mainIndex = 1 - mainIndex
         a = next
         time = 0
@@ -668,6 +670,8 @@ final class TakePlayer {
         guard current == nil else { return }
         queue = saved.queue
         loadQueued(playing: false)
+        // The restored position is the one to use, even the start.
+        pendingResume = nil
         if saved.seconds > 0 { seek(to: saved.seconds) }
     }
 
@@ -684,6 +688,14 @@ final class TakePlayer {
 
     func skip(_ seconds: Double) {
         seek(to: min(max(0, time + seconds), duration > 0 ? duration : time + seconds))
+    }
+
+    /// Tells Rust how far the song being replaced got, before `a` and
+    /// `time` move on to the next: the periodic save can miss the end of a
+    /// long item, which would then resume near its end.
+    private func rememberOutgoing() {
+        guard let a, a.trackId != nil, !isComparing, duration > 0, pendingResume == nil else { return }
+        onPosition?(a.id, time, duration)
     }
 
     /// Back or forward by the amounts set (`skipBack`, `skipForward`).
@@ -949,7 +961,9 @@ final class TakePlayer {
         } else if crossfade > 0 {
             next.volume = 0
             next.play()
-            fadeLength = crossfade
+            // The boundary was `crossfade` media seconds before the end;
+            // at `speed` they pass in crossfade / speed wall seconds.
+            fadeLength = crossfade / Double(speed)
         } else {
             // Starts the moment A's song ends, by the host clock, so there
             // is no gap.
@@ -963,6 +977,7 @@ final class TakePlayer {
             fadeLength = 0
         }
         self.prepared = nil
+        rememberOutgoing()
         mainIndex = 1 - mainIndex
         a = prepared.loaded
         // Time first: a queue change saves, and should save the new song
