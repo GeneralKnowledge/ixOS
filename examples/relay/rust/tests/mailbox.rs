@@ -184,6 +184,17 @@ fn through_the_mailbox(meet: impl Fn(&RelayCore, &RelayCore, &str) -> Vec<String
             && mailbox.store.passes_of(&id_bytes(&phone_id(&laptop))) == 1
     });
 
+    // A group of the two, while both are open.
+    let group = block_on(phone.create_group("Us".into(), vec![laptop_id.clone()]))
+        .unwrap()
+        .id;
+    eventually("the group on the laptop", || {
+        block_on(laptop.groups())
+            .unwrap()
+            .iter()
+            .any(|g| g.id == group)
+    });
+
     // The laptop closes. A note for it is left in its mailbox.
     close(laptop);
     let away =
@@ -266,9 +277,14 @@ fn through_the_mailbox(meet: impl Fn(&RelayCore, &RelayCore, &str) -> Vec<String
         );
         files.push(sent.id);
     }
-    // Two notes, the message, the photo and the folder.
+    // And a photo in the group: its blobs go the same way.
+    let beach = dir.path().join("beach.jpg");
+    std::fs::write(&beach, b"a group photo while away").unwrap();
+    let in_group =
+        block_on(phone.send_group_file(&group, beach.to_string_lossy().into_owned())).unwrap();
+    // Two notes, the message, the photo, the folder and the group photo.
     eventually("the files in the mailbox", || {
-        mailbox.store.waiting_for(&id_bytes(&laptop_id)) == 5
+        mailbox.store.waiting_for(&id_bytes(&laptop_id)) == 6
     });
 
     // The laptop opens again and collects it: once, with a receipt.
@@ -315,6 +331,27 @@ fn through_the_mailbox(meet: impl Fn(&RelayCore, &RelayCore, &str) -> Vec<String
     eventually("the message's receipt", || {
         phone.collect_mailbox();
         mine(&phone).status == MessageStatus::Sent
+    });
+    // The group photo is in the laptop's group, and the phone has the
+    // receipt for it.
+    let photo = || {
+        laptop
+            .group_messages(&group)
+            .unwrap()
+            .into_iter()
+            .find(|m| m.id == in_group.id)
+    };
+    eventually("the group photo from the mailbox", || photo().is_some());
+    let photo = photo().unwrap();
+    let saved = laptop.device_attachment(&photo.attachments[0].id).unwrap();
+    assert_eq!(std::fs::read(saved).unwrap(), b"a group photo while away");
+    eventually("the group photo's receipt", || {
+        phone.collect_mailbox();
+        phone
+            .group_delivery(group.clone(), in_group.id.clone())
+            .unwrap()
+            .delivered
+            == 1
     });
     assert!(
         !mine(&phone).in_mailbox,

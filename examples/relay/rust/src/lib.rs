@@ -1937,6 +1937,38 @@ impl device::DeviceInbound for CoreDevices {
         })
     }
 
+    fn group_file_wanted(&self, from: &str, group: &str, id: &str) -> Result<bool, RelayError> {
+        let core = self.core.upgrade().ok_or(RelayError::Stopped {
+            kind: forge_app::ErrorKind::ShutDown,
+        })?;
+        if core.record.get().group(group).is_some_and(|g| g.left) {
+            return Err(RelayError::Declined {
+                reason: "This device has left the group".into(),
+            });
+        }
+        // Here already, shown or held: a retry whose answer was lost.
+        let conversation = group::group_conversation(group);
+        let here = core.peer_logs.store().read(|c| {
+            Ok::<_, RelayError>(
+                store::message(c, &conversation, id)?.is_some()
+                    || store::is_held(c, group, from, id)?,
+            )
+        })?;
+        Ok(!here)
+    }
+
+    fn still_takes_group_file(&self, from: &str, group: &str) -> bool {
+        let Some(core) = self.core.upgrade() else {
+            return false;
+        };
+        let record = core.record.get();
+        let sender = match record.devices.get(from) {
+            Some(d) => trust::may_connect(Some(d.trust)) && d.receives_from,
+            None => record.is_group_contact(from),
+        };
+        sender && !record.group(group).is_some_and(|g| g.left)
+    }
+
     fn message(&self, from: &str, message: device_chat::PeerMessage) -> Result<(), RelayError> {
         let core = self.core.upgrade().ok_or(RelayError::Stopped {
             kind: forge_app::ErrorKind::ShutDown,

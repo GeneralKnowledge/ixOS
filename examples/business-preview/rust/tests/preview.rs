@@ -388,3 +388,101 @@ fn a_price_ladder_is_one_card_with_a_from_price() {
     assert_eq!(shown.open_spans.len(), 1);
     assert_eq!(shown.open_spans[0].weekday, 5);
 }
+
+#[test]
+fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let core = open(data.path());
+    let field = |value: serde_json::Value, verified: bool| serde_json::json!({"value": value, "source": "s1", "method": "feed", "verified": verified});
+    let mut profile: serde_json::Value = serde_json::from_str(&profile_text()).unwrap();
+    profile["products"] = serde_json::json!([
+        {
+            "name": field("Wool numnah".into(), true),
+            "price": field(serde_json::json!({"amount": "34.00", "currency": "GBP"}), true),
+            "images": [field("images/products/1.png".into(), true)],
+            "product_type": field("Saddle pads".into(), true),
+            "variants": [
+                {"name": field("Cob".into(), true),
+                 "price": field(serde_json::json!({"amount": "39.50", "currency": "GBP"}), true),
+                 "available": field(false.into(), true)},
+                {"name": field("Full".into(), true),
+                 "price": field(serde_json::json!({"amount": "34.00", "currency": "GBP"}), true)},
+            ],
+            "url": field("https://example-tack.com/products/wool-numnah".into(), true),
+            "available": field(false.into(), true),
+        },
+        {
+            "name": field("Hoof pick".into(), true),
+            "price": field(serde_json::json!({"amount": "4.00", "currency": "GBP"}), false),
+        },
+        {
+            // Only an option's price was checked: it still gets the snapshot note.
+            "name": field("Lead rope".into(), true),
+            "price": field(serde_json::json!({"amount": "8.00", "currency": "GBP"}), false),
+            "variants": [
+                {"name": field("Navy".into(), true),
+                 "price": field(serde_json::json!({"amount": "8.00", "currency": "GBP"}), true)},
+            ],
+        },
+    ]);
+    let text = serde_json::to_string(&profile).unwrap();
+    let dir = folder(work.path(), &text);
+
+    // The photo the profile names must be in the pack.
+    let err = import(&core, &dir).unwrap_err();
+    assert!(
+        matches!(err, BusinessPreviewError::BadImage { .. }),
+        "{err:?}"
+    );
+
+    std::fs::create_dir_all(dir.join("images/products")).unwrap();
+    std::fs::write(dir.join("images/products/1.png"), logo()).unwrap();
+    import(&core, &dir).unwrap();
+    let shown = block_on(core.business("riding-school-example".into())).unwrap();
+    let [numnah, pick, rope] = shown.products.as_slice() else {
+        panic!("{:?}", shown.products)
+    };
+    assert_eq!(numnah.price.as_deref(), Some("from £34.00"));
+    let options: Vec<_> = numnah
+        .variants
+        .iter()
+        .map(|v| (v.name.as_str(), v.price.as_deref(), v.sold_out))
+        .collect();
+    assert_eq!(
+        options,
+        [
+            ("Cob", Some("£39.50"), true),
+            ("Full", Some("£34.00"), false)
+        ]
+    );
+    assert!(numnah
+        .price_note
+        .as_deref()
+        .is_some_and(|t| t.starts_with("Prices last checked on ")
+            && t.ends_with("Confirm the current price on the store.")));
+    // One typed product and two without a type: two groups, "More" last.
+    let groups: Vec<_> = shown
+        .product_groups
+        .iter()
+        .map(|g| (g.name.as_str(), g.products.clone()))
+        .collect();
+    assert_eq!(groups, [("Saddle pads", vec![0]), ("More", vec![1, 2])]);
+    assert!(numnah.sold_out);
+    assert!(
+        numnah.image_paths.len() == 1
+            && numnah.image_paths[0].ends_with("images/products/1.png")
+            && Path::new(&numnah.image_paths[0]).is_file()
+    );
+    assert_eq!(
+        numnah.url.as_deref(),
+        Some("https://example-tack.com/products/wool-numnah")
+    );
+    assert_eq!(pick.price, None);
+    assert!(!pick.sold_out && pick.image_paths.is_empty());
+    assert_eq!(pick.price_note, None);
+    assert_eq!(rope.price, None);
+    assert_eq!(rope.variants[0].price.as_deref(), Some("£8.00"));
+    assert!(rope.price_note.is_some());
+    assert!(shown.hidden_prices >= 1);
+}
