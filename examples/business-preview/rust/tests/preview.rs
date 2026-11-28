@@ -388,3 +388,55 @@ fn a_price_ladder_is_one_card_with_a_from_price() {
     assert_eq!(shown.open_spans.len(), 1);
     assert_eq!(shown.open_spans[0].weekday, 5);
 }
+
+#[test]
+fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
+    let data = tempfile::tempdir().unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let core = open(data.path());
+    let field = |value: serde_json::Value, verified: bool| serde_json::json!({"value": value, "source": "s1", "method": "feed", "verified": verified});
+    let mut profile: serde_json::Value = serde_json::from_str(&profile_text()).unwrap();
+    profile["products"] = serde_json::json!([
+        {
+            "name": field("Wool numnah".into(), true),
+            "price": field(serde_json::json!({"amount": "34.00", "currency": "GBP"}), true),
+            "image": field("images/products/1.png".into(), true),
+            "url": field("https://example-tack.com/products/wool-numnah".into(), true),
+            "available": field(false.into(), true),
+        },
+        {
+            "name": field("Hoof pick".into(), true),
+            "price": field(serde_json::json!({"amount": "4.00", "currency": "GBP"}), false),
+        },
+    ]);
+    let text = serde_json::to_string(&profile).unwrap();
+    let dir = folder(work.path(), &text);
+
+    // The photo the profile names must be in the pack.
+    let err = import(&core, &dir).unwrap_err();
+    assert!(
+        matches!(err, BusinessPreviewError::BadImage { .. }),
+        "{err:?}"
+    );
+
+    std::fs::create_dir_all(dir.join("images/products")).unwrap();
+    std::fs::write(dir.join("images/products/1.png"), logo()).unwrap();
+    import(&core, &dir).unwrap();
+    let shown = block_on(core.business("riding-school-example".into())).unwrap();
+    let [numnah, pick] = shown.products.as_slice() else {
+        panic!("{:?}", shown.products)
+    };
+    assert_eq!(numnah.price.as_deref(), Some("£34.00"));
+    assert!(numnah.sold_out);
+    assert!(numnah
+        .image_path
+        .as_deref()
+        .is_some_and(|p| p.ends_with("images/products/1.png") && Path::new(p).is_file()));
+    assert_eq!(
+        numnah.url.as_deref(),
+        Some("https://example-tack.com/products/wool-numnah")
+    );
+    assert_eq!(pick.price, None);
+    assert!(!pick.sold_out && pick.image_path.is_none());
+    assert!(shown.hidden_prices >= 1);
+}

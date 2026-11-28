@@ -20,7 +20,7 @@ forge-app = { path = "../../../crates/forge-app" }
 forge-runtime = { path = "../../../crates/forge-runtime" }
 # The profile: its types and every rule a valid profile follows, shared with
 # the extractor. Pinned to a commit until BusinessForge #1 merges.
-business-profile = { git = "https://github.com/GeneralKnowledge/BusinessForge", rev = "c573a2389fd5efaa3d9b5918b57b0dd3a64dc9ba" }
+business-profile = { git = "https://github.com/GeneralKnowledge/BusinessForge", rev = "172c57e904e36b13aef0e3810ce1919754b81ba5" }
 # Must match the uniffi-bindgen Forge generates bindings with.
 uniffi = "=0.32.2"
 serde = { version = "1.0", features = ["derive"] }

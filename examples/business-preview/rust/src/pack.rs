@@ -321,6 +321,11 @@ pub fn named_images(profile: &Profile) -> Vec<(&'static str, &str)> {
     if let Some(hero) = &profile.branding.hero {
         out.push(("hero image", hero.value.as_str()));
     }
+    for product in &profile.products {
+        if let Some(photo) = &product.image {
+            out.push(("product photo", photo.value.as_str()));
+        }
+    }
     out
 }
 

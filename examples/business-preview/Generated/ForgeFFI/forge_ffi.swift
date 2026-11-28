@@ -1131,6 +1131,10 @@ public struct BusinessView: Equatable, Hashable {
      * Prices on the site that no person has checked yet, so not shown.
      */
     public var hiddenPrices: UInt32
+    /**
+     * What the shop sells, in the store's order.
+     */
+    public var products: [ProductView]
     public var hours: [DayHours]
     /**
      * The same hours as spans, for working out whether they're open now.
@@ -1165,7 +1169,10 @@ public struct BusinessView: Equatable, Hashable {
          */serviceGroups: [ServiceGroup], 
         /**
          * Prices on the site that no person has checked yet, so not shown.
-         */hiddenPrices: UInt32, hours: [DayHours], 
+         */hiddenPrices: UInt32, 
+        /**
+         * What the shop sells, in the store's order.
+         */products: [ProductView], hours: [DayHours], 
         /**
          * The same hours as spans, for working out whether they're open now.
          */openSpans: [OpenSpan], contact: [ContactView], book: BookView?, 
@@ -1186,6 +1193,7 @@ public struct BusinessView: Equatable, Hashable {
         self.services = services
         self.serviceGroups = serviceGroups
         self.hiddenPrices = hiddenPrices
+        self.products = products
         self.hours = hours
         self.openSpans = openSpans
         self.contact = contact
@@ -1223,6 +1231,7 @@ public struct FfiConverterTypeBusinessView: FfiConverterRustBuffer {
                 services: FfiConverterSequenceTypeServiceView.read(from: &buf), 
                 serviceGroups: FfiConverterSequenceTypeServiceGroup.read(from: &buf), 
                 hiddenPrices: FfiConverterUInt32.read(from: &buf), 
+                products: FfiConverterSequenceTypeProductView.read(from: &buf), 
                 hours: FfiConverterSequenceTypeDayHours.read(from: &buf), 
                 openSpans: FfiConverterSequenceTypeOpenSpan.read(from: &buf), 
                 contact: FfiConverterSequenceTypeContactView.read(from: &buf), 
@@ -1246,6 +1255,7 @@ public struct FfiConverterTypeBusinessView: FfiConverterRustBuffer {
         FfiConverterSequenceTypeServiceView.write(value.services, into: &buf)
         FfiConverterSequenceTypeServiceGroup.write(value.serviceGroups, into: &buf)
         FfiConverterUInt32.write(value.hiddenPrices, into: &buf)
+        FfiConverterSequenceTypeProductView.write(value.products, into: &buf)
         FfiConverterSequenceTypeDayHours.write(value.hours, into: &buf)
         FfiConverterSequenceTypeOpenSpan.write(value.openSpans, into: &buf)
         FfiConverterSequenceTypeContactView.write(value.contact, into: &buf)
@@ -1593,6 +1603,103 @@ public func FfiConverterTypeOpenStatus_lift(_ buf: RustBuffer) throws -> OpenSta
 #endif
 public func FfiConverterTypeOpenStatus_lower(_ value: OpenStatus) -> RustBuffer {
     return FfiConverterTypeOpenStatus.lower(value)
+}
+
+
+/**
+ * One thing the shop sells.
+ */
+public struct ProductView: Equatable, Hashable {
+    public var name: String
+    /**
+     * "£34.00", only when a person has verified it.
+     */
+    public var price: String?
+    /**
+     * Where its photo is on the phone.
+     */
+    public var imagePath: String?
+    /**
+     * Its page on the shop's own store, opened in the in-app browser.
+     */
+    public var url: String?
+    public var description: String?
+    /**
+     * The store says it is sold out.
+     */
+    public var soldOut: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, 
+        /**
+         * "£34.00", only when a person has verified it.
+         */price: String?, 
+        /**
+         * Where its photo is on the phone.
+         */imagePath: String?, 
+        /**
+         * Its page on the shop's own store, opened in the in-app browser.
+         */url: String?, description: String?, 
+        /**
+         * The store says it is sold out.
+         */soldOut: Bool) {
+        self.name = name
+        self.price = price
+        self.imagePath = imagePath
+        self.url = url
+        self.description = description
+        self.soldOut = soldOut
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ProductView: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeProductView: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ProductView {
+        return
+            try ProductView(
+                name: FfiConverterString.read(from: &buf), 
+                price: FfiConverterOptionString.read(from: &buf), 
+                imagePath: FfiConverterOptionString.read(from: &buf), 
+                url: FfiConverterOptionString.read(from: &buf), 
+                description: FfiConverterOptionString.read(from: &buf), 
+                soldOut: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ProductView, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.price, into: &buf)
+        FfiConverterOptionString.write(value.imagePath, into: &buf)
+        FfiConverterOptionString.write(value.url, into: &buf)
+        FfiConverterOptionString.write(value.description, into: &buf)
+        FfiConverterBool.write(value.soldOut, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProductView_lift(_ buf: RustBuffer) throws -> ProductView {
+    return try FfiConverterTypeProductView.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProductView_lower(_ value: ProductView) -> RustBuffer {
+    return FfiConverterTypeProductView.lower(value)
 }
 
 
@@ -2571,6 +2678,31 @@ fileprivate struct FfiConverterSequenceTypeOpenSpan: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeOpenSpan.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeProductView: FfiConverterRustBuffer {
+    typealias SwiftType = [ProductView]
+
+    public static func write(_ value: [ProductView], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeProductView.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ProductView] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ProductView]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeProductView.read(from: &buf))
         }
         return seq
     }

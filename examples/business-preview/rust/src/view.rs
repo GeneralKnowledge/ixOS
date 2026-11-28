@@ -41,6 +41,8 @@ pub struct BusinessView {
     pub service_groups: Vec<ServiceGroup>,
     /// Prices on the site that no person has checked yet, so not shown.
     pub hidden_prices: u32,
+    /// What the shop sells, in the store's order.
+    pub products: Vec<ProductView>,
     pub hours: Vec<DayHours>,
     /// The same hours as spans, for working out whether they're open now.
     pub open_spans: Vec<OpenSpan>,
@@ -165,6 +167,21 @@ pub struct ServiceView {
     pub notes: Option<String>,
 }
 
+/// One thing the shop sells.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct ProductView {
+    pub name: String,
+    /// "£34.00", only when a person has verified it.
+    pub price: Option<String>,
+    /// Where its photo is on the phone.
+    pub image_path: Option<String>,
+    /// Its page on the shop's own store, opened in the in-app browser.
+    pub url: Option<String>,
+    pub description: Option<String>,
+    /// The store says it is sold out.
+    pub sold_out: bool,
+}
+
 /// One way to take a service: a length and its price.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct ServiceOption {
@@ -252,6 +269,7 @@ pub fn category_name(category: Category) -> &'static str {
         Category::HairAndBeauty => "Hair and beauty",
         Category::Trades => "Trades",
         Category::ProfessionalServices => "Professional services",
+        Category::Shop => "Shop",
         Category::Other => "Local business",
     }
 }
@@ -262,6 +280,7 @@ pub fn words(category: Category) -> Words {
         Category::HairAndBeauty => ("Treatments", "Book an Appointment"),
         Category::Trades => ("Services", "Ask for a Quote"),
         Category::ProfessionalServices => ("Services", "Book an Appointment"),
+        Category::Shop => ("Services", "Get in Touch"),
         Category::Other => ("Services", "Get in Touch"),
     };
     Words {
@@ -626,6 +645,26 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
             }
         })
         .collect();
+    let products = profile
+        .products
+        .iter()
+        .map(|p| {
+            let price = p
+                .shown_price()
+                .map(|v| format_price(&v.amount, &v.currency));
+            if p.price.is_some() && price.is_none() {
+                hidden_prices += 1;
+            }
+            ProductView {
+                name: p.name.value.clone(),
+                price,
+                image_path: image(&p.image),
+                url: p.url.as_ref().map(|u| u.value.clone()),
+                description: p.description.as_ref().map(|d| d.value.clone()),
+                sold_out: p.available.as_ref().is_some_and(|a| !a.value),
+            }
+        })
+        .collect();
     BusinessView {
         id: profile.id.clone(),
         name: profile.name.value.clone(),
@@ -647,6 +686,7 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
         services,
         service_groups: service_groups(&profile.services),
         hidden_prices,
+        products,
         hours: hours(&profile.hours),
         open_spans: open_spans(&profile.hours),
         contact: contact(profile),
