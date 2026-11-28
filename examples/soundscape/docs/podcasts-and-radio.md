@@ -276,6 +276,7 @@ next radio step, before P0.
 4. Show as List: the same stations, and a row plays.
 5. Logos: pins show station logos (or a coloured initial). Zoomed out over Europe, pins show counts; tap one: a
    list of its stations, and a row plays. Zoom in: the group splits into single pins.
+   Rotate and tilt the map: pins still never sit on top of each other (grouping uses a flat projection).
 
 Phone, Reuben, 28 November (Device Lab with #471): "The radio map is looking good" (checks 1-4 in general).
 
