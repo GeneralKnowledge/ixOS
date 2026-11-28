@@ -730,12 +730,18 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
             let variants: Vec<VariantView> = p
                 .variants
                 .iter()
-                .map(|v| VariantView {
-                    name: v.name.value.clone(),
-                    price: v
+                .map(|v| {
+                    let price = v
                         .shown_price()
-                        .map(|x| format_price(&x.amount, &x.currency)),
-                    sold_out: v.available.as_ref().is_some_and(|a| !a.value),
+                        .map(|x| format_price(&x.amount, &x.currency));
+                    if v.price.is_some() && price.is_none() {
+                        hidden_prices += 1;
+                    }
+                    VariantView {
+                        name: v.name.value.clone(),
+                        price,
+                        sold_out: v.available.as_ref().is_some_and(|a| !a.value),
+                    }
                 })
                 .collect();
             let mut variant_prices: Vec<&str> =

@@ -793,33 +793,27 @@ private struct ProductPage: View {
     /// The photos to swipe through, or a placeholder when there are none.
     @ViewBuilder
     private var photos: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.radius.l, style: .continuous)
         if product.imagePaths.count > 1 {
-            TabView {
-                ForEach(product.imagePaths, id: \.self) { path in
-                    PackImage(path: path, width: 400, fit: true)
+            ForgeThumbnail {
+                TabView {
+                    ForEach(product.imagePaths, id: \.self) { path in
+                        PackImage(path: path, width: 400, fit: true)
+                    }
                 }
+                .tabViewStyle(.page(indexDisplayMode: .always))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
             }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            .indexViewStyle(.page(backgroundDisplayMode: .always))
-            .aspectRatio(1, contentMode: .fit)
-            .background(theme.colors.surfaceRaised, in: shape)
-            .clipShape(shape)
             .accessibilityLabel("\(product.imagePaths.count) photos of \(product.name)")
             .accessibilityIdentifier("preview.product.photos")
         } else {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    if let path = product.imagePaths.first {
-                        PackImage(path: path, width: 400, fit: true)
-                    } else {
-                        ForgeThumbnailPlaceholder(.empty, systemImage: "bag")
-                    }
+            ForgeThumbnail {
+                if let path = product.imagePaths.first {
+                    PackImage(path: path, width: 400, fit: true)
+                } else {
+                    ForgeThumbnailPlaceholder(.empty, systemImage: "bag")
                 }
-                .background(theme.colors.surfaceRaised, in: shape)
-                .clipShape(shape)
-                .accessibilityHidden(true)
+            }
+            .accessibilityHidden(true)
         }
     }
 }
@@ -857,15 +851,13 @@ private struct ProductTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    if let path = product.imagePaths.first {
-                        PackImage(path: path, width: width ?? 200)
-                    } else {
-                        ForgeThumbnailPlaceholder(.empty, systemImage: "bag")
-                    }
+            ForgeThumbnail {
+                if let path = product.imagePaths.first {
+                    PackImage(path: path, width: width ?? 200)
+                } else {
+                    ForgeThumbnailPlaceholder(.empty, systemImage: "bag")
                 }
+            }
                 .overlay(alignment: .topLeading) {
                     if product.soldOut {
                         Text("Sold Out")
@@ -876,7 +868,6 @@ private struct ProductTile: View {
                             .padding(8)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: theme.radius.m, style: .continuous))
                 .accessibilityHidden(true)
             Text(product.name)
                 .font(.subheadline.weight(.semibold))
