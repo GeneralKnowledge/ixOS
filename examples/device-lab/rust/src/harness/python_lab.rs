@@ -1329,10 +1329,12 @@ if _guard is None:
         if _holds_records(full):
             return True
         # A descriptor for any other folder is only for a folder inside the
-        # temporary folder (TemporaryDirectory cleanup): from a project
+        # temporary folder, never one in the project: from a project
         # subfolder, a descriptor-relative path could climb back to .harness
         # where the path check can't follow it.
         scratch = _s.get('scratch')
+        if any(full == r or full.startswith(r + os.sep) for r in _s['roots'][:1]):
+            return True
         return not (scratch and full.startswith(scratch + os.sep))
     def _hook(event, args, _s=_guard.state):
         if not _s['active']:
@@ -1401,6 +1403,11 @@ _ran.clear()
 os.chdir(_root)
 sys.path.insert(0, _root)
 {stdin}
+# shutil.rmtree by path, not by folder descriptors, so the guard's path
+# checks see every removal and removing a project folder still works.
+import shutil
+_fd_rmtree = getattr(shutil, '_use_fd_functions', False)
+shutil._use_fd_functions = False
 _guard.state.update(active=True, roots=[_root, os.path.realpath(tempfile.gettempdir())], hidden=[os.path.join(_root, '.harness')], scratch=os.path.realpath(tempfile.gettempdir()), network={network})
 try:
     {action}
@@ -1409,6 +1416,7 @@ except BaseException as _error:
 {failed}
 finally:
     _guard.state['active'] = False
+    shutil._use_fd_functions = _fd_rmtree
     for _name, _module in list(sys.modules.items()):
         _file = getattr(_module, '__file__', None) or ''
         if _file and os.path.realpath(_file).startswith(_root + os.sep):

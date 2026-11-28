@@ -3612,7 +3612,7 @@ fn python_cant_change_the_harnesss_own_records() {
     assert!(saved.ok, "{}", saved.text);
     // A temporary folder still cleans up, and project folders still rename.
     lab.execute(&call(
-        r#"{"tool": "write_file", "path": "tmp.py", "content": "import os, tempfile\nwith tempfile.TemporaryDirectory() as d:\n    os.makedirs(os.path.join(d, 'a', 'b'))\n    open(os.path.join(d, 'a', 'b', 'f'), 'w').write('x')\nos.makedirs('old', exist_ok=True)\nos.rename('old', 'new')\nprint('ok')\n"}"#,
+        r#"{"tool": "write_file", "path": "tmp.py", "content": "import os, tempfile\nwith tempfile.TemporaryDirectory() as d:\n    os.makedirs(os.path.join(d, 'a', 'b'))\n    open(os.path.join(d, 'a', 'b', 'f'), 'w').write('x')\nos.makedirs('old', exist_ok=True)\nos.rename('old', 'new')\nimport shutil\nos.makedirs('build/x', exist_ok=True)\nopen('build/x/f', 'w').write('x')\nshutil.rmtree('build')\nprint('ok')\n"}"#,
     ));
     let cleaned = lab.execute(&call(r#"{"tool": "run_python", "path": "tmp.py"}"#));
     assert!(cleaned.ok, "{}", cleaned.text);
