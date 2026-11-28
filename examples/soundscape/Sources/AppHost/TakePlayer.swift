@@ -900,6 +900,8 @@ final class TakePlayer {
             if let moved = queueAdvance(queue: queue, byUser: false) {
                 if moved.position == queue.position && moved.order.count == queue.order.count {
                     counted = false
+                    // Repeat One: the play that ended counts as finished.
+                    rememberOutgoing()
                     seek(to: 0)
                     resume()
                 } else {
