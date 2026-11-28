@@ -1008,6 +1008,106 @@ fn the_scripted_model_completes_every_ladder_task() {
     }
 }
 
+/// Every test run and program run of a finished ladder project, in order.
+fn runs_in(root: &std::path::Path) -> Vec<Evidence> {
+    Journal::replay(root)
+        .into_iter()
+        .filter_map(|e| match e {
+            Entry::Result { evidence, .. } => Some(evidence),
+            _ => None,
+        })
+        .flatten()
+        .filter(|e| matches!(e, Evidence::Tests { .. } | Evidence::Ran { .. }))
+        .collect()
+}
+
+#[test]
+fn t12_builds_three_files_and_tests_them_from_one_request() {
+    if !has_python() {
+        return;
+    }
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let h = harness(&dir);
+    h.set_approve_plans(false);
+    h.start_ladder_scripted("t12-three-file-project".into())
+        .unwrap();
+    let plan = wait(&h).plan.unwrap();
+    assert_eq!(plan.status, PlanState::Completed, "{plan:?}");
+    let after: Vec<Vec<String>> = plan.tasks.iter().map(|t| t.after.clone()).collect();
+    assert_eq!(after[2], vec!["todo", "storage"]);
+    assert_eq!(after[3], vec!["todo", "storage", "main"]);
+    let reason = plan.reason.unwrap();
+    assert!(reason.contains("tests ran and all passed"), "{reason}");
+    assert!(reason.contains("1 pending: buy milk"), "{reason}");
+    let root = dir
+        .path()
+        .join(LADDER_FOLDER)
+        .join("t12-three-file-project");
+    for file in [
+        "todo.py",
+        "storage.py",
+        "main.py",
+        "test_todo.py",
+        "todo.json",
+    ] {
+        assert!(root.join(file).exists(), "{file}");
+    }
+    assert!(runs_in(&root).contains(&Evidence::Tests {
+        ran: 4,
+        failures: 0,
+        errors: 0
+    }));
+}
+
+#[test]
+fn the_expenses_benchmark_finds_a_failing_test_and_fixes_it() {
+    if !has_python() {
+        return;
+    }
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let h = harness(&dir);
+    h.set_approve_plans(false);
+    h.start_ladder_scripted("h8-expenses".into()).unwrap();
+    let plan = wait(&h).plan.unwrap();
+    assert_eq!(plan.status, PlanState::Completed, "{plan:?}");
+    assert_eq!(plan.passed, 4);
+    // The tests caught total()'s unrounded sum; after the fix they all
+    // pass, and the program runs last.
+    let root = dir.path().join(LADDER_FOLDER).join("h8-expenses");
+    let runs = runs_in(&root);
+    let tests: Vec<&Evidence> = runs
+        .iter()
+        .filter(|e| matches!(e, Evidence::Tests { .. }))
+        .collect();
+    assert_eq!(
+        tests,
+        vec![
+            &Evidence::Tests {
+                ran: 6,
+                failures: 1,
+                errors: 0
+            },
+            &Evidence::Tests {
+                ran: 6,
+                failures: 0,
+                errors: 0
+            },
+        ]
+    );
+    match runs.last() {
+        Some(Evidence::Ran { path, ok, output }) => {
+            assert_eq!(path, "main.py");
+            assert!(ok);
+            assert!(output.contains("Total: 12.50"), "{output}");
+            assert!(output.contains("food: 9.75"), "{output}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // The fix went into the module, not the test.
+    let expenses = std::fs::read_to_string(root.join("expenses.py")).unwrap();
+    assert!(expenses.contains("round(sum("));
+}
+
 fn edit(lab: &PythonLab, path: &str, old: &str, new: &str) -> ToolOutcome {
     let text = format!(
         "{{\"thought\": \"Edit.\", \"tool\": \"edit_file\", \"path\": {}, \"old\": {}, \"new\": {}}}",

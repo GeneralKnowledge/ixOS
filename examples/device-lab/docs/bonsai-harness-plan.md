@@ -237,11 +237,17 @@ Tested on Linux against python3 (the gate, the person's edit, a code task that b
 
 Projects listed in Python Lab; browse, edit and run their files yourself, and the harness sees your edits; a per-project network switch, off by default, asked for explicitly. Ladder: T12 a three-file program with tests, built from one request.
 
-Python Lab's PL1 (python-lab-workspace-plan.md) already delivers the first half: the person's own tasks run in the Python Lab project they choose, Bonsai Harness has "Open in Python Lab", Python Lab shows that project read-only while Bonsai works in it, and a `write_file` or `edit_file` over a file changed since Bonsai read it (its SHA-256) is refused with "read it again". What remains of H7 is the per-project network switch and T12.
+Python Lab's PL1 (python-lab-workspace-plan.md) already delivers the first half: the person's own tasks run in the Python Lab project they choose, Bonsai Harness has "Open in Python Lab", Python Lab shows that project read-only while Bonsai works in it, and a `write_file` or `edit_file` over a file changed since Bonsai read it (its SHA-256) is refused with "read it again". What remains of H7 is the per-project network switch.
+
+**T12 is built (Scripted, tested on Linux against python3; nothing run on the phone yet).** `t12-three-file-project` asks in one request for a to-do list in three files: `todo.py` (`add`, `complete`, `pending` on a list of dicts), `storage.py` (`save` and `load` of a JSON file) and `main.py` (adds two items, completes one, saves, loads, prints `1 pending: buy milk`), tested in `test_todo.py` (storage in a temporary folder). It is planned; it passes when the tests pass and `main.py` prints that line. The Scripted answers plan four tasks: `todo` and `storage`, then `main` after both, then `tests` after all three, which runs the tests and then `main.py` so the request's checks see both after the last change.
 
 ### H8: the benchmark
 
 Reuben's expenses task, word for word, offline, three attempts on each model. It passes when the finished project has a working program and its tests pass in Python's own output, and Reuben has looked at the project on the phone.
+
+**The task is in the ladder with Scripted answers (tested on Linux against python3).** `h8-expenses` is the request word for word: "Build a small Python application that tracks personal expenses. Create the files, implement the functionality, write tests, run them, diagnose any failures and fix them. Show me the finished project." It is planned and runs with the network off. The request names no file or output, so its checks are the ones any finished project shows: the tests pass (`tests_pass`) and the last run after the last change succeeded (`work_runs`). The Scripted answers plan four tasks (`expenses.py` with `add_expense`, `total` and `by_category`; `storage.py`; a `main.py` summary; then the tests of all of it). Its first `total` doesn't round, so the first test run fails on 0.10 + 0.20; the tests task rounds the total to cents, runs the tests again (all six pass) and runs `main.py` last (`Total: 12.50`).
+
+**Phone check:** the Scripted run first; then the real runs, three attempts each on the 4B and the 9B, recording for each attempt the plan it writes, whether the tests pass and the program runs, and how many recoveries it took. Reuben looks at each finished project in Python Lab.
 
 ## Risks
 

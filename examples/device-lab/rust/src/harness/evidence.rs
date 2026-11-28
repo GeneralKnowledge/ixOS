@@ -453,7 +453,8 @@ const INVENTORY_PY: &str = "stock = {\"apples\": 3, \"pears\": 0, \"plums\": 5}\
 
 /// The ladder (docs/bonsai-harness-plan.md): T1 to T3 are H1's, T4 and
 /// T5 are H2's, T6 and T7 (planned) are H4's, T8 and T9 are H5's, T11 is
-/// H6's (T10, killing the app mid-plan, is a phone step).
+/// H6's (T10, killing the app mid-plan, is a phone step), T12 is H7's and
+/// the expenses task is H8's benchmark.
 pub fn ladder() -> Vec<LadderTask> {
     vec![
         LadderTask {
@@ -664,6 +665,40 @@ pub fn ladder() -> Vec<LadderTask> {
                 },
             ],
             planned: false,
+            ends_blocked: false,
+        },
+        LadderTask {
+            id: "t12-three-file-project",
+            title: "T12 A three-file program with tests (a plan)",
+            request: "Write a small to-do list program in three files. todo.py keeps a list of items, \
+                      each a dict with a title and done: add(items, title), complete(items, title) and \
+                      pending(items), which returns the titles not done. storage.py has save(items, path) \
+                      and load(path) for a JSON file. main.py adds \"buy milk\" and \"call mum\", completes \
+                      \"call mum\", saves to todo.json, loads it back and prints \"1 pending: buy milk\". \
+                      Test todo and storage in test_todo.py, then run the tests and main.py.",
+            seed: vec![],
+            criteria: vec![
+                Criterion::TestsPass,
+                Criterion::RunPrints {
+                    path: "main.py".into(),
+                    text: "1 pending: buy milk".into(),
+                },
+            ],
+            planned: true,
+            ends_blocked: false,
+        },
+        LadderTask {
+            id: "h8-expenses",
+            title: "H8 The expenses benchmark (a plan)",
+            request: "Build a small Python application that tracks personal expenses. Create the files, \
+                      implement the functionality, write tests, run them, diagnose any failures and fix \
+                      them. Show me the finished project.",
+            seed: vec![],
+            // The request names no file or output, so only what any finished
+            // project shows: its tests pass, and the last run after the last
+            // change (a program or the tests) succeeded.
+            criteria: vec![Criterion::TestsPass, Criterion::WorkRuns],
+            planned: true,
             ends_blocked: false,
         },
     ]
@@ -1002,6 +1037,68 @@ pub fn script(task_id: &str) -> Vec<String> {
             answer("Run it.", "run_python", &[("path", "weather.py")]),
             finish("weather.py prints a sample forecast."),
         ],
+        // Two modules, the program that joins them, then the tests of both
+        // (last, so the request's checks see the tests after every change).
+        "t12-three-file-project" => vec![
+            plan_answer(
+                "Each module first; the program and the tests need both.",
+                &[
+                    ("todo", "Write todo.py: add(items, title) appends {'title': title, 'done': False}, complete(items, title) marks it done and returns True (False when no item has that title), pending(items) returns the titles not done. Run todo.py.", &[], "work_runs"),
+                    ("storage", "Write storage.py: save(items, path) writes the list as JSON, load(path) reads it back and returns [] when the file is missing. Run storage.py.", &[], "work_runs"),
+                    ("main", "Write main.py: add 'buy milk' and 'call mum', complete 'call mum', save to todo.json, load it back and print '1 pending: buy milk' from the loaded list. Run main.py.", &["todo", "storage"], "prints:main.py:1 pending: buy milk"),
+                    ("tests", "Write test_todo.py testing todo's three functions and storage's save and load (in a tempfile.TemporaryDirectory) with unittest. Run the tests, then run main.py.", &["todo", "storage", "main"], "tests_pass"),
+                ],
+            ),
+            answer("Write the list functions.", "write_file", &[("path", "todo.py"), ("content", TODO_PY)]),
+            answer("Check it runs.", "run_python", &[("path", "todo.py")]),
+            finish("todo.py runs."),
+            answer("Write save and load.", "write_file", &[("path", "storage.py"), ("content", STORAGE_PY)]),
+            answer("Check it runs.", "run_python", &[("path", "storage.py")]),
+            finish("storage.py runs."),
+            answer("Join the two.", "write_file", &[("path", "main.py"), ("content", TODO_MAIN_PY)]),
+            answer("Run it.", "run_python", &[("path", "main.py")]),
+            finish("main.py prints 1 pending: buy milk."),
+            answer("Test both modules.", "write_file", &[("path", "test_todo.py"), ("content", TEST_TODO_PY)]),
+            answer("Run the tests.", "run_tests", &[]),
+            answer("Run the program once more.", "run_python", &[("path", "main.py")]),
+            finish("The tests pass and main.py prints 1 pending: buy milk."),
+        ],
+        // The benchmark: total() first leaves float sums unrounded, the
+        // tests catch it, and the tests task diagnoses and fixes it.
+        "h8-expenses" => vec![
+            plan_answer(
+                "The expense rules, then saving, then a summary program, then tests of it all.",
+                &[
+                    ("expenses", "Write expenses.py: add_expense(expenses, amount, category, note='') appends a dict and raises ValueError for an amount of 0 or less, total(expenses) sums the amounts, by_category(expenses) returns a dict of totals per category. Run expenses.py.", &[], "work_runs"),
+                    ("storage", "Write storage.py: save(items, path) writes the list as JSON, load(path) reads it back and returns [] when the file is missing. Run storage.py.", &[], "work_runs"),
+                    ("main", "Write main.py: add three sample expenses, save them to expenses.json, load them back and print the count, each category's total and the overall total. Run main.py.", &["expenses", "storage"], "work_runs"),
+                    ("tests", "Write test_expenses.py testing add_expense, total, by_category and storage's save and load (in a tempfile.TemporaryDirectory) with unittest. Run the tests, fix any failure, then run main.py.", &["expenses", "storage", "main"], "tests_pass"),
+                ],
+            ),
+            answer("Write the expense rules.", "write_file", &[("path", "expenses.py"), ("content", EXPENSES_PY)]),
+            answer("Check it runs.", "run_python", &[("path", "expenses.py")]),
+            finish("expenses.py runs."),
+            answer("Write save and load.", "write_file", &[("path", "storage.py"), ("content", STORAGE_PY)]),
+            answer("Check it runs.", "run_python", &[("path", "storage.py")]),
+            finish("storage.py runs."),
+            answer("Write the summary program.", "write_file", &[("path", "main.py"), ("content", EXPENSES_MAIN_PY)]),
+            answer("Run it.", "run_python", &[("path", "main.py")]),
+            finish("main.py prints the summary."),
+            answer("Test every function.", "write_file", &[("path", "test_expenses.py"), ("content", TEST_EXPENSES_PY)]),
+            answer("Run the tests.", "run_tests", &[]),
+            answer(
+                "0.1 + 0.2 is not exactly 0.3 in floats: round the total to cents.",
+                "edit_file",
+                &[
+                    ("path", "expenses.py"),
+                    ("old", "    return sum(e[\"amount\"] for e in expenses)\n"),
+                    ("new", "    return round(sum(e[\"amount\"] for e in expenses), 2)\n"),
+                ],
+            ),
+            answer("Run the tests again.", "run_tests", &[]),
+            answer("Run the program with the fix.", "run_python", &[("path", "main.py")]),
+            finish("total rounds to cents; all tests pass and main.py prints the summary."),
+        ],
         _ => vec![],
     }
 }
@@ -1028,7 +1125,8 @@ const WEATHER_PY: &str = "import urllib.request\n\nwith urllib.request.urlopen(\
 
 /// A plan answer in the planner grammar's shape: tasks as (id, what to do,
 /// after, check), where check is "tests_pass", "work_runs", "report"
-/// (report.py prints "Ana: A") or "average" (report.py prints "Average: 4").
+/// (report.py prints "Ana: A"), "average" (report.py prints "Average: 4")
+/// or "prints:<path>:<text>".
 fn plan_answer(thought: &str, tasks: &[(&str, &str, &[&str], &str)]) -> String {
     let tasks: Vec<serde_json::Value> = tasks
         .iter()
@@ -1036,7 +1134,15 @@ fn plan_answer(thought: &str, tasks: &[(&str, &str, &[&str], &str)]) -> String {
             let check = match *check {
                 "report" => serde_json::json!({"check": "run_prints", "path": "report.py", "text": "Ana: A"}),
                 "average" => serde_json::json!({"check": "run_prints", "path": "report.py", "text": "Average: 4"}),
-                other => serde_json::json!({ "check": other }),
+                other => match other
+                    .strip_prefix("prints:")
+                    .and_then(|rest| rest.split_once(':'))
+                {
+                    Some((path, text)) => {
+                        serde_json::json!({"check": "run_prints", "path": path, "text": text})
+                    }
+                    None => serde_json::json!({ "check": other }),
+                },
             };
             serde_json::json!({"id": id, "do": what, "after": after, "checks": [check]})
         })
@@ -1057,3 +1163,163 @@ const GRADES_PY: &str = "def letter(score):\n    if score >= 90:\n        return
 const TEST_GRADES_PY: &str = "import unittest\n\nfrom grades import letter\n\n\nclass LetterTest(unittest.TestCase):\n    def test_bands(self):\n        self.assertEqual(letter(95), \"A\")\n        self.assertEqual(letter(85), \"B\")\n        self.assertEqual(letter(75), \"C\")\n        self.assertEqual(letter(50), \"F\")\n";
 
 const REPORT_PY: &str = "from grades import letter\n\nscores = {\"Ana\": 93, \"Ben\": 78, \"Cy\": 85}\nfor name, score in scores.items():\n    print(name + \": \" + letter(score))\n";
+
+const TODO_PY: &str = r#"def add(items, title):
+    items.append({"title": title, "done": False})
+    return items
+
+
+def complete(items, title):
+    for item in items:
+        if item["title"] == title:
+            item["done"] = True
+            return True
+    return False
+
+
+def pending(items):
+    return [item["title"] for item in items if not item["done"]]
+"#;
+
+/// T12's and the expenses task's storage.py: a list as a JSON file.
+const STORAGE_PY: &str = r#"import json
+
+
+def save(items, path):
+    with open(path, "w") as f:
+        json.dump(items, f)
+
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+"#;
+
+const TODO_MAIN_PY: &str = r#"import storage
+import todo
+
+items = []
+todo.add(items, "buy milk")
+todo.add(items, "call mum")
+todo.complete(items, "call mum")
+storage.save(items, "todo.json")
+left = todo.pending(storage.load("todo.json"))
+print(str(len(left)) + " pending: " + ", ".join(left))
+"#;
+
+const TEST_TODO_PY: &str = r#"import os
+import tempfile
+import unittest
+
+import storage
+import todo
+
+
+class TodoTest(unittest.TestCase):
+    def test_add_keeps_order(self):
+        items = []
+        todo.add(items, "a")
+        todo.add(items, "b")
+        self.assertEqual(todo.pending(items), ["a", "b"])
+
+    def test_complete(self):
+        items = todo.add([], "a")
+        self.assertTrue(todo.complete(items, "a"))
+        self.assertFalse(todo.complete(items, "missing"))
+        self.assertEqual(todo.pending(items), [])
+
+
+class StorageTest(unittest.TestCase):
+    def test_save_then_load(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "todo.json")
+            items = [{"title": "a", "done": False}]
+            storage.save(items, path)
+            self.assertEqual(storage.load(path), items)
+
+    def test_load_a_missing_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(storage.load(os.path.join(folder, "none.json")), [])
+"#;
+
+/// The expenses task's first expenses.py: total() doesn't round, which
+/// its tests catch.
+const EXPENSES_PY: &str = r#"def add_expense(expenses, amount, category, note=""):
+    if amount <= 0:
+        raise ValueError("an expense must be more than 0")
+    expenses.append({"amount": round(float(amount), 2), "category": category, "note": note})
+    return expenses
+
+
+def total(expenses):
+    return sum(e["amount"] for e in expenses)
+
+
+def by_category(expenses):
+    totals = {}
+    for e in expenses:
+        totals[e["category"]] = round(totals.get(e["category"], 0) + e["amount"], 2)
+    return totals
+"#;
+
+const EXPENSES_MAIN_PY: &str = r#"import expenses
+import storage
+
+items = []
+expenses.add_expense(items, 4.50, "food", "lunch")
+expenses.add_expense(items, 2.75, "travel", "bus")
+expenses.add_expense(items, 5.25, "food", "groceries")
+storage.save(items, "expenses.json")
+items = storage.load("expenses.json")
+
+print("Expenses:", len(items))
+for category, amount in sorted(expenses.by_category(items).items()):
+    print(f"  {category}: {amount:.2f}")
+print(f"Total: {expenses.total(items):.2f}")
+"#;
+
+const TEST_EXPENSES_PY: &str = r#"import os
+import tempfile
+import unittest
+
+import expenses
+import storage
+
+
+class ExpensesTest(unittest.TestCase):
+    def test_total(self):
+        items = []
+        expenses.add_expense(items, 0.10, "food")
+        expenses.add_expense(items, 0.20, "food")
+        self.assertEqual(expenses.total(items), 0.3)
+
+    def test_total_of_nothing(self):
+        self.assertEqual(expenses.total([]), 0)
+
+    def test_by_category(self):
+        items = []
+        expenses.add_expense(items, 4.50, "food")
+        expenses.add_expense(items, 2.75, "travel")
+        expenses.add_expense(items, 5.25, "food")
+        self.assertEqual(expenses.by_category(items), {"food": 9.75, "travel": 2.75})
+
+    def test_amount_must_be_more_than_0(self):
+        with self.assertRaises(ValueError):
+            expenses.add_expense([], 0, "food")
+
+
+class StorageTest(unittest.TestCase):
+    def test_save_then_load(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "expenses.json")
+            items = expenses.add_expense([], 3.20, "travel", "train")
+            storage.save(items, path)
+            self.assertEqual(storage.load(path), items)
+
+    def test_load_a_missing_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(storage.load(os.path.join(folder, "none.json")), [])
+"#;
