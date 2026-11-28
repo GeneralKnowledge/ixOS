@@ -867,6 +867,29 @@ pub(crate) fn file(c: &Connection, conversation: &str, id: &str) -> Option<PathB
     .map(PathBuf::from)
 }
 
+/// Whether a saved attachment, or a group message held here, names the
+/// file at `path`: a received file reused for another is removed only
+/// when none does.
+pub(crate) fn file_in_use(c: &Connection, path: &Path) -> Result<bool, RelayError> {
+    let path = path.to_string_lossy();
+    let saved: i64 = c.query_row(
+        "SELECT COUNT(*) FROM attachments WHERE path = ?1",
+        [&path],
+        |r| r.get(0),
+    )?;
+    if saved > 0 {
+        return Ok(true);
+    }
+    let mut statement = c.prepare("SELECT body FROM group_held")?;
+    let held = statement
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(held.iter().any(|body| {
+        serde_json::from_str::<serde_json::Value>(body)
+            .is_ok_and(|v| v["path"].as_str() == Some(&*path))
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

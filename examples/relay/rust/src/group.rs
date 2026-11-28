@@ -199,12 +199,16 @@ pub(crate) enum GroupItem {
         group: String,
     },
     /// A photo or file a member sent, message `id`: fetched, verified and
-    /// saved at `path` on this device before it is taken.
+    /// saved at `path` on this device before it is taken. `created` when
+    /// that saving made the file (false: one already there with the same
+    /// content, which another attachment may use, so it is never removed
+    /// for this one).
     File {
         group: String,
         id: String,
         attachment: Attachment,
         path: PathBuf,
+        created: bool,
     },
 }
 
@@ -259,6 +263,18 @@ impl Record {
             }
             _ if payload.is_group() => self.group_contact(to),
             _ => None,
+        }
+    }
+
+    /// Whether `payload` is a message or file in a group that `to` is no
+    /// longer in (removed after it was queued, or it left): its copy isn't
+    /// sent. An update or a leave still goes, to tell it.
+    pub(crate) fn not_in_group(&self, payload: &Payload, to: &str) -> bool {
+        match payload {
+            Payload::GroupMessage { group, .. } | Payload::GroupFile { group, .. } => {
+                self.group(group).is_none_or(|g| g.member(to).is_none())
+            }
+            _ => false,
         }
     }
 
@@ -319,6 +335,7 @@ impl Record {
                     body,
                     reply_to: message.reply_to,
                     file: None,
+                    created: false,
                 };
                 self.take_member_message(c, from, &group, taken)
             }
@@ -327,6 +344,7 @@ impl Record {
                 id,
                 attachment,
                 path,
+                created,
             } => {
                 if !usable_id(&id) {
                     return refuse("A message id that isn't usable");
@@ -336,6 +354,7 @@ impl Record {
                     body: String::new(),
                     reply_to: None,
                     file: Some((attachment, path)),
+                    created,
                 };
                 self.take_member_message(c, from, &group, taken)
             }
@@ -440,6 +459,7 @@ impl Record {
             if let Some((attachment, path)) = &taken.file {
                 kept["attachment"] = serde_json::to_value(attachment).unwrap_or_default();
                 kept["path"] = path.to_string_lossy().into_owned().into();
+                kept["created"] = taken.created.into();
             }
             if crate::store::hold_group_message(
                 c.connection(),
@@ -474,6 +494,7 @@ impl Record {
     ) -> Result<(), RelayError> {
         let held = crate::store::take_held(c.connection(), id)?;
         let now = now_ms();
+        let mut dropped = Vec::new();
         for (sender, message, kept, at) in held {
             let Ok(value) = serde_json::from_str::<serde_json::Value>(&kept) else {
                 continue;
@@ -483,10 +504,12 @@ impl Record {
                 .get("attachment")
                 .and_then(|a| serde_json::from_value::<Attachment>(a.clone()).ok())
                 .zip(value["path"].as_str().map(PathBuf::from));
-            // Dropped unseen: what was saved for it goes too.
-            let drop_file = |file: &Option<(Attachment, PathBuf)>| {
-                if let Some((_, path)) = file {
-                    crate::device::remove_placed(path);
+            // Dropped unseen: what was saved for it goes too, if saving
+            // it made the file (a file reused for it may be another's).
+            let created = value["created"].as_bool().unwrap_or(false);
+            let mut drop_file = |file: &Option<(Attachment, PathBuf)>| {
+                if let Some((_, path)) = file.as_ref().filter(|_| created) {
+                    dropped.push(path.clone());
                 }
             };
             if now - at > HELD_FOR_MS {
@@ -511,7 +534,7 @@ impl Record {
                     .map(|m| m.name.clone())
             });
             let Some(name) = name else {
-                crate::store::hold_group_message(
+                let held = crate::store::hold_group_message(
                     c.connection(),
                     id,
                     &sender,
@@ -520,6 +543,9 @@ impl Record {
                     at,
                     MOST_HELD,
                 )?;
+                if !held {
+                    drop_file(&file);
+                }
                 continue;
             };
             let body = value["body"].as_str().unwrap_or_default();
@@ -534,8 +560,16 @@ impl Record {
                 body,
                 reply_to,
                 file,
+                created,
             };
             self.add_group_message(c, id, &sender, &name, taken)?;
+        }
+        // Once all are settled: a file another attachment or held message
+        // still names stays.
+        for path in dropped {
+            if !crate::store::file_in_use(c.connection(), &path)? {
+                crate::device::remove_placed(&path);
+            }
         }
         Ok(())
     }
@@ -631,6 +665,8 @@ struct Taken {
     reply_to: Option<String>,
     /// A photo or file: its attachment, and where it was saved here.
     file: Option<(Attachment, PathBuf)>,
+    /// Whether saving it here made that file (see [`GroupItem::File`]).
+    created: bool,
 }
 
 /// Whether a message id from another device can be kept.
@@ -2086,6 +2122,7 @@ mod tests {
             id: id.into(),
             attachment,
             path: path.clone(),
+            created: true,
         };
         (item, path)
     }
@@ -2156,6 +2193,120 @@ mod tests {
             })
             .unwrap();
         assert!(!stranger_path.exists());
+    }
+
+    /// A held photo dropped unseen takes its file only when saving it made
+    /// the file and nothing else names it: a file reused for it (the same
+    /// content saved before) may be another attachment's.
+    #[test]
+    fn a_dropped_photo_leaves_a_file_another_attachment_uses() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        let (kept, kept_path) = photo(dir.path(), &id, "kept");
+        // The same content again from a stranger: the file was reused.
+        let reused = GroupItem::File {
+            group: id.clone(),
+            id: "reused".into(),
+            attachment: crate::device_chat::files_attachment(
+                &"ab".repeat(32),
+                false,
+                "beach.jpg",
+                18,
+            ),
+            path: kept_path.clone(),
+            created: false,
+        };
+        // Made for a stranger's photo, but since saved for a member's too.
+        let (shared, shared_path) = photo(dir.path(), &id, "shared");
+        let also = GroupItem::File {
+            group: id.clone(),
+            id: "also".into(),
+            attachment: crate::device_chat::files_attachment(
+                &"cd".repeat(32),
+                false,
+                "dunes.jpg",
+                18,
+            ),
+            path: shared_path.clone(),
+            created: false,
+        };
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                r.take_group_item(&mut cs, "me", "a", GroupItem::Update(g.clone()))?;
+                r.take_group_item(&mut cs, "me", "b", kept)?;
+                r.take_group_item(&mut cs, "me", "stranger", reused)?;
+                r.take_group_item(&mut cs, "me", "stranger", shared)?;
+                r.take_group_item(&mut cs, "me", "b", also)
+            })
+            .unwrap();
+        r.groups[0].left = true;
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                r.release_held(&mut cs, &id, None)
+            })
+            .unwrap();
+        assert!(kept_path.exists(), "not made for the dropped photo");
+        assert!(shared_path.exists(), "a member's photo uses it");
+        // Nothing else names a file made for a dropped photo: it goes.
+        let (lone, lone_path) = photo(dir.path(), &id, "lone");
+        r.groups[0].left = false;
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                r.take_group_item(&mut cs, "me", "stranger", lone)
+            })
+            .unwrap();
+        r.groups[0].left = true;
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                r.release_held(&mut cs, &id, None)
+            })
+            .unwrap();
+        assert!(!lone_path.exists());
+    }
+
+    /// A message or file queued for a member that has since gone isn't
+    /// sent; the update that tells it, or a leave, still is.
+    #[test]
+    fn a_copy_for_a_member_no_longer_in_the_group_isnt_sent() {
+        let mut r = paired_with_admin();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        take(&mut r, "me", "a", GroupItem::Update(g.clone())).unwrap();
+        let message = Payload::GroupMessage {
+            group: id.clone(),
+            id: "m".into(),
+            body: "hi".into(),
+            reply_to: None,
+        };
+        let file = Payload::GroupFile {
+            group: id.clone(),
+            id: "p".into(),
+            hash: "02".repeat(32),
+            collection: false,
+            name: "beach.jpg".into(),
+            size: 18,
+            hashes: vec!["02".repeat(32)],
+        };
+        assert!(!r.not_in_group(&message, "b"));
+        assert!(!r.not_in_group(&file, "b"));
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("a", &["a", "me"], 2)),
+        )
+        .unwrap();
+        assert!(r.not_in_group(&message, "b"));
+        assert!(r.not_in_group(&file, "b"));
+        assert!(!r.not_in_group(&Payload::GroupUpdate { group: g }, "b"));
+        assert!(!r.not_in_group(&Payload::GroupLeave { group: id }, "b"));
     }
 
     #[test]

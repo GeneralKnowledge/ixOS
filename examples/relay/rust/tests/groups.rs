@@ -194,6 +194,53 @@ fn a_group_message_reaches_every_member_and_only_the_admin_changes_the_group() {
     assert_eq!(bodies(&tablet, &id).len(), 2, "nothing after the removal");
 }
 
+/// A message and a file queued for a member that is then removed are
+/// never sent to it: it hears only that it's out, and the others' copies
+/// still end.
+#[test]
+fn what_was_queued_for_a_removed_member_isnt_sent_to_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, laptop, tablet) = three(dir.path());
+    let (laptop_id, tablet_id) = (id_of(&laptop), id_of(&tablet));
+    let id = block_on(phone.create_group("Trip".into(), vec![laptop_id, tablet_id.clone()]))
+        .unwrap()
+        .id;
+    eventually("the group on the laptop and tablet", || {
+        in_group(&laptop, &id) && in_group(&tablet, &id)
+    });
+
+    // The tablet is away while a message and a photo wait for it, and
+    // then it's removed.
+    drop(tablet);
+    std::thread::sleep(Duration::from_millis(500));
+    let message = block_on(phone.send_group_message(&id, "only for now".into())).unwrap();
+    let photo = dir.path().join("plan.txt");
+    std::fs::write(&photo, b"the plan").unwrap();
+    let file = block_on(phone.send_group_file(&id, photo.to_string_lossy().into_owned())).unwrap();
+    block_on(phone.remove_group_member(id.clone(), tablet_id)).unwrap();
+
+    // Back: it hears it's out, and nothing queued before.
+    let tablet = device(dir.path(), "tablet");
+    sees(&phone, &[&laptop, &tablet]);
+    sees(&tablet, &[&phone, &laptop]);
+    sees(&laptop, &[&phone, &tablet]);
+    eventually("the tablet out", || !in_group(&tablet, &id));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(bodies(&tablet, &id).is_empty(), "nothing after it went");
+    // Each is sent: the laptop has it, and nothing waits for the tablet.
+    for sent in [&message, &file] {
+        eventually("sent to the laptop", || {
+            phone
+                .group_messages(&id)
+                .unwrap()
+                .iter()
+                .any(|m| m.id == sent.id && m.status == MessageStatus::Sent)
+        });
+        let d = phone.group_delivery(id.clone(), sent.id.clone()).unwrap();
+        assert_eq!(d.delivered, 1);
+    }
+}
+
 #[test]
 fn members_the_admin_introduced_talk_in_the_group_and_nothing_else() {
     let dir = tempfile::tempdir().unwrap();

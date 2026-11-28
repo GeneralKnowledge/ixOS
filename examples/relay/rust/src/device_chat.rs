@@ -97,6 +97,16 @@ pub(crate) fn files_attachment(content: &str, folder: bool, name: &str, size: u6
 }
 
 /// A file's type from its name, for how Chats shows it.
+/// Whether the file at `path` is the content attachment `id` names: its
+/// BLAKE3 hash, in hex.
+fn is_content(path: &Path, id: &str) -> bool {
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut hasher = blake3::Hasher::new();
+    hasher.update_reader(file).is_ok() && hasher.finalize().to_hex().as_str() == id
+}
+
 fn mime_for(name: &str) -> &'static str {
     let ext = Path::new(name)
         .extension()
@@ -349,6 +359,13 @@ impl PeerLog {
         std::fs::create_dir_all(kept.parent()?).ok()?;
         let partial = kept.with_extension("partial");
         std::fs::copy(file, &partial).ok()?;
+        // The file may have changed since it was sent: a copy that isn't
+        // what `id` names isn't kept, so this device never shows other
+        // bytes than the ones that went.
+        if !is_content(&partial, id) {
+            let _ = std::fs::remove_file(&partial);
+            return None;
+        }
         std::fs::rename(&partial, &kept).ok()?;
         Some(kept)
     }
@@ -826,6 +843,24 @@ mod tests {
         assert_eq!(rx.try_iter().count(), 2, "one event per new message");
         // Another device's stream hears nothing of it.
         assert!(logs.get("../x").is_err());
+    }
+
+    /// The kept copy of a file we send is what its attachment id names:
+    /// a file that changed after it was sent isn't kept as it.
+    #[test]
+    fn a_kept_copy_is_the_content_that_was_sent() {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = logs(dir.path());
+        let log = logs.get("abc123").unwrap();
+        let file = dir.path().join("beach.jpg");
+        std::fs::write(&file, b"as sent").unwrap();
+        let sent = blake3::hash(b"as sent").to_hex().to_string();
+        std::fs::write(&file, b"changed since").unwrap();
+        assert_eq!(log.keep(&file, &sent), None);
+        std::fs::write(&file, b"as sent").unwrap();
+        // Nothing other was left under its id: the copy now is the one.
+        let kept = log.keep(&file, &sent).unwrap();
+        assert_eq!(std::fs::read(kept).unwrap(), b"as sent");
     }
 
     #[test]

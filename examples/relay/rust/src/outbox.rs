@@ -645,6 +645,15 @@ impl RelayCore {
                 },
             );
         }
+        if self.record.get().not_in_group(&d.payload, &d.to) {
+            let reason = "Not sent: that device is no longer in the group";
+            return Outcome::Ended(
+                reason.into(),
+                RelayError::Declined {
+                    reason: reason.into(),
+                },
+            );
+        }
         let saved = {
             let record = self.record.get();
             record
