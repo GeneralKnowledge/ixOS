@@ -129,6 +129,9 @@ struct ListenView: View {
     @State private var live = LivePlayer()
     /// A song stretched into ambient sound (docs/stretch.md).
     @State private var stretch = StretchPlayer()
+    /// Binaural beats, on their own engine under anything else.
+    @State private var beats = BeatsPlayer()
+    @State private var showingBeats = false
     @State private var editingServer = false
     @State private var showingNowPlaying = false
     @State private var showingLive = false
@@ -155,6 +158,7 @@ struct ListenView: View {
             .fullScreenCover(isPresented: $showingNowPlaying) {
                 NowPlayingView(model: model, player: player, radio: radio, go: go)
                     .environment(stretch)
+                    .environment(beats)
                     .environment(live)
                     .modifier(ZoomedFrom(id: MiniPlayer.zoomID, namespace: playerZoom))
             }
@@ -197,6 +201,9 @@ struct ListenView: View {
             }
             .environment(live)
             .environment(liveModel)
+            .sheet(isPresented: $showingBeats) {
+                BeatsView().environment(beats)
+            }
             .sheet(isPresented: $editingServer) {
                 ServerSheet(model: model)
             }
@@ -264,6 +271,14 @@ struct ListenView: View {
     private var listen: some View {
         stack($listenPath) {
             ListenHome(model: model, player: player, radio: radio, openNowPlaying: openNowPlaying)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Beats", systemImage: beats.isOn ? "waveform.circle.fill" : "waveform.circle") {
+                            showingBeats = true
+                        }
+                        .accessibilityIdentifier("listen.beats")
+                    }
+                }
         }
     }
 

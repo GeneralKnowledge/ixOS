@@ -13,6 +13,7 @@
 //! queries read a published copy and never wait.
 
 pub mod archive;
+pub mod beats;
 pub mod catalogue;
 pub mod collection;
 pub mod jamendo;
