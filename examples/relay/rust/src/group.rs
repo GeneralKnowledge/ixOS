@@ -47,6 +47,10 @@ use crate::RelayCore;
 pub const MAX_MEMBERS: usize = 32;
 /// The most messages held for one group while its update is on the way.
 const MOST_HELD: usize = 200;
+/// Updates kept waiting for a handover, per group.
+const MOST_WAITING: usize = 8;
+/// A change made from a group read before another change landed.
+const CHANGED_MEANWHILE: &str = "The group changed meanwhile: try again";
 /// How long a held message waits for the update that explains it.
 const HELD_FOR_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const PREFIX: &str = "group:";
@@ -123,6 +127,17 @@ pub struct SavedGroup {
     /// sent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub behind: Vec<String>,
+    /// Admins this device saw hand the group on, oldest first. An older
+    /// update arriving late explains held messages only if its admin is
+    /// one this device has had. Kept here, never sent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub former_admins: Vec<String>,
+    /// Newer updates from a member that isn't admin here yet: one whose
+    /// handover to it is still on the way (handovers can arrive out of
+    /// order). Each is taken once the handover makes its sender admin,
+    /// and dropped once a version reaches it. Kept here, never sent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<(String, SavedGroup)>,
 }
 
 fn is_zero(n: &i64) -> bool {
@@ -235,6 +250,20 @@ impl Record {
                 fresh.trust(to, &name, 0);
                 fresh.list.pop()
             }
+            // The admin's handover as it leaves: to the members it hands
+            // the group to, though leaving made them no longer contacts.
+            Payload::GroupUpdate { group: sent }
+                if self.devices.get(to).is_none()
+                    && self.group(&sent.id).is_some_and(|g| g.left_by_me) =>
+            {
+                let name = sent.member(to)?.name.clone();
+                if let Some(known) = self.group_contacts.get(to) {
+                    return Some(known.clone());
+                }
+                let mut fresh = crate::trust::Devices::default();
+                fresh.trust(to, &name, 0);
+                fresh.list.pop()
+            }
             _ if payload.is_group() => self.group_contact(to),
             _ => None,
         }
@@ -338,16 +367,34 @@ impl Record {
                 let id = update.id.clone();
                 match self.group_mut(&update.id) {
                     Some(g) => {
-                        if update.version < g.version && from == update.admin {
+                        let had = from == g.admin || g.former_admins.iter().any(|a| a == from);
+                        if update.version < g.version {
                             // Older, arriving late (by mailbox, say): it
                             // may explain a message held before the
                             // version this device has left its sender out.
-                            // (Its admin may have handed over since.)
-                            return self.release_held(c, &id, Some(&update.members));
+                            // Only from an admin this device has had (it
+                            // may have handed over since): an update can't
+                            // make its sender admin by naming it.
+                            if had && from == update.admin {
+                                return self.release_held(c, &id, Some(&update.members));
+                            }
+                            return refuse("Only the group's admin changes it");
                         }
                         // The admin as this device has it: an admin
                         // leaving names the next one in the same update.
                         if g.admin != from {
+                            // A newer one from a member may follow a
+                            // handover to it that hasn't arrived: it waits
+                            // for that, rather than being lost.
+                            if update.version > g.version && g.member(from).is_some() {
+                                g.waiting
+                                    .retain(|(f, u)| !(f == from && u.version == update.version));
+                                if g.waiting.len() >= MOST_WAITING {
+                                    g.waiting.remove(0);
+                                }
+                                g.waiting.push((from.to_string(), update));
+                                return Ok(());
+                            }
                             return refuse("Only the group's admin changes it");
                         }
                         if update.version == g.version {
@@ -365,11 +412,19 @@ impl Record {
                             }
                         }
                         removed_at.retain(|e, _| update.member(e).is_none());
+                        let mut former_admins = std::mem::take(&mut g.former_admins);
+                        if update.admin != g.admin && !former_admins.contains(&g.admin) {
+                            former_admins.push(g.admin.clone());
+                        }
+                        let mut waiting = std::mem::take(&mut g.waiting);
+                        waiting.retain(|(_, u)| u.version > update.version);
                         *g = SavedGroup {
                             left: !mine || left_by_me,
                             left_by_me,
                             joined_at: g.joined_at,
                             removed_at,
+                            former_admins,
+                            waiting,
                             ..update
                         };
                     }
@@ -390,6 +445,16 @@ impl Record {
                         joined_at: now_ms(),
                         ..update
                     }),
+                }
+                // One that waited for this handover is taken now (and so
+                // on, along a chain of handovers).
+                let next = self.group_mut(&id).and_then(|g| {
+                    let at = g.waiting.iter().position(|(f, _)| *f == g.admin)?;
+                    Some(g.waiting.remove(at))
+                });
+                if let Some((from, update)) = next {
+                    // Its own refusal doesn't undo this one.
+                    let _ = self.take_group_item(c, me, &from, GroupItem::Update(update));
                 }
                 self.release_held(c, &id, None)
             }
@@ -701,6 +766,8 @@ impl RelayCore {
             joined_at: 0,
             removed_at: BTreeMap::new(),
             behind: Vec::new(),
+            former_admins: Vec::new(),
+            waiting: Vec::new(),
         };
         self.add_trusted(&mut group, &me, &members)?;
         if group.members.len() < 2 {
@@ -766,18 +833,27 @@ impl RelayCore {
     /// someone who can add, remove and rename.
     pub async fn leave_group(&self, id: String) -> Result<(), RelayError> {
         let me = self.me().await?;
-        let (others, handed) = {
-            let record = self.record.get();
-            let g = record.group(&id).ok_or_else(|| no_group(&id))?;
-            if g.left {
-                return Ok(());
+        let mut tries = 0;
+        let others = loop {
+            let (others, handed) = {
+                let record = self.record.get();
+                let g = record.group(&id).ok_or_else(|| no_group(&id))?;
+                if g.left {
+                    return Ok(());
+                }
+                (reachable_members(&record, g, &me), handed_over(g, &me))
+            };
+            let Some(group) = handed else { break others };
+            match self.change_group(group, Vec::new(), &me).await {
+                // A member left meanwhile: hand over to who is there now.
+                Err(RelayError::Declined { reason })
+                    if reason == CHANGED_MEANWHILE && tries < 3 =>
+                {
+                    tries += 1;
+                }
+                done => return done.map(|_| ()),
             }
-            (reachable_members(&record, g, &me), handed_over(g, &me))
         };
-        if let Some(group) = handed {
-            self.change_group(group, Vec::new(), &me).await?;
-            return Ok(());
-        }
         let group = id.clone();
         self.rt
             .command("leave-group", move |state| {
@@ -1027,6 +1103,7 @@ impl RelayCore {
         to.extend(removed.into_iter().map(|m| m.endpoint_id));
         let waiters = Arc::clone(&self.outbox.waiters);
         let saved = group.clone();
+        let me = me.to_string();
         let (saved, firsts, to) = self
             .rt
             .command("change-group", move |state| {
@@ -1035,9 +1112,16 @@ impl RelayCore {
                         // Made from the group as it was read: another
                         // change since then would be lost, so this one is
                         // refused instead.
-                        Some(g) if g.version + 1 != saved.version || g.left => {
+                        // A handover is made from the members as read: one
+                        // leaving since (which keeps the version) would
+                        // otherwise be made admin.
+                        Some(g)
+                            if g.version + 1 != saved.version
+                                || g.left
+                                || (saved.admin != me && !same_others(g, &saved, &me)) =>
+                        {
                             return Err(RelayError::Declined {
-                                reason: "The group changed meanwhile: try again".into(),
+                                reason: CHANGED_MEANWHILE.into(),
                             });
                         }
                         // A new version goes to every member: none is
@@ -1045,6 +1129,7 @@ impl RelayCore {
                         Some(g) => {
                             *g = SavedGroup {
                                 behind: Vec::new(),
+                                former_admins: std::mem::take(&mut g.former_admins),
                                 ..saved.clone()
                             }
                         }
@@ -1103,6 +1188,14 @@ fn handed_over(g: &SavedGroup, me: &str) -> Option<SavedGroup> {
     group.left = true;
     group.left_by_me = true;
     Some(group)
+}
+
+/// Whether `stored` has the same members as `saved`, but for `me`.
+fn same_others(stored: &SavedGroup, saved: &SavedGroup, me: &str) -> bool {
+    stored
+        .others(me)
+        .map(|m| &m.endpoint_id)
+        .eq(saved.others(me).map(|m| &m.endpoint_id))
 }
 
 fn no_group(id: &str) -> RelayError {
@@ -1180,6 +1273,8 @@ pub(crate) fn incoming(msg: crate::device::DeviceMsg) -> Option<GroupItem> {
             joined_at: 0,
             removed_at: BTreeMap::new(),
             behind: Vec::new(),
+            former_admins: Vec::new(),
+            waiting: Vec::new(),
         }),
         DeviceMsg::GroupLeave { group } => GroupItem::Leave { group: hex(&group) },
         _ => return None,
@@ -1325,6 +1420,8 @@ mod tests {
             joined_at: 0,
             removed_at: BTreeMap::new(),
             behind: Vec::new(),
+            former_admins: Vec::new(),
+            waiting: Vec::new(),
         }
     }
 
@@ -1371,14 +1468,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r.groups[0].members.len(), 3);
-        // Another device claiming to be admin of the same group: refused.
-        assert!(take(
+        // Another member claiming to be admin of the same group: not
+        // taken (it only waits, in case a handover to it is on its way).
+        take(
             &mut r,
             "me",
             "b",
-            GroupItem::Update(group("b", &["b", "me"], 5))
+            GroupItem::Update(group("b", &["b", "me"], 5)),
         )
-        .is_err());
+        .unwrap();
+        assert_eq!((r.groups[0].admin.as_str(), r.groups[0].version), ("a", 1));
         // Removed: kept, marked left.
         take(
             &mut r,
@@ -1636,6 +1735,116 @@ mod tests {
             2,
             "the late update changes nothing else"
         );
+    }
+
+    #[test]
+    fn an_older_update_cant_make_its_sender_admin_to_release_its_messages() {
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let mut v2 = group("a", &["a", "me"], 2);
+        let id = v2.id.clone();
+        let write = |r: &mut Record, from: &str, item: GroupItem| {
+            store.write(|c| {
+                let mut cs = Conversations::new(c);
+                r.take_group_item(&mut cs, "me", from, item)
+            })
+        };
+        // "x" sends into the group before this device has it: held.
+        write(
+            &mut r,
+            "x",
+            GroupItem::Message {
+                group: id.clone(),
+                message: PeerMessage {
+                    id: "sneaky".into(),
+                    body: "sneaky".into(),
+                    reply_to: None,
+                },
+            },
+        )
+        .unwrap();
+        v2.id = id.clone();
+        write(&mut r, "a", GroupItem::Update(v2)).unwrap();
+        // An "older version" in which x is admin: refused, and x's
+        // message stays unseen.
+        let mut forged = group("x", &["x", "me"], 1);
+        forged.id = id.clone();
+        assert!(write(&mut r, "x", GroupItem::Update(forged)).is_err());
+        let bodies = store
+            .read(|c| crate::store::since(c, &group_conversation(&id), None))
+            .unwrap();
+        assert!(bodies.is_empty());
+    }
+
+    #[test]
+    fn handovers_that_arrive_out_of_order_end_on_the_newest() {
+        let mut r = paired_with_admin();
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("a", &["a", "b", "me"], 1)),
+        )
+        .unwrap();
+        // a hands to b (v2), then b hands to this device (v3); v3 comes
+        // first. It waits rather than being refused.
+        take(
+            &mut r,
+            "me",
+            "b",
+            GroupItem::Update(group("me", &["me"], 3)),
+        )
+        .unwrap();
+        assert_eq!(r.groups[0].admin, "a");
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("b", &["b", "me"], 2)),
+        )
+        .unwrap();
+        let g = &r.groups[0];
+        assert_eq!((g.admin.as_str(), g.version), ("me", 3));
+        assert_eq!(g.former_admins, ["a", "b"]);
+        assert!(g.waiting.is_empty());
+        // A non-member's newer update doesn't wait.
+        assert!(take(
+            &mut r,
+            "me",
+            "x",
+            GroupItem::Update(group("x", &["x", "me"], 9))
+        )
+        .is_err());
+        assert!(r.groups[0].waiting.is_empty());
+    }
+
+    #[test]
+    fn the_handover_still_goes_to_a_member_not_paired_here() {
+        let mut r = Record::default();
+        r.devices.trust("b", "B", 1);
+        // This device was admin of a, b, c; c isn't paired here (b's
+        // contact, say). It has handed over and left.
+        let mut handed = handed_over(&group("me", &["me", "b", "c"], 1), "me").unwrap();
+        handed.name = "Family".into();
+        r.groups.push(handed.clone());
+        let update = Payload::GroupUpdate {
+            group: handed.shared(),
+        };
+        assert!(r.group_recipient(&update, "c").is_some());
+        assert!(r.group_recipient(&update, "stranger").is_none());
+        // Not for a group it was removed from rather than left.
+        r.groups[0].left_by_me = false;
+        assert!(r.group_recipient(&update, "c").is_none());
+    }
+
+    #[test]
+    fn a_handover_made_before_a_member_left_is_seen_as_stale() {
+        let read = group("me", &["me", "b", "c"], 1);
+        let mut now = read.clone();
+        now.members.retain(|m| m.endpoint_id != "b");
+        let handed = handed_over(&read, "me").unwrap();
+        assert!(same_others(&read, &handed, "me"));
+        assert!(!same_others(&now, &handed, "me"));
     }
 
     #[test]

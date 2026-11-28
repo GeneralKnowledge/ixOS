@@ -1098,12 +1098,13 @@ fn group_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
         }
         [verb, which] if verb == "leave" => {
             let g = find_group(core, which)?;
-            let next = g
-                .is_admin
-                .then(|| g.members.iter().find(|m| !m.is_me))
+            block_on(core.leave_group(g.id.clone())).map_err(err)?;
+            // Who it went to, as saved (a member may have left meanwhile).
+            let after = block_on(core.group(g.id)).map_err(err)?;
+            let next = (g.is_admin && after.admin != g.admin)
+                .then(|| after.members.iter().find(|m| m.endpoint_id == after.admin))
                 .flatten()
                 .map(|m| m.name.clone());
-            block_on(core.leave_group(g.id)).map_err(err)?;
             Ok(match next {
                 Some(next) => format!("Left {}; {next} is its admin now.\n", g.name),
                 None => format!("Left {}.\n", g.name),

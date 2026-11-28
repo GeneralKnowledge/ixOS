@@ -88,6 +88,18 @@ from the admin they have; after it, only the new admin's updates count.
 A group new to a device must come from the admin it names. Leave Group
 on the iPhone says who becomes admin. A lone admin just leaves.
 
+- The handover reaches every remaining member, including ones only the
+  group made contacts of: leaving doesn't stop it.
+- The successor is chosen in the same step that saves the handover; if a
+  member left since the group was read, it is chosen again.
+- Two handovers can arrive out of order (A to B, then B to C, with C
+  hearing B first). A newer update from a member that isn't admin yet
+  waits (at most 8 per group) and is taken once a handover makes its
+  sender admin.
+- An older update arriving late explains held messages only if its admin
+  is one this device has had: an update can't make its sender admin by
+  naming it.
+
 **Who can be added.** The admin picks members from its own trusted people
 and devices, so every member was paired with the admin by word code.
 Members who never paired with each other still talk inside the group,
