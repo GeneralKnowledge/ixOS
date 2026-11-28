@@ -78,10 +78,10 @@ struct LiveRadioMap: View {
                 Annotation(group.stations.count == 1 ? group.stations[0].name : "", coordinate: group.coordinate) {
                     pin(group)
                 }
+                .annotationTitles(.hidden)
             }
         }
         .mapStyle(.hybrid(elevation: .realistic, pointsOfInterest: .excludingAll))
-        .annotationTitles(.hidden)
         .mapControls {
             MapCompass()
             MapPitchToggle()
