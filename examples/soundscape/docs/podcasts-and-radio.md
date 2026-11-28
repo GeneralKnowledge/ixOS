@@ -313,6 +313,9 @@ Speed, skip amounts and the place in long items. Rust keeps the settings and the
    the long item again: it carries on near 5 minutes. Close and reopen the app: still there.
 4. With crossfade off (No Gap) and speed 1.25×, let one song run into the next: no gap and no overlap.
 
+Phone, Reuben, 28 November 23:19 (Device Lab with #483 and #484): "3 soundscape is working", read as check 3 (the
+place in a long item kept across other songs and a restart). Checks 1, 2 and 4 not reported one by one.
+
 ## Milestones
 
 | Order | Milestone | What it delivers | Phone check |
