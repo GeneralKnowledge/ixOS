@@ -77,21 +77,21 @@ private struct BusinessApp: View {
         let actions = Actions(open: openLink, copy: copy, show: { tab = $0 })
         TabView(selection: $tab) {
             screen { HomeScreen(business: business, actions: actions) }
-                .tabItem { Label("Home", systemImage: "house") }
+                .tabItem { Label("Home", systemImage: "house").accessibilityIdentifier("preview.tab.home") }
                 .tag(PreviewTab.home)
             if !business.products.isEmpty {
                 screen { ShopScreen(business: business, actions: actions) }
-                    .tabItem { Label("Shop", systemImage: "bag") }
+                    .tabItem { Label("Shop", systemImage: "bag").accessibilityIdentifier("preview.tab.shop") }
                     .tag(PreviewTab.shop)
             }
             // A shop with nothing on the services list doesn't need the tab.
             if !business.serviceGroups.isEmpty || business.products.isEmpty {
                 screen { ServicesScreen(business: business, actions: actions) }
-                    .tabItem { Label(business.words.servicesTitle, systemImage: "list.bullet.rectangle") }
+                    .tabItem { Label(business.words.servicesTitle, systemImage: "list.bullet.rectangle").accessibilityIdentifier("preview.tab.services") }
                     .tag(PreviewTab.services)
             }
             screen { VisitScreen(business: business, actions: actions) }
-                .tabItem { Label("Visit", systemImage: "mappin.and.ellipse") }
+                .tabItem { Label("Visit", systemImage: "mappin.and.ellipse").accessibilityIdentifier("preview.tab.visit") }
                 .tag(PreviewTab.visit)
         }
         .forgeTheme(BrandTheme.theme(business.brand))
