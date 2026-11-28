@@ -229,12 +229,7 @@ impl RelayCore {
                 .get(&d.to)
                 .filter(|s| s.trust == SavedTrust::Trusted)
                 .cloned()
-                .or_else(|| {
-                    d.payload
-                        .is_group()
-                        .then(|| record.group_contact(&d.to))
-                        .flatten()
-                })
+                .or_else(|| record.group_recipient(&d.payload, &d.to))
                 .and_then(|s| s.mailbox)
                 .ok_or("it hasn't told this device a mailbox")?
         };

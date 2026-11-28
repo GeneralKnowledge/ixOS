@@ -94,7 +94,10 @@ How that works (step 4): a member that isn't paired here, while a group
 this device is in lists it, is a *group contact*. It may connect on
 `relay/device/1`, and only its group items are taken; anything else, a
 note, a one-to-one message, a file, a status or device-list ask, is
-refused. Messages go to it like to a trusted device: dialled by what
+refused. A group is new here only from a paired device, so a contact
+can't make itself the admin of a group of its own and bring others in.
+When this device leaves, its Leave still goes to the members it knew only
+through that group. Messages go to it like to a trusted device: dialled by what
 Bonjour sees, what it told this device and the lookup. Its mailbox comes
 the way a trusted device's does, in the Hello of the first direct
 connection either way, and this device registers a deposit pass for it

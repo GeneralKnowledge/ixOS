@@ -1104,11 +1104,13 @@ fn group_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
         [verb, which, text @ ..] if verb == "send" && !text.is_empty() => {
             let g = find_group(core, which)?;
             // Where the members are on this network now, looked up once
-            // for all of them, as `relay send` does for one device.
+            // for all of them, as `relay send` does for one device: those
+            // not paired here too (the admin introduced them). Knowing an
+            // address grants nothing.
             let others: Vec<String> = g
                 .members
                 .iter()
-                .filter(|m| !m.is_me && m.trusted)
+                .filter(|m| !m.is_me)
                 .map(|m| m.endpoint_id.clone())
                 .collect();
             let nearby: Vec<relay_core::NearbyDevice> = find_devices_addresses(&others)

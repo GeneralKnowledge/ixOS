@@ -609,12 +609,7 @@ impl RelayCore {
                 .cloned()
                 // A member introduced by a group's admin gets group items
                 // only, for as long as a group holds it.
-                .or_else(|| {
-                    d.payload
-                        .is_group()
-                        .then(|| record.group_contact(&d.to))
-                        .flatten()
-                })
+                .or_else(|| record.group_recipient(&d.payload, &d.to))
         };
         let Some(saved) = saved else {
             return Outcome::Ended(
@@ -1140,6 +1135,9 @@ impl RelayCore {
                 state.change_with(|r, c| {
                     let ended = r.end_delivery(&id, SavedStatus::Done);
                     if ended {
+                        if let Payload::GroupUpdate { group } = &d_for_end.payload {
+                            r.group_update_ended(group, &d_for_end.to, true);
+                        }
                         message_ended(r, c, &d_for_end, true)?;
                     }
                     Ok(ended)
