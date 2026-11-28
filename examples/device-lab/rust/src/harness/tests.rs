@@ -3508,3 +3508,28 @@ fn tests_written_ignores_a_test_inside_a_string() {
     };
     assert!(check.check(&[], &fake).is_err());
 }
+
+#[test]
+fn passing_tests_alone_dont_prove_the_program_runs() {
+    let wrote = Evidence::Wrote {
+        path: "expenses.py".into(),
+        syntax_ok: true,
+    };
+    let tests = Evidence::Tests {
+        ran: 6,
+        failures: 0,
+        errors: 0,
+    };
+    let ran = |path: &str, ok: bool| Evidence::Ran {
+        path: path.into(),
+        ok,
+        output: String::new(),
+    };
+    let check = |evidence: &[Evidence]| Criterion::ProgramRuns.check(evidence, &|_: &str| None);
+    assert!(check(&[wrote.clone(), tests.clone()]).is_err());
+    assert!(check(&[wrote.clone(), ran("test_expenses.py", true)]).is_err());
+    assert!(check(&[wrote.clone(), ran("main.py", false), tests.clone()]).is_err());
+    assert!(check(&[wrote.clone(), ran("main.py", true), tests.clone()]).is_ok());
+    // A run before the last change doesn't count.
+    assert!(check(&[ran("main.py", true), wrote]).is_err());
+}

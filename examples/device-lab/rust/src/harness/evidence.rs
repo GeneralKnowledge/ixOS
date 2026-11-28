@@ -54,6 +54,11 @@ pub enum Criterion {
     /// For a task in the person's own words: the last run or test run after
     /// the last change succeeded.
     WorkRuns,
+    /// The application itself ran: the last program run after the last
+    /// change was of a file other than a test file, and ended without an
+    /// error. Passing tests don't count, so a project with passing module
+    /// tests and a broken program fails it.
+    ProgramRuns,
     /// A run after the last change made `path` as a `format` image ("png",
     /// "svg" ...), at least `min_width` pixels wide when its size is known.
     /// An SVG must also contain an <svg> element.
@@ -83,6 +88,9 @@ impl Criterion {
             Criterion::FileUnchanged { path, .. } => format!("{path} is left unchanged"),
             Criterion::WorkRuns => {
                 "the last run or test run after the last change succeeded".into()
+            }
+            Criterion::ProgramRuns => {
+                "the program itself ran without an error after the last change".into()
             }
             Criterion::ProducesImage {
                 path,
@@ -176,6 +184,19 @@ impl Criterion {
                 }) if ran > 0 => Ok(format!("{ran} tests ran and all passed")),
                 Some(_) => Err("the last run after the last change failed".into()),
                 None => Err("nothing has been run since the last change".into()),
+            },
+            Criterion::ProgramRuns => match fresh.iter().rev().find_map(|e| match e {
+                Evidence::Ran { path, ok, .. } if !is_test_file(path) => Some((path, *ok)),
+                _ => None,
+            }) {
+                Some((path, true)) => Ok(format!("{path} ran without an error")),
+                Some((path, false)) => Err(format!(
+                    "{path}, the last program run after the last change, failed"
+                )),
+                None => Err(
+                    "the program hasn't been run since the last change (passing tests don't count)"
+                        .into(),
+                ),
             },
             Criterion::ProducesImage {
                 path,
@@ -695,9 +716,9 @@ pub fn ladder() -> Vec<LadderTask> {
                       them. Show me the finished project.",
             seed: vec![],
             // The request names no file or output, so only what any finished
-            // project shows: its tests pass, and the last run after the last
-            // change (a program or the tests) succeeded.
-            criteria: vec![Criterion::TestsPass, Criterion::WorkRuns],
+            // project shows: its tests pass, and the program itself (not
+            // just the tests) ran without an error after the last change.
+            criteria: vec![Criterion::TestsPass, Criterion::ProgramRuns],
             planned: true,
             ends_blocked: false,
         },
@@ -1323,3 +1344,9 @@ class StorageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(storage.load(os.path.join(folder, "none.json")), [])
 "#;
+
+/// A unittest file by name (`test_*.py` or `*_test.py`, in any folder).
+fn is_test_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.starts_with("test_") || name.ends_with("_test.py")
+}
