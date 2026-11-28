@@ -474,6 +474,47 @@ fn a_group_made_while_chats_is_open_is_listed() {
     assert!(cached.iter().any(|c| c.id == second.conversation_id));
 }
 
+#[test]
+fn the_admin_leaving_hands_the_group_to_the_next_member() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, laptop, tablet) = three(dir.path());
+    let (laptop_id, tablet_id) = (id_of(&laptop), id_of(&tablet));
+    let id =
+        block_on(phone.create_group("Trip".into(), vec![laptop_id.clone(), tablet_id.clone()]))
+            .unwrap()
+            .id;
+    eventually("the group on the laptop and tablet", || {
+        in_group(&laptop, &id) && in_group(&tablet, &id)
+    });
+
+    // The admin leaves: the laptop, next in the list, is admin everywhere.
+    block_on(phone.leave_group(id.clone())).unwrap();
+    assert!(!in_group(&phone, &id));
+    eventually("the laptop is admin", || {
+        block_on(laptop.group(id.clone())).unwrap().is_admin
+    });
+    eventually("the tablet knows", || {
+        let g = block_on(tablet.group(id.clone())).unwrap();
+        g.admin == laptop_id && g.members.len() == 2
+    });
+
+    // The new admin changes the group; the old one can't any more.
+    assert!(block_on(phone.rename_group(id.clone(), "Mine".into())).is_err());
+    block_on(laptop.rename_group(id.clone(), "Weekend".into())).unwrap();
+    eventually("the rename on the tablet", || {
+        block_on(tablet.group(id.clone())).unwrap().name == "Weekend"
+    });
+
+    // And the two left still talk, without the phone.
+    let sent = block_on(tablet.send_group_message(&id, "still on?".into())).unwrap();
+    eventually("the laptop has it", || {
+        bodies(&laptop, &id) == ["still on?"]
+    });
+    let d = tablet.group_delivery(id.clone(), sent.id).unwrap();
+    assert_eq!(d.of, 1);
+    assert!(bodies(&phone, &id).is_empty());
+}
+
 /// A photo picked in Chats for a group goes to every member, the way one
 /// goes to a trusted device: a message with one attachment, verified by
 /// its BLAKE3 hash, then its caption. Here to a member the sender never

@@ -64,6 +64,11 @@ pub struct Record {
     /// remembers how to reach them. Never listed in Devices.
     #[serde(default, skip_serializing_if = "crate::trust::Devices::is_empty")]
     pub group_contacts: crate::trust::Devices,
+    /// Handovers from paired devices for groups not here yet (they can
+    /// come before the group, by mailbox): each waits on the group once
+    /// it arrives. At most a few (`group`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub early_updates: Vec<(String, crate::group::SavedGroup)>,
 }
 
 /// What couldn't be read, in words, and where it is kept on this device.
