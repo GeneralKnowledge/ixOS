@@ -1405,9 +1405,13 @@ sys.path.insert(0, _root)
 {stdin}
 # shutil.rmtree by path, not by folder descriptors, so the guard's path
 # checks see every removal and removing a project folder still works.
+# Python 3.12 and 3.13 read _use_fd_functions on each call; 3.14 and later
+# pick _rmtree_impl when shutil loads, so both are switched.
 import shutil
-_fd_rmtree = getattr(shutil, '_use_fd_functions', False)
+_fd_rmtree = (getattr(shutil, '_use_fd_functions', False), getattr(shutil, '_rmtree_impl', None))
 shutil._use_fd_functions = False
+if _fd_rmtree[1] is not None and hasattr(shutil, '_rmtree_unsafe'):
+    shutil._rmtree_impl = shutil._rmtree_unsafe
 _guard.state.update(active=True, roots=[_root, os.path.realpath(tempfile.gettempdir())], hidden=[os.path.join(_root, '.harness')], scratch=os.path.realpath(tempfile.gettempdir()), network={network})
 try:
     {action}
@@ -1416,7 +1420,9 @@ except BaseException as _error:
 {failed}
 finally:
     _guard.state['active'] = False
-    shutil._use_fd_functions = _fd_rmtree
+    shutil._use_fd_functions = _fd_rmtree[0]
+    if _fd_rmtree[1] is not None:
+        shutil._rmtree_impl = _fd_rmtree[1]
     for _name, _module in list(sys.modules.items()):
         _file = getattr(_module, '__file__', None) or ''
         if _file and os.path.realpath(_file).startswith(_root + os.sep):
