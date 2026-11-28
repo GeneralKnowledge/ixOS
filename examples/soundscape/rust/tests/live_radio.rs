@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use forge_net::{CancelHandle, Header, Method, NetError, Response, StaticClient};
 use soundscape_core::live_radio::{
-    categories_path, for_map, parse_categories, parse_servers, parse_stations, rest_for,
-    station_path, stations_path, Directory, LiveLocation, LiveRadioFile, BUSY_REST, MAX_RECENTS,
-    MAX_REST, STALE_MS,
+    categories_path, for_map, live_map_pins, parse_categories, parse_servers, parse_stations,
+    rest_for, station_path, stations_path, Directory, LiveLocation, LiveMapView, LiveRadioFile,
+    BUSY_REST, MAX_RECENTS, MAX_REST, PIN_SEPARATION_POINTS, STALE_MS,
 };
 use soundscape_core::{LiveAsk, LiveCategoryKind, LiveStation, SoundscapeCore, SoundscapeError};
 
@@ -627,4 +627,148 @@ fn a_map_never_draws_more_pins_than_it_asked_for() {
     let stations = parse_stations(format!("[{many}]").as_bytes()).unwrap();
     assert_eq!(stations.len(), 400);
     assert_eq!(for_map(&LiveAsk::Mapped, stations).len(), 300);
+}
+
+/// Stations at `places` (latitude, longitude), most played first; `None`
+/// for one with no location.
+fn stations_at(places: &[Option<(f64, f64)>]) -> Vec<LiveStation> {
+    let items: Vec<String> = places
+        .iter()
+        .enumerate()
+        .map(|(i, place)| {
+            let geo = place
+                .map(|(lat, lon)| format!(r#", "geo_lat": {lat}, "geo_long": {lon}"#))
+                .unwrap_or_default();
+            format!(
+                r#"{{"stationuuid": "00000000-0000-0000-0000-{i:012}", "name": "S{i}", "url": "https://s.example/{i}", "clickcount": {}{geo}}}"#,
+                1000 - i
+            )
+        })
+        .collect();
+    parse_stations(format!("[{}]", items.join(",")).as_bytes()).unwrap()
+}
+
+/// A 400 by 800 point view centred on `centre`, `longitude_delta` degrees across.
+fn view(centre: (f64, f64), longitude_delta: f64) -> LiveMapView {
+    LiveMapView {
+        center_latitude: centre.0,
+        center_longitude: centre.1,
+        longitude_delta,
+        width: 400.0,
+        height: 800.0,
+    }
+}
+
+fn sizes(pins: &[soundscape_core::LivePinGroup]) -> Vec<usize> {
+    pins.iter().map(|p| p.stations.len()).collect()
+}
+
+#[test]
+fn pins_that_would_overlap_share_one_whichever_side_of_a_line_they_fall() {
+    // Either side of 1 degree (a grid line for any whole-degree grid): one pin.
+    let stations = stations_at(&[Some((0.999_999, 0.1)), Some((1.000_001, 0.1))]);
+    let pins = live_map_pins(view((1.0, 0.1), 1.0), stations);
+    assert_eq!(sizes(&pins), vec![2]);
+    // The pin is drawn at, and led by, the most played station.
+    assert_eq!(pins[0].stations[0].name, "S0");
+    assert_eq!(pins[0].location.latitude, 0.999_999);
+}
+
+#[test]
+fn stations_far_apart_on_screen_keep_their_own_pins() {
+    // A degree is 400 points across here, so half a degree is 200.
+    let stations = stations_at(&[Some((1.0, 0.0)), Some((1.5, 0.0)), Some((1.0, 0.5))]);
+    assert_eq!(
+        sizes(&live_map_pins(view((1.0, 0.0), 1.0), stations)),
+        vec![1, 1, 1]
+    );
+}
+
+#[test]
+fn grouping_follows_the_zoom() {
+    let pair = || stations_at(&[Some((40.0, 10.0)), Some((40.0, 10.5))]);
+    // Close in, half a degree is 200 points: apart.
+    assert_eq!(
+        sizes(&live_map_pins(view((40.0, 10.0), 1.0), pair())),
+        vec![1, 1]
+    );
+    // Zoomed out ten times, it is 20 points: together.
+    assert_eq!(
+        sizes(&live_map_pins(view((40.0, 10.0), 10.0), pair())),
+        vec![2]
+    );
+}
+
+#[test]
+fn near_the_poles_latitude_stretches_as_the_map_draws_it() {
+    // 0.09 degrees of latitude is 36 points at the equator (grouped) but
+    // about 105 points at 70 degrees north, where Mercator stretches it.
+    let at = |lat: f64| stations_at(&[Some((lat, 5.0)), Some((lat + 0.09, 5.0))]);
+    assert_eq!(
+        sizes(&live_map_pins(view((0.0, 5.0), 1.0), at(0.0))),
+        vec![2]
+    );
+    assert_eq!(
+        sizes(&live_map_pins(view((70.0, 5.0), 1.0), at(70.0))),
+        vec![1, 1]
+    );
+}
+
+#[test]
+fn spacing_is_the_same_across_and_down_whatever_the_view_shape() {
+    for height in [300.0, 800.0, 2000.0] {
+        let shape = LiveMapView {
+            height,
+            ..view((0.0, 0.0), 2.0)
+        };
+        let east = soundscape_core::live_radio::screen_point(
+            &shape,
+            &LiveLocation::new(0.0, 0.1).unwrap(),
+        );
+        let north = soundscape_core::live_radio::screen_point(
+            &shape,
+            &LiveLocation::new(0.1, 0.0).unwrap(),
+        );
+        assert!((east.0 - (-north.1)).abs() < 0.01, "{east:?} {north:?}");
+        assert_eq!(east.1, 0.0);
+    }
+}
+
+#[test]
+fn stations_either_side_of_the_date_line_are_neighbours() {
+    let stations = stations_at(&[Some((-17.0, 179.99)), Some((-17.0, -179.99))]);
+    assert_eq!(
+        sizes(&live_map_pins(view((-17.0, 180.0), 1.0), stations)),
+        vec![2]
+    );
+}
+
+#[test]
+fn no_two_pins_are_drawn_close_enough_to_overlap() {
+    // A dense, uneven scatter, at a few zooms.
+    let places: Vec<Option<(f64, f64)>> = (0..300)
+        .map(|i| {
+            let i = i as f64;
+            Some((
+                51.0 + (i * 0.731).sin() * 2.0,
+                -0.1 + (i * 1.37).cos() * 3.0,
+            ))
+        })
+        .chain([None])
+        .collect();
+    for delta in [0.5, 4.0, 40.0] {
+        let shown = view((51.0, -0.1), delta);
+        let pins = live_map_pins(shown, stations_at(&places));
+        // Every located station is on exactly one pin; the unplaced one on none.
+        assert_eq!(pins.iter().map(|p| p.stations.len()).sum::<usize>(), 300);
+        let points: Vec<(f64, f64)> = pins
+            .iter()
+            .map(|p| soundscape_core::live_radio::screen_point(&shown, &p.location))
+            .collect();
+        for (i, a) in points.iter().enumerate() {
+            for b in &points[i + 1..] {
+                assert!((a.0 - b.0).hypot(a.1 - b.1) >= PIN_SEPARATION_POINTS);
+            }
+        }
+    }
 }

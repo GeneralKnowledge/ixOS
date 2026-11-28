@@ -7012,6 +7012,135 @@ public func FfiConverterTypeLiveLocation_lower(_ value: LiveLocation) -> RustBuf
 
 
 /**
+ * What part of the map is on screen, as the map reports it once it stops
+ * moving: the centre, how many degrees of longitude the view spans, and the
+ * view's size in points.
+ */
+public struct LiveMapView: Equatable, Hashable {
+    public var centerLatitude: Double
+    public var centerLongitude: Double
+    public var longitudeDelta: Double
+    public var width: Double
+    public var height: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(centerLatitude: Double, centerLongitude: Double, longitudeDelta: Double, width: Double, height: Double) {
+        self.centerLatitude = centerLatitude
+        self.centerLongitude = centerLongitude
+        self.longitudeDelta = longitudeDelta
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LiveMapView: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLiveMapView: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LiveMapView {
+        return
+            try LiveMapView(
+                centerLatitude: FfiConverterDouble.read(from: &buf), 
+                centerLongitude: FfiConverterDouble.read(from: &buf), 
+                longitudeDelta: FfiConverterDouble.read(from: &buf), 
+                width: FfiConverterDouble.read(from: &buf), 
+                height: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LiveMapView, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.centerLatitude, into: &buf)
+        FfiConverterDouble.write(value.centerLongitude, into: &buf)
+        FfiConverterDouble.write(value.longitudeDelta, into: &buf)
+        FfiConverterDouble.write(value.width, into: &buf)
+        FfiConverterDouble.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveMapView_lift(_ buf: RustBuffer) throws -> LiveMapView {
+    return try FfiConverterTypeLiveMapView.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveMapView_lower(_ value: LiveMapView) -> RustBuffer {
+    return FfiConverterTypeLiveMapView.lower(value)
+}
+
+
+/**
+ * Stations drawn as one pin: drawn where `stations[0]` is, most played
+ * first.
+ */
+public struct LivePinGroup: Equatable, Hashable {
+    public var location: LiveLocation
+    public var stations: [LiveStation]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(location: LiveLocation, stations: [LiveStation]) {
+        self.location = location
+        self.stations = stations
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LivePinGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLivePinGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LivePinGroup {
+        return
+            try LivePinGroup(
+                location: FfiConverterTypeLiveLocation.read(from: &buf), 
+                stations: FfiConverterSequenceTypeLiveStation.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LivePinGroup, into buf: inout [UInt8]) {
+        FfiConverterTypeLiveLocation.write(value.location, into: &buf)
+        FfiConverterSequenceTypeLiveStation.write(value.stations, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLivePinGroup_lift(_ buf: RustBuffer) throws -> LivePinGroup {
+    return try FfiConverterTypeLivePinGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLivePinGroup_lower(_ value: LivePinGroup) -> RustBuffer {
+    return FfiConverterTypeLivePinGroup.lower(value)
+}
+
+
+/**
  * What Swift shows: saved and recent stations, and whether each one's
  * stream address should be looked up again before playing.
  */
@@ -14250,6 +14379,31 @@ fileprivate struct FfiConverterSequenceTypeLiveCategory: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLivePinGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [LivePinGroup]
+
+    public static func write(_ value: [LivePinGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLivePinGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LivePinGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LivePinGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLivePinGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLiveStation: FfiConverterRustBuffer {
     typealias SwiftType = [LiveStation]
 
@@ -15097,6 +15251,25 @@ public func loudnessMatch(aLufs: Double?, bLufs: Double?) -> LoudnessMatch  {
 })
 }
 /**
+ * Groups `stations` (most played first) into pins for the map in `view`:
+ * each station joins the first pin drawn less than `PIN_SEPARATION_POINTS`
+ * from it on screen, or becomes a pin of its own. Pins are drawn at their
+ * first station, so no two pins are closer than that and none hides
+ * another; stations without a location are left out. Grouping is by where
+ * pins land on screen, so it changes with zoom and doesn't depend on any
+ * grid line (it follows Mercator's stretch near the poles; on a 3D globe,
+ * far out, it is an approximation).
+ */
+public func liveMapPins(view: LiveMapView, stations: [LiveStation]) -> [LivePinGroup]  {
+    return try!  FfiConverterSequenceTypeLivePinGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_live_map_pins(
+        FfiConverterTypeLiveMapView_lower(view),
+        FfiConverterSequenceTypeLiveStation.lower(stations),uniffiCallStatus
+    )
+})
+}
+/**
  * The line being sung at `seconds`: the last sung line that has started,
  * as an index into `lines`. `None` before the first line and for lyrics
  * without timings.
@@ -15405,6 +15578,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_loudness_match() != 37068) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_live_map_pins() != 19469) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_lyric_line_at() != 42627) {
