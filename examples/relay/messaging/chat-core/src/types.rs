@@ -105,7 +105,19 @@ pub struct Message {
     pub in_mailbox: bool,
 }
 
+/// The author id of an event line: what changed in a conversation ("Create
+/// added Tablet"), written by the host on this device only and never sent.
+/// The app shows it as a centred caption, not a bubble; it never counts as
+/// unread and never notifies.
+pub const EVENT_AUTHOR_ID: &str = "relay:event";
+
 impl Message {
+    /// Whether it is an event line ([`EVENT_AUTHOR_ID`]), not a message
+    /// someone wrote.
+    pub fn is_event(&self) -> bool {
+        self.author_id == EVENT_AUTHOR_ID
+    }
+
     /// Server time of the last change: `updated_at`, else `sent_at`.
     pub fn changed_at(&self) -> i64 {
         self.updated_at.unwrap_or(self.sent_at)

@@ -239,6 +239,7 @@ private struct ConversationRow: View {
 
     private var preview: String {
         guard let last = conversation.lastMessage else { return "No messages yet" }
+        if last.isEvent { return last.body }
         let who = last.isMine ? "You" : last.author
         if last.deleted { return "\(who): Message deleted" }
         switch last.status {

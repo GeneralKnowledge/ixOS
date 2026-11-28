@@ -183,6 +183,7 @@ impl Alerts {
                 m.status == chat_core::MessageStatus::Sent
                     && !m.deleted
                     && !client.config().is_own(m)
+                    && !m.is_event()
                     && m.sent_at > read_up_to
             }));
         }

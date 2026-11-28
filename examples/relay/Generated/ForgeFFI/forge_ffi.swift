@@ -8249,6 +8249,12 @@ public struct ChatMessage: Equatable, Hashable {
      * that device to collect it (it wasn't reachable).
      */
     public var inMailbox: Bool
+    /**
+     * Not a message but what changed in the conversation ("Create added
+     * Tablet"), written on this device only: show `body` as a centred
+     * caption, with no author, bubble or menu. Never unread.
+     */
+    public var isEvent: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -8290,7 +8296,12 @@ public struct ChatMessage: Equatable, Hashable {
         /**
          * Relay only: still sending, and waiting in its device's mailbox for
          * that device to collect it (it wasn't reachable).
-         */inMailbox: Bool) {
+         */inMailbox: Bool, 
+        /**
+         * Not a message but what changed in the conversation ("Create added
+         * Tablet"), written on this device only: show `body` as a centred
+         * caption, with no author, bubble or menu. Never unread.
+         */isEvent: Bool = false) {
         self.id = id
         self.conversationId = conversationId
         self.author = author
@@ -8305,6 +8316,7 @@ public struct ChatMessage: Equatable, Hashable {
         self.reactions = reactions
         self.attachments = attachments
         self.inMailbox = inMailbox
+        self.isEvent = isEvent
     }
 
     
@@ -8336,7 +8348,8 @@ public struct FfiConverterTypeChatMessage: FfiConverterRustBuffer {
                 deleted: FfiConverterBool.read(from: &buf), 
                 reactions: FfiConverterSequenceTypeChatReaction.read(from: &buf), 
                 attachments: FfiConverterSequenceTypeChatAttachment.read(from: &buf), 
-                inMailbox: FfiConverterBool.read(from: &buf)
+                inMailbox: FfiConverterBool.read(from: &buf), 
+                isEvent: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -8355,6 +8368,7 @@ public struct FfiConverterTypeChatMessage: FfiConverterRustBuffer {
         FfiConverterSequenceTypeChatReaction.write(value.reactions, into: &buf)
         FfiConverterSequenceTypeChatAttachment.write(value.attachments, into: &buf)
         FfiConverterBool.write(value.inMailbox, into: &buf)
+        FfiConverterBool.write(value.isEvent, into: &buf)
     }
 }
 

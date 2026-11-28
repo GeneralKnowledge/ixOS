@@ -1145,6 +1145,10 @@ fn group_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
             let g = find_group(core, which)?;
             let mut out = String::new();
             for m in core.group_messages(&g.id).map_err(err)? {
+                if m.is_event() {
+                    out += &format!("  -- {} --\n", m.body);
+                    continue;
+                }
                 let mine = m.author_id == relay_core::device_chat::ME;
                 let who = if mine { "me" } else { m.author.as_str() };
                 let status = if mine {
