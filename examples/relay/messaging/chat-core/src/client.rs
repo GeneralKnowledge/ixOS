@@ -1219,6 +1219,7 @@ impl Inner {
                 Upsert::Inserted => {
                     let unread = !viewing
                         && !self.config.is_own(&message)
+                        && !message.is_event()
                         && read_up_to.is_none_or(|read| message.sent_at > read);
                     let notify = unread && !muted && message.sent_at >= self.started_at;
                     if unread {
@@ -1274,7 +1275,10 @@ impl Inner {
             let unread = messages
                 .iter()
                 .filter(|m| {
-                    m.status == MessageStatus::Sent && m.sent_at > read && !self.config.is_own(m)
+                    m.status == MessageStatus::Sent
+                        && m.sent_at > read
+                        && !self.config.is_own(m)
+                        && !m.is_event()
                 })
                 .count();
             u32::try_from(unread).unwrap_or(u32::MAX)

@@ -13158,6 +13158,13 @@ data class ChatMessage (
      * that device to collect it (it wasn't reachable).
      */
     var `inMailbox`: kotlin.Boolean
+    , 
+    /**
+     * Not a message but what changed in the conversation ("Create added
+     * Tablet"), written on this device only: show `body` as a centred
+     * caption, with no author, bubble or menu. Never unread.
+     */
+    var `isEvent`: kotlin.Boolean = false 
     
 ){
     
@@ -13188,6 +13195,7 @@ public object FfiConverterTypeChatMessage: FfiConverterRustBuffer<ChatMessage> {
             FfiConverterSequenceTypeChatReaction.read(buf),
             FfiConverterSequenceTypeChatAttachment.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -13205,7 +13213,8 @@ public object FfiConverterTypeChatMessage: FfiConverterRustBuffer<ChatMessage> {
             FfiConverterBoolean.allocationSize(value.`deleted`) +
             FfiConverterSequenceTypeChatReaction.allocationSize(value.`reactions`) +
             FfiConverterSequenceTypeChatAttachment.allocationSize(value.`attachments`) +
-            FfiConverterBoolean.allocationSize(value.`inMailbox`)
+            FfiConverterBoolean.allocationSize(value.`inMailbox`) +
+            FfiConverterBoolean.allocationSize(value.`isEvent`)
     )
 
     override fun write(value: ChatMessage, buf: ByteBuffer) {
@@ -13223,6 +13232,7 @@ public object FfiConverterTypeChatMessage: FfiConverterRustBuffer<ChatMessage> {
             FfiConverterSequenceTypeChatReaction.write(value.`reactions`, buf)
             FfiConverterSequenceTypeChatAttachment.write(value.`attachments`, buf)
             FfiConverterBoolean.write(value.`inMailbox`, buf)
+            FfiConverterBoolean.write(value.`isEvent`, buf)
     }
 }
 

@@ -153,6 +153,16 @@ struct ChatView: View {
                 .foregroundStyle(.secondary)
                 .padding(.top, 12)
                 .padding(.bottom, 4)
+        case .event(let message):
+            // What changed in a group ("Create added Tablet"): a centred
+            // caption, as Messages shows it, not a bubble.
+            Text(message.body)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .accessibilityIdentifier("chat.event")
         case .message(let message, let place):
             MessageBubble(
                 model: model,
@@ -172,6 +182,8 @@ struct ChatView: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: messages.last?.id) { _, _ in
                 guard jumpTarget == nil, highlighted == nil else { return }
+                // A group's change line isn't news to scroll to or count.
+                if !atBottom, messages.last?.isEvent == true { return }
                 guard atBottom || messages.last?.isMine == true else {
                     // Stay where you are reading; the pill counts what came
                     // in, and the divider marks where it starts.
@@ -632,6 +644,8 @@ enum Transcript {
         enum Kind {
             case separator(Date)
             case message(ChatMessage, Place)
+            /// What changed in the conversation: a centred caption.
+            case event(ChatMessage)
             /// "X new messages": what came in while you were reading
             /// further up starts below it.
             case unread(Int)
@@ -644,7 +658,7 @@ enum Transcript {
     /// while you were reading further up).
     static func unreadCount(_ messages: [ChatMessage], from: String?) -> Int {
         guard let from, let start = messages.firstIndex(where: { $0.id == from }) else { return 0 }
-        return messages[start...].filter { !$0.isMine }.count
+        return messages[start...].filter { !$0.isMine && !$0.isEvent }.count
     }
 
     static func rows(
@@ -662,6 +676,13 @@ enum Transcript {
                     Row(
                         id: "separator-\(message.id)",
                         kind: .separator(Date(unixMilliseconds: message.sentAt))))
+            }
+            if message.isEvent {
+                if unread > 0, message.id == unreadFrom {
+                    rows.append(Row(id: "unread", kind: .unread(unread)))
+                }
+                rows.append(Row(id: message.id, kind: .event(message)))
+                continue
             }
             let starts = separated || !sameGroup(previous, message)
             let ends =
@@ -693,7 +714,7 @@ enum Transcript {
     }
 
     static func sameGroup(_ a: ChatMessage?, _ b: ChatMessage) -> Bool {
-        guard let a else { return false }
+        guard let a, !a.isEvent, !b.isEvent else { return false }
         let sameAuthor =
             a.isMine == b.isMine
             && (a.authorId.isEmpty || b.authorId.isEmpty
