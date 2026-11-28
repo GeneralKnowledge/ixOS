@@ -610,6 +610,11 @@ impl RelayCore {
                 .await
             {
                 forge_runtime::logging::warn!("relay couldn't save a code receive: {err}");
+                // Nothing saved names the file now, so the claim is what
+                // keeps another delivery's cleanup from removing it: it is
+                // kept for as long as Relay runs.
+                std::mem::forget(claim);
+                return result.map_err(|f| f.error);
             }
         }
         drop(claim);
