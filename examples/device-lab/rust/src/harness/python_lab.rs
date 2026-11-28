@@ -1335,6 +1335,10 @@ if _guard is None:
         scratch = _s.get('scratch')
         if any(full == r or full.startswith(r + os.sep) for r in _s['roots'][:1]):
             return True
+        # When the project itself lies in the temporary folder, a
+        # descriptor for a sibling there could climb into it the same way.
+        if scratch and any(r == scratch or r.startswith(scratch + os.sep) for r in _s['roots'][:1]):
+            return True
         return not (scratch and full.startswith(scratch + os.sep))
     def _hook(event, args, _s=_guard.state):
         if not _s['active']:

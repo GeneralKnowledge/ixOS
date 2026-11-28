@@ -3636,6 +3636,38 @@ fn python_cant_change_the_harnesss_own_records() {
 }
 
 #[test]
+fn python_cant_reach_the_records_from_a_temp_folder_when_the_project_is_in_it() {
+    if !has_python() {
+        return;
+    }
+    // The project inside the temporary folder: a descriptor for another
+    // folder there could otherwise reach ../<project>/.harness.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("p");
+    let lab = PythonLab::new(root.clone(), Arc::new(LocalPython), Duration::from_secs(5));
+    lab.reset(&[]).unwrap();
+    std::fs::create_dir_all(root.join(".harness")).unwrap();
+    let body =
+        "import os, tempfile\nother = tempfile.mkdtemp()\nfd = os.open(other, os.O_RDONLY)\n";
+    lab.execute(&call(&format!(
+        r#"{{"tool": "write_file", "path": "nest.py", "content": {}}}"#,
+        serde_json::to_string(body).unwrap()
+    )));
+    let out = lab.execute(&call(r#"{"tool": "run_python", "path": "nest.py"}"#));
+    assert!(
+        !out.ok && out.text.contains("Bonsai Harness"),
+        "{}",
+        out.text
+    );
+    // Temporary folders still clean up in this layout.
+    lab.execute(&call(
+        r#"{"tool": "write_file", "path": "tmp.py", "content": "import os, tempfile\nwith tempfile.TemporaryDirectory() as d:\n    os.makedirs(os.path.join(d, 'a', 'b'))\n    open(os.path.join(d, 'a', 'b', 'f'), 'w').write('x')\nprint('ok')\n"}"#,
+    ));
+    let cleaned = lab.execute(&call(r#"{"tool": "run_python", "path": "tmp.py"}"#));
+    assert!(cleaned.ok, "{}", cleaned.text);
+}
+
+#[test]
 fn passing_tests_alone_dont_prove_the_program_runs() {
     let wrote = Evidence::Wrote {
         path: "expenses.py".into(),
