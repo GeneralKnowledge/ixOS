@@ -217,6 +217,12 @@ struct ListenView: View {
                     Task { await model.savePlayback(saved) }
                 }
                 player.crossfade = Double(model.crossfadeSeconds)
+                player.speed = Float(model.speedPercent) / 100
+                player.setSkip(back: Double(model.skip.back), forward: Double(model.skip.forward))
+                player.resumeAt = { [model] id in model.resumePosition(id) }
+                player.onPosition = { [model] id, seconds, length in
+                    Task { await model.rememberPosition(id, seconds: seconds, length: length) }
+                }
                 // Where the app was left: the same queue and song, paused.
                 if let saved = model.savedPlayback() { player.restore(saved) }
             }
@@ -838,16 +844,16 @@ private struct Scrubber: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        Button { player.skip(-10) } label: { Image(systemName: "gobackward.10") }
-            .accessibilityLabel("Back 10 seconds")
+        Button { player.skipBackward() } label: { Image(systemName: skipSymbol("gobackward", player.skipBack)) }
+            .accessibilityLabel("Back \(Int(player.skipBack)) seconds")
             .accessibilityIdentifier("player.back")
         Button { player.toggle() } label: {
             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title2)
         }
         .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
         .accessibilityIdentifier("player.playPause")
-        Button { player.skip(10) } label: { Image(systemName: "goforward.10") }
-            .accessibilityLabel("Forward 10 seconds")
+        Button { player.skipAhead() } label: { Image(systemName: skipSymbol("goforward", player.skipForward)) }
+            .accessibilityLabel("Forward \(Int(player.skipForward)) seconds")
             .accessibilityIdentifier("player.forward")
     }
 }
@@ -950,6 +956,90 @@ struct CrossfadeMenu: View {
         }
         .accessibilityValue(model.crossfadeSeconds == 0 ? "No gap" : "Crossfade \(model.crossfadeSeconds) seconds")
         .accessibilityIdentifier("nowPlayingSheet.crossfade")
+    }
+}
+/// The SF Symbol for skipping `seconds` (`gobackward.15`), or the plain
+/// arrow for an amount with no numbered symbol.
+func skipSymbol(_ base: String, _ seconds: Double) -> String {
+    let numbered: Set<Int> = [5, 10, 15, 30, 45, 60, 75, 90]
+    let whole = Int(seconds)
+    return numbered.contains(whole) ? "\(base).\(whole)" : base
+}
+
+/// Speed in words: "1×", "1.25×", "0.9×".
+func speedText(_ percent: UInt32) -> String {
+    let value = Double(percent) / 100
+    return value.formatted(.number.precision(.fractionLength(0...2))) + "×"
+}
+
+/// How fast everything plays (pitch stays the same).
+struct SpeedMenu: View {
+    let model: ListenModel
+    let player: TakePlayer
+
+    var body: some View {
+        Menu {
+            Picker("Speed", selection: Binding(
+                get: { model.speedPercent },
+                set: { percent in
+                    player.speed = Float(percent) / 100
+                    Task {
+                        await model.setSpeed(percent)
+                        player.speed = Float(model.speedPercent) / 100
+                    }
+                }
+            )) {
+                ForEach(model.offeredSpeeds, id: \.self) { percent in
+                    Text(speedText(percent)).tag(percent)
+                        .accessibilityIdentifier("speed.\(percent)")
+                }
+            }
+        } label: {
+            Label("Speed \(speedText(model.speedPercent))", systemImage: "gauge.with.dots.needle.33percent")
+        }
+        .accessibilityValue(speedText(model.speedPercent))
+        .accessibilityIdentifier("nowPlayingSheet.speed")
+    }
+}
+
+/// How far Skip Back and Skip Forward move.
+struct SkipMenu: View {
+    let model: ListenModel
+    let player: TakePlayer
+
+    private func save(back: UInt32, forward: UInt32) {
+        player.setSkip(back: Double(back), forward: Double(forward))
+        Task {
+            await model.setSkip(back: back, forward: forward)
+            player.setSkip(back: Double(model.skip.back), forward: Double(model.skip.forward))
+        }
+    }
+
+    var body: some View {
+        Menu {
+            Picker("Skip Back", selection: Binding(
+                get: { model.skip.back },
+                set: { save(back: $0, forward: model.skip.forward) }
+            )) {
+                ForEach(model.offeredSkips, id: \.self) { seconds in
+                    Text("Back \(seconds) Seconds").tag(seconds)
+                        .accessibilityIdentifier("skipBack.\(seconds)")
+                }
+            }
+            Picker("Skip Forward", selection: Binding(
+                get: { model.skip.forward },
+                set: { save(back: model.skip.back, forward: $0) }
+            )) {
+                ForEach(model.offeredSkips, id: \.self) { seconds in
+                    Text("Forward \(seconds) Seconds").tag(seconds)
+                        .accessibilityIdentifier("skipForward.\(seconds)")
+                }
+            }
+        } label: {
+            Label("Skip Amounts", systemImage: "arrow.uturn.forward")
+        }
+        .accessibilityValue("Back \(model.skip.back) seconds, forward \(model.skip.forward) seconds")
+        .accessibilityIdentifier("nowPlayingSheet.skipAmounts")
     }
 }
 #endif
