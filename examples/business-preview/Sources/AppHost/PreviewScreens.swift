@@ -777,8 +777,8 @@ private struct ProductPage: View {
                             .foregroundStyle(theme.colors.textPrimary)
                     }
                 }
-                if let asOf = product.pricesAsOf {
-                    Text("\(asOf). The store has the current price.")
+                if let note = product.priceNote {
+                    Text(note)
                         .font(.footnote)
                         .foregroundStyle(theme.colors.textSecondary)
                 }

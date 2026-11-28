@@ -74,6 +74,13 @@ pub(crate) enum Posted {
         size: u64,
         blobs: Vec<serde_bytes::ByteBuf>,
     },
+    /// A photo or file in a group (N7): the `GroupFile` it would be sent
+    /// as directly, in its CBOR, and every blob it needs, as for `Files`.
+    GroupFile {
+        #[serde(with = "serde_bytes")]
+        msg: Vec<u8>,
+        blobs: Vec<serde_bytes::ByteBuf>,
+    },
 }
 
 impl Posted {
@@ -87,7 +94,7 @@ impl Posted {
                 body: body.clone(),
                 reply_to: reply_to.clone(),
             }),
-            Payload::Files { .. } => None,
+            Payload::Files { .. } | Payload::GroupFile { .. } => None,
             group => crate::group::outgoing(group).map(|msg| Posted::Group { msg: msg.encode() }),
         }
     }
@@ -95,20 +102,14 @@ impl Posted {
     /// A files payload with its blobs read from this device's store, or
     /// why it can't go through the mailbox.
     async fn files(node: &Node, payload: &Payload) -> Result<Self, String> {
-        let Payload::Files {
-            hash,
-            collection,
-            name,
-            size,
-            hashes,
-        } = payload
+        let (Payload::Files { size, hashes, .. } | Payload::GroupFile { size, hashes, .. }) =
+            payload
         else {
             return Err("not files".into());
         };
         if *size > FILES_MAX {
             return Err("too large for the mailbox: it waits for a direct route".into());
         }
-        let root = unhex(hash).ok_or("a damaged hash")?;
         let mut blobs = Vec::with_capacity(hashes.len());
         let mut total = 0u64;
         for blob in hashes {
@@ -126,13 +127,28 @@ impl Posted {
             }
             blobs.push(serde_bytes::ByteBuf::from(bytes.to_vec()));
         }
-        Ok(Posted::Files {
-            hash: root,
-            collection: *collection,
-            name: name.clone(),
-            size: *size,
-            blobs,
-        })
+        match payload {
+            Payload::Files {
+                hash,
+                collection,
+                name,
+                size,
+                ..
+            } => Ok(Posted::Files {
+                hash: unhex(hash).ok_or("a damaged hash")?,
+                collection: *collection,
+                name: name.clone(),
+                size: *size,
+                blobs,
+            }),
+            group => {
+                let msg = crate::group::outgoing(group).ok_or("a damaged group file")?;
+                Ok(Posted::GroupFile {
+                    msg: msg.encode(),
+                    blobs,
+                })
+            }
+        }
     }
 
     fn encode(&self) -> Vec<u8> {
@@ -228,6 +244,9 @@ impl RelayCore {
         }
         let mailbox = {
             let record = self.record.get();
+            if record.not_in_group(&d.payload, &d.to) {
+                return Err("that device is no longer in the group".into());
+            }
             record
                 .devices
                 .get(&d.to)
@@ -424,7 +443,7 @@ impl RelayCore {
             core: self.me.clone(),
         };
         let group_contact = self.record.get().is_group_contact(from);
-        if group_contact && !matches!(posted, Posted::Group { .. }) {
+        if group_contact && !matches!(posted, Posted::Group { .. } | Posted::GroupFile { .. }) {
             forge_runtime::logging::info!(
                 "relay: a mailbox item other than a group item from a group contact was dropped"
             );
@@ -451,6 +470,9 @@ impl RelayCore {
         if let Posted::Group { msg } = posted {
             return self.take_group(host, from, &msg).await;
         }
+        if let Posted::GroupFile { msg, blobs } = posted {
+            return self.take_group_file(host, from, &msg, blobs).await;
+        }
         let from = from.to_string();
         let saved = tokio::task::spawn_blocking(move || match posted {
             Posted::Note { text } => {
@@ -463,7 +485,7 @@ impl RelayCore {
                 &from,
                 crate::device_chat::PeerMessage { id, body, reply_to },
             ),
-            Posted::Group { .. } => unreachable!("taken above"),
+            Posted::Group { .. } | Posted::GroupFile { .. } => unreachable!("taken above"),
             Posted::Files { .. } => unreachable!("taken above"),
         })
         .await;
@@ -536,56 +558,11 @@ impl RelayCore {
             forge_runtime::logging::info!("relay: a mailbox item with a damaged hash was dropped");
             return Taken::Dropped;
         };
-        let Some(node) = self.node.started() else {
-            return Taken::Retry;
-        };
-        let root = iroh_blobs::Hash::from_bytes(hash);
-        let content = if collection {
-            iroh_blobs::HashAndFormat::hash_seq(root)
-        } else {
-            iroh_blobs::HashAndFormat::raw(root)
-        };
-        if crate::code::hold(&node, content).await.is_err() {
-            return Taken::Retry;
-        }
-        // Kept from collection until placed; dropped together after.
-        let mut added = Vec::with_capacity(blobs.len());
-        for blob in blobs {
-            match node.store.add_bytes(blob.into_vec()).temp_tag().await {
-                Ok(tag) => added.push(tag),
-                Err(e) => {
-                    forge_runtime::logging::warn!("relay: mailbox files weren't stored: {e}");
-                    crate::code::release(&node, root).await;
-                    return Taken::Retry;
-                }
-            }
-        }
         let name =
             crate::device::clean_offered_name(name, if collection { "folder" } else { "file" });
-        let folder = host.folder();
-        let placed = crate::code::place(&node, root, collection, &folder, &name).await;
-        // Whether it is all here, when placing failed: a storage error
-        // while checking is a reason to try again, not to drop it.
-        let complete = match &placed {
-            Ok(_) => Ok(true),
-            Err(_) => added_all(&node, root, collection).await,
-        };
-        crate::code::release(&node, root).await;
-        drop(added);
-        let path = match placed {
-            Ok(path) => path,
-            // Not all of it came (a blob missing or not what it claimed):
-            // never better on a later round.
-            Err(e) if matches!(complete, Ok(false)) => {
-                forge_runtime::logging::info!(
-                    "relay: mailbox files that didn't verify were dropped: {e}"
-                );
-                return Taken::Dropped;
-            }
-            Err(e) => {
-                forge_runtime::logging::warn!("relay: mailbox files weren't saved: {e}");
-                return Taken::Retry;
-            }
+        let path = match self.place_posted(hash, collection, &name, blobs).await {
+            Ok((path, _)) => path,
+            Err(taken) => return taken,
         };
         let from = from.to_string();
         // Saved means its history entry, message and id are committed;
@@ -604,6 +581,155 @@ impl RelayCore {
         match saved {
             Ok(Ok(())) => Taken::Saved,
             _ => Taken::Retry,
+        }
+    }
+
+    /// Saves a photo or file in a group from the mailbox once, as a direct
+    /// delivery would: unless its message is here already, its blobs are
+    /// stored and placed, and it is taken as a group item. One that is
+    /// refused (not a member, the group left) is dropped, and what was
+    /// placed for it goes.
+    async fn take_group_file(
+        &self,
+        host: crate::CoreDevices,
+        from: &str,
+        msg: &[u8],
+        blobs: Vec<serde_bytes::ByteBuf>,
+    ) -> Taken {
+        use crate::device::DeviceInbound as _;
+        let Ok(crate::device::DeviceMsg::GroupFile {
+            group,
+            id,
+            hash,
+            collection,
+            name,
+            ..
+        }) = crate::device::DeviceMsg::decode(msg)
+        else {
+            forge_runtime::logging::info!("relay: a group file from the mailbox couldn't be read");
+            return Taken::Dropped;
+        };
+        let group = hex(&group);
+        match host.group_file_wanted(from, &group, &id) {
+            Ok(true) => {}
+            Ok(false) => return Taken::Saved,
+            Err(crate::model::RelayError::Declined { reason }) => {
+                forge_runtime::logging::info!(
+                    "relay: a group file from the mailbox wasn't taken: {reason}"
+                );
+                return Taken::Dropped;
+            }
+            Err(_) => return Taken::Retry,
+        }
+        let name =
+            crate::device::clean_offered_name(&name, if collection { "folder" } else { "file" });
+        let (path, created) = match self.place_posted(hash, collection, &name, blobs).await {
+            Ok(placed) => placed,
+            Err(taken) => return taken,
+        };
+        let size = crate::code_send::items_in(std::slice::from_ref(&path))
+            .map(|f| f.iter().map(|(_, _, n)| n).sum())
+            .unwrap_or(0);
+        let item = crate::group::GroupItem::File {
+            group,
+            id,
+            attachment: crate::device_chat::files_attachment(
+                &hex(&hash),
+                collection,
+                &crate::device::name_of(&path),
+                size,
+            ),
+            path: path.clone(),
+            created,
+        };
+        let from = from.to_string();
+        let taken = tokio::task::spawn_blocking(move || host.group(&from, item)).await;
+        // Only what this attempt saved goes: a file that was here already
+        // may be another attachment's.
+        let undo = || {
+            if created {
+                crate::device::remove_placed(&path);
+            }
+        };
+        match taken {
+            Ok(Ok(())) => Taken::Saved,
+            Ok(Err(crate::model::RelayError::Declined { reason })) => {
+                undo();
+                forge_runtime::logging::info!(
+                    "relay: a group file from the mailbox wasn't taken: {reason}"
+                );
+                Taken::Dropped
+            }
+            _ => {
+                undo();
+                Taken::Retry
+            }
+        }
+    }
+
+    /// Stores a mailbox item's blobs (each named by its own hash) and
+    /// places the content `hash` names in the received folder as `name`
+    /// (where, and whether this placed it: see [`crate::code::place`]); or
+    /// what becomes of the item when that fails.
+    async fn place_posted(
+        &self,
+        hash: [u8; 32],
+        collection: bool,
+        name: &str,
+        blobs: Vec<serde_bytes::ByteBuf>,
+    ) -> Result<(std::path::PathBuf, bool), Taken> {
+        use crate::device::DeviceInbound as _;
+        let host = crate::CoreDevices {
+            core: self.me.clone(),
+        };
+        let Some(node) = self.node.started() else {
+            return Err(Taken::Retry);
+        };
+        let root = iroh_blobs::Hash::from_bytes(hash);
+        let content = if collection {
+            iroh_blobs::HashAndFormat::hash_seq(root)
+        } else {
+            iroh_blobs::HashAndFormat::raw(root)
+        };
+        if crate::code::hold(&node, content).await.is_err() {
+            return Err(Taken::Retry);
+        }
+        // Kept from collection until placed; dropped together after.
+        let mut added = Vec::with_capacity(blobs.len());
+        for blob in blobs {
+            match node.store.add_bytes(blob.into_vec()).temp_tag().await {
+                Ok(tag) => added.push(tag),
+                Err(e) => {
+                    forge_runtime::logging::warn!("relay: mailbox files weren't stored: {e}");
+                    crate::code::release(&node, root).await;
+                    return Err(Taken::Retry);
+                }
+            }
+        }
+        let folder = host.folder();
+        let placed = crate::code::place(&node, root, collection, &folder, name).await;
+        // Whether it is all here, when placing failed: a storage error
+        // while checking is a reason to try again, not to drop it.
+        let complete = match &placed {
+            Ok(_) => Ok(true),
+            Err(_) => added_all(&node, root, collection).await,
+        };
+        crate::code::release(&node, root).await;
+        drop(added);
+        match placed {
+            Ok(placed) => Ok(placed),
+            // Not all of it came (a blob missing or not what it claimed):
+            // never better on a later round.
+            Err(e) if matches!(complete, Ok(false)) => {
+                forge_runtime::logging::info!(
+                    "relay: mailbox files that didn't verify were dropped: {e}"
+                );
+                Err(Taken::Dropped)
+            }
+            Err(e) => {
+                forge_runtime::logging::warn!("relay: mailbox files weren't saved: {e}");
+                Err(Taken::Retry)
+            }
         }
     }
 }

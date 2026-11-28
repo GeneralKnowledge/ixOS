@@ -400,7 +400,9 @@ async fn run(
         };
         let seconds = started.elapsed().as_secs_f64();
         let saved = match downloaded {
-            Ok(()) => place(node, hash, collection, inbox, &name).await,
+            Ok(()) => place(node, hash, collection, inbox, &name)
+                .await
+                .map(|(path, _)| path),
             Err(e) => Err(e),
         };
         let _ = stop_ticks.send(());
@@ -555,18 +557,19 @@ pub(crate) async fn let_go_of_old_receives(store: &iroh_blobs::store::fs::FsStor
     }
 }
 
-/// Saves what arrived as `name` in `inbox` and returns where. A file or
-/// folder already there with the same name and the same content (a retry,
-/// or the same thing sent again) is reused, not copied a second time;
-/// different content with the same name gets the next free name, `name (2)`
-/// and so on.
+/// Saves what arrived as `name` in `inbox` and returns where, and whether
+/// this call made it. A file or folder already there with the same name
+/// and the same content (a retry, or the same thing sent again) is reused,
+/// not copied a second time (and not made here: something else may use
+/// it, so it is never removed for this one); different content with the
+/// same name gets the next free name, `name (2)` and so on.
 pub(crate) async fn place(
     node: &Node,
     hash: Hash,
     collection: bool,
     inbox: &Path,
     name: &str,
-) -> Result<PathBuf, RelayError> {
+) -> Result<(PathBuf, bool), RelayError> {
     std::fs::create_dir_all(inbox).map_err(file_error)?;
     let files = if collection {
         let list = Collection::load(hash, &*node.store)
@@ -581,7 +584,7 @@ pub(crate) async fn place(
     for candidate in names(inbox, name) {
         if !candidate.exists() {
             save(node, hash, collection, inbox, &candidate).await?;
-            return Ok(candidate);
+            return Ok((candidate, true));
         }
         let same = {
             let (candidate, files) = (candidate.clone(), files.clone());
@@ -601,7 +604,7 @@ pub(crate) async fn place(
         };
         if same {
             log::info!("relay: received again, already saved");
-            return Ok(candidate);
+            return Ok((candidate, false));
         }
     }
     unreachable!("names() never ends")
