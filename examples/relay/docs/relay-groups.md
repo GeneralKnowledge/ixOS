@@ -87,7 +87,21 @@ because the admin they trust introduced them: a device accepts a group
 message from a sender that is in that group's member list, and only for
 that group. That doesn't make them trusted devices: they can't send files
 outside the group, message you one to one, ask your AI or see your
-devices. Chats shows such a member's name with "via <admin's name>".
+devices, and they aren't listed in Devices. Group Info shows such a
+member as "Not paired with this iPhone: group messages only".
+
+How that works (step 4): a member that isn't paired here, while a group
+this device is in lists it, is a *group contact*. It may connect on
+`relay/device/1`, and only its group items are taken; anything else, a
+note, a one-to-one message, a file, a status or device-list ask, is
+refused. Messages go to it like to a trusted device: dialled by what
+Bonjour sees, what it told this device and the lookup. Its mailbox comes
+the way a trusted device's does, in the Hello of the first direct
+connection either way, and this device registers a deposit pass for it
+then, so after the two have met once, copies can wait in each other's
+mailboxes. Until they have, a copy waits in the sender's outbox. A
+contact no group lists any more, removed or the group left, is no longer
+one: what waits for it ends, and its pass is taken back.
 
 Revoking or forgetting a device stops it in every group too: you refuse
 its messages, and if you are the admin you remove it.
@@ -122,6 +136,11 @@ device saw that sender go (or, for a sender it never saw in the group,
 before it took the group), so a member's message sent before their removal
 isn't lost. A later change, a rename say, doesn't move that line, and a
 message that arrived after the removal stays unseen.
+
+A member whose copy of the group ended without being taken (an older
+build refused it, say) would otherwise hold every later message unseen.
+The admin remembers it, and sends the group again ahead of its next
+message to that member, until a copy is taken.
 
 **How long a copy waits.** A member away for long doesn't get everything:
 the sender's outbox gives up on a copy after 30 days, and a copy in the
@@ -161,12 +180,13 @@ Each step is a PR, Linux-tested before the phone sees it.
    sender names, delivery counts. Edits, reactions and taking back a
    delivered message aren't offered in groups, as in device
    conversations.
-4. Members introduced by the admin. This needs each member's mailbox key
-   passed on by the admin inside its group update, which arrives over the admin's authenticated connection or sealed mailbox (so a copy can be
-   sealed to a member the sender never paired with), and acceptance scoped
-   to the group: a group-only right on
-   `relay/device/1`, dialled by key, deposit passes for their mailbox),
-   and photos and files in groups (one blob, offered to each member).
+4. Members introduced by the admin: group contacts (above), with group-only
+   rights on `relay/device/1` and mailboxes learned at the first direct
+   meeting. Passing mailboxes on through the admin's update, so two
+   members who have never met can use each other's mailbox, waits until
+   it is needed: a deposit pass is made by its mailbox's owner for one
+   sender, so the admin can't make one. Then photos and files in groups
+   (one blob, offered to each member), as its own PR.
 5. One phone run: the phone and two laptop instances ("create" and
    "tablet") in a group, messages all ways, one member offline then back,
    a member removed.

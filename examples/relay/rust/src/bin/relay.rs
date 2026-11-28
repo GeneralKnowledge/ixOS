@@ -1030,7 +1030,7 @@ fn group_lines(g: &relay_core::group::RelayGroup) -> String {
         let note = if m.is_me {
             " (this device)"
         } else if !m.trusted {
-            " (not paired with this device: skipped for now)"
+            " (not paired with this device: group messages only)"
         } else {
             ""
         };

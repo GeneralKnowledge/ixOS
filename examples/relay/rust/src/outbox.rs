@@ -139,6 +139,14 @@ impl SavedDelivery {
 }
 
 impl Payload {
+    /// Whether it is a group item, the only kind a group contact gets.
+    pub(crate) fn is_group(&self) -> bool {
+        matches!(
+            self,
+            Payload::GroupMessage { .. } | Payload::GroupUpdate { .. } | Payload::GroupLeave { .. }
+        )
+    }
+
     pub(crate) fn files(offer: &Offer) -> Self {
         let mut hashes: Vec<String> = offer.hashes.iter().map(|h| hex(h.as_bytes())).collect();
         hashes.sort();
@@ -541,6 +549,9 @@ impl RelayCore {
                     }
                     let ended = r.end_delivery(&id, status);
                     if ended {
+                        if let Payload::GroupUpdate { group } = &d_for_end.payload {
+                            r.group_update_ended(group, &to, delivered);
+                        }
                         message_ended(r, c, &d_for_end, delivered)?;
                     }
                     Ok(ended)
@@ -589,8 +600,23 @@ impl RelayCore {
                 },
             );
         }
-        let saved = self.record.get().devices.get(&d.to).cloned();
-        let Some(saved) = saved.filter(|s| s.trust == SavedTrust::Trusted) else {
+        let saved = {
+            let record = self.record.get();
+            record
+                .devices
+                .get(&d.to)
+                .filter(|s| s.trust == SavedTrust::Trusted)
+                .cloned()
+                // A member introduced by a group's admin gets group items
+                // only, for as long as a group holds it.
+                .or_else(|| {
+                    d.payload
+                        .is_group()
+                        .then(|| record.group_contact(&d.to))
+                        .flatten()
+                })
+        };
+        let Some(saved) = saved else {
             return Outcome::Ended(
                 "No longer trusted".into(),
                 RelayError::UnknownPeer { id: d.to.clone() },
@@ -819,6 +845,17 @@ pub(crate) fn settle_messages(r: &Record, c: &mut Conversations<'_>) {
 /// and the route.
 fn remember_reached(r: &mut Record, to: &str, sent: &device::Sent) {
     let at: Vec<String> = sent.at.iter().map(|a| a.to_string()).collect();
+    if r.is_group_contact(to) {
+        r.group_contact_met(
+            to,
+            &at,
+            &sent.addresses,
+            sent.route,
+            sent.mailbox.clone(),
+            now_ms(),
+        );
+        return;
+    }
     r.devices.seen_at(to, &at, now_ms());
     r.devices.met(
         to,

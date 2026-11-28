@@ -1957,12 +1957,17 @@ impl device::DeviceInbound for CoreDevices {
     fn rights(&self, from: &str) -> Option<device::Rights> {
         let core = self.core.upgrade()?;
         let record = core.record.get();
-        let saved = record.devices.get(from)?;
-        let rights = trust::may_connect(Some(saved.trust)).then_some(device::Rights {
-            receives_from: saved.receives_from,
-            may_ask: saved.may_ask,
-            sees_devices: saved.sees_devices,
-        })?;
+        let rights = match record.devices.get(from) {
+            Some(saved) => trust::may_connect(Some(saved.trust)).then_some(device::Rights {
+                receives_from: saved.receives_from,
+                may_ask: saved.may_ask,
+                sees_devices: saved.sees_devices,
+                group_only: false,
+            })?,
+            // Introduced by a group's admin: group items, nothing else.
+            None if record.is_group_contact(from) => device::Rights::GROUP_ONLY,
+            None => return None,
+        };
         // It is here: anything waiting for it goes now.
         core.try_now(from);
         Some(rights)
@@ -2067,7 +2072,11 @@ impl device::DeviceInbound for CoreDevices {
                 .rt
                 .command("device-met", move |state| {
                     state.change(|r| {
-                        r.devices.met(&from, &addresses, route, mailbox, now);
+                        if r.is_group_contact(&from) {
+                            r.group_contact_met(&from, &[], &addresses, route, mailbox, now);
+                        } else {
+                            r.devices.met(&from, &addresses, route, mailbox, now);
+                        }
                         Ok(())
                     })
                 })

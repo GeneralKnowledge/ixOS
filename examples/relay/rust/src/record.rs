@@ -57,6 +57,13 @@ pub struct Record {
     /// Group chats this device is in or was in (`group`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<crate::group::SavedGroup>,
+    /// What this device has learned about group members it hasn't paired
+    /// with, introduced by a group's admin (`group`, step 4): where they
+    /// can be reached and their mailbox. Who counts as one is decided by
+    /// the groups each time ([`Record::is_group_contact`]); this only
+    /// remembers how to reach them. Never listed in Devices.
+    #[serde(default, skip_serializing_if = "crate::trust::Devices::is_empty")]
+    pub group_contacts: crate::trust::Devices,
 }
 
 /// What couldn't be read, in words, and where it is kept on this device.

@@ -195,6 +195,69 @@ fn a_group_message_reaches_every_member_and_only_the_admin_changes_the_group() {
 }
 
 #[test]
+fn members_the_admin_introduced_talk_in_the_group_and_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let phone = device(dir.path(), "phone");
+    let laptop = device(dir.path(), "laptop");
+    let tablet = device(dir.path(), "tablet");
+    // The laptop and the tablet each paired with the phone, never with
+    // each other.
+    pair(dir.path(), &phone, &laptop);
+    pair(dir.path(), &phone, &tablet);
+    sees(&phone, &[&laptop, &tablet]);
+    sees(&laptop, &[&phone, &tablet]);
+    sees(&tablet, &[&phone, &laptop]);
+    let (laptop_id, tablet_id) = (id_of(&laptop), id_of(&tablet));
+
+    let group =
+        block_on(phone.create_group("Trip".into(), vec![laptop_id.clone(), tablet_id.clone()]))
+            .unwrap();
+    let id = group.id.clone();
+    eventually("the group on the laptop and tablet", || {
+        in_group(&laptop, &id) && in_group(&tablet, &id)
+    });
+    let on_laptop = block_on(laptop.group(id.clone())).unwrap();
+    let tablet_there = on_laptop
+        .members
+        .iter()
+        .find(|m| m.endpoint_id == tablet_id)
+        .unwrap();
+    assert!(!tablet_there.trusted, "introduced, not paired");
+
+    // The laptop's message reaches the tablet it never paired with.
+    let sent = block_on(laptop.send_group_message(&id, "boarding now".into())).unwrap();
+    eventually("the laptop's message on the tablet", || {
+        bodies(&tablet, &id) == ["boarding now"]
+    });
+    eventually("both copies delivered", || {
+        let d = laptop.group_delivery(id.clone(), sent.id.clone()).unwrap();
+        (d.delivered, d.of) == (2, 2)
+    });
+    assert_eq!(tablet.group_messages(&id).unwrap()[0].author, "laptop");
+
+    // And back.
+    block_on(tablet.send_group_message(&id, "save me a seat".into())).unwrap();
+    eventually("the tablet's message on the laptop", || {
+        bodies(&laptop, &id).len() == 2
+    });
+
+    // Only group items: the two aren't trusted devices of each other.
+    assert!(tablet.devices().iter().all(|d| d.endpoint_id != laptop_id));
+
+    // Removed by the admin: the laptop no longer sends to the tablet.
+    block_on(phone.remove_group_member(id.clone(), tablet_id.clone())).unwrap();
+    eventually("the tablet out", || !in_group(&tablet, &id));
+    eventually("the laptop has the removal", || {
+        block_on(laptop.group(id.clone())).unwrap().members.len() == 2
+    });
+    let after = block_on(laptop.send_group_message(&id, "just us".into())).unwrap();
+    let d = laptop.group_delivery(id.clone(), after.id.clone()).unwrap();
+    assert_eq!(d.of, 1);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(bodies(&tablet, &id).len(), 2, "nothing after the removal");
+}
+
+#[test]
 fn a_member_that_was_away_gets_the_message_once_and_a_member_can_leave() {
     let dir = tempfile::tempdir().unwrap();
     let (phone, laptop, tablet) = three(dir.path());
