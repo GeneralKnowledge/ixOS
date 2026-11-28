@@ -826,12 +826,11 @@ impl RelayCore {
 
     /// Leaves the group: every other member is told, and this device
     /// sends and takes nothing more in it. Its conversation stays.
-    ///
-    /// The admin leaving hands the group to the member after it in the
-    /// list (the longest in the group): one update, a version on, with
-    /// that member as admin and this device gone, so the group keeps
-    /// someone who can add, remove and rename.
     pub async fn leave_group(&self, id: String) -> Result<(), RelayError> {
+        // The admin leaving hands the group to the member after it in the
+        // list (the longest in the group): one update, a version on, with
+        // that member as admin and this device gone, so the group keeps
+        // someone who can add, remove and rename.
         let me = self.me().await?;
         let mut tries = 0;
         let others = loop {
