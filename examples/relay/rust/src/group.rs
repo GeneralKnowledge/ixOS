@@ -403,7 +403,10 @@ impl Record {
                         }
                         // Leaving is this device's own choice: an update
                         // the admin sent before it heard doesn't undo it.
-                        let left_by_me = g.left_by_me && mine;
+                        // It holds only while the roster this replaces still
+                        // names this device: once a handover took it out, a
+                        // newer roster naming it is the admin adding it back.
+                        let left_by_me = g.left_by_me && mine && g.member(me).is_some();
                         let mut removed_at = std::mem::take(&mut g.removed_at);
                         let now = now_ms();
                         for m in &g.members {
@@ -461,6 +464,9 @@ impl Record {
                         })
                     }
                 }
+                // Held messages go against this roster first: a waiting
+                // handover taken next may leave out a sender it explains.
+                let released = self.release_held(c, &id, None);
                 // One that waited for this handover is taken now (and so
                 // on, along a chain of handovers).
                 let next = self.group_mut(&id).and_then(|g| {
@@ -471,17 +477,56 @@ impl Record {
                     // Its own refusal doesn't undo this one.
                     let _ = self.take_group_item(c, me, &from, GroupItem::Update(update));
                 }
-                self.release_held(c, &id, None)
+                self.hand_on_if_left(&id, me);
+                released
             }
             GroupItem::Leave { group } => {
                 if let Some(g) = self.group_mut(&group) {
-                    if from != me && g.member(from).is_some() {
+                    // An admin's Leave crossed a handover to it (it left
+                    // before it heard): it stays listed until it hands the
+                    // group on, so the group isn't left without an admin.
+                    if from != me && from != g.admin && g.member(from).is_some() {
                         g.members.retain(|m| m.endpoint_id != from);
                         g.removed_at.insert(from.to_string(), now_ms());
                     }
                 }
                 Ok(())
             }
+        }
+    }
+
+    /// A handover made this device admin of group `id` after it had left
+    /// (the two crossed): it hands the group on at once, as leaving as
+    /// admin does, so the others aren't left with an admin that's gone.
+    fn hand_on_if_left(&mut self, id: &str, me: &str) {
+        let Some(handed) = self
+            .group(id)
+            .filter(|g| g.left_by_me)
+            .and_then(|g| handed_over(g, me))
+        else {
+            return;
+        };
+        let to: Vec<String> = handed
+            .others(me)
+            .filter(|m| {
+                self.devices
+                    .get(&m.endpoint_id)
+                    .is_none_or(|d| d.trust == SavedTrust::Trusted)
+            })
+            .map(|m| m.endpoint_id.clone())
+            .collect();
+        for member in &to {
+            self.queue_message(
+                &new_id(),
+                member,
+                Payload::GroupUpdate {
+                    group: handed.shared(),
+                },
+                now_ms(),
+            );
+        }
+        if let Some(g) = self.group_mut(id) {
+            *g = handed;
         }
     }
 
@@ -1633,6 +1678,121 @@ mod tests {
         let g = &r.groups[0];
         assert_eq!((g.admin.as_str(), g.version), ("b", 2));
         assert!(g.waiting.is_empty() && r.early_updates.is_empty());
+    }
+
+    #[test]
+    fn a_member_handed_out_of_a_group_can_be_added_back() {
+        // This device was admin, and handed the group to b.
+        let mut r = Record::default();
+        r.devices.trust("b", "B", 1);
+        let handed = handed_over(&group("me", &["me", "b"], 1), "me").unwrap();
+        r.groups.push(handed);
+        // b adds it back later: it's a member again.
+        take(
+            &mut r,
+            "me",
+            "b",
+            GroupItem::Update(group("b", &["b", "me"], 3)),
+        )
+        .unwrap();
+        let g = &r.groups[0];
+        assert_eq!(g.version, 3);
+        assert!(!g.left && !g.left_by_me);
+    }
+
+    #[test]
+    fn a_member_who_left_before_its_handover_arrived_hands_on() {
+        // This device left plainly; a's handover to it crossed that.
+        let mut r = paired_with_admin();
+        r.devices.trust("c", "C", 1);
+        let mut g = group("a", &["a", "me", "c"], 1);
+        g.left = true;
+        g.left_by_me = true;
+        r.groups.push(g);
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("me", &["me", "c"], 2)),
+        )
+        .unwrap();
+        let g = &r.groups[0];
+        assert_eq!((g.admin.as_str(), g.version), ("c", 3));
+        assert!(g.left && g.member("me").is_none());
+        let sent: Vec<_> = r
+            .deliveries
+            .iter()
+            .filter_map(|d| match &d.payload {
+                Payload::GroupUpdate { group } => Some((d.to.as_str(), group.version)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent, [("c", 3)]);
+
+        // At c: the handover came, then this device's Leave. It stays
+        // listed, as admin, until its own handover comes.
+        let mut c = paired_with_admin();
+        c.devices.trust("me", "Me", 1);
+        take(
+            &mut c,
+            "c",
+            "a",
+            GroupItem::Update(group("a", &["a", "me", "c"], 1)),
+        )
+        .unwrap();
+        take(
+            &mut c,
+            "c",
+            "a",
+            GroupItem::Update(group("me", &["me", "c"], 2)),
+        )
+        .unwrap();
+        let id = c.groups[0].id.clone();
+        take(&mut c, "c", "me", GroupItem::Leave { group: id }).unwrap();
+        assert!(c.groups[0].member("me").is_some());
+        take(&mut c, "c", "me", GroupItem::Update(group("c", &["c"], 3))).unwrap();
+        assert_eq!(c.groups[0].admin, "c");
+    }
+
+    #[test]
+    fn a_message_from_an_admin_that_handed_over_before_its_group_came_is_shown() {
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                // a's message, then its handover, then the group itself.
+                r.take_group_item(
+                    &mut cs,
+                    "me",
+                    "a",
+                    GroupItem::Message {
+                        group: id.clone(),
+                        message: PeerMessage {
+                            id: "hi".into(),
+                            body: "hi".into(),
+                            reply_to: None,
+                        },
+                    },
+                )?;
+                r.take_group_item(
+                    &mut cs,
+                    "me",
+                    "a",
+                    GroupItem::Update(group("b", &["b", "me"], 2)),
+                )?;
+                r.take_group_item(&mut cs, "me", "a", GroupItem::Update(g.clone()))?;
+                Ok::<_, RelayError>(())
+            })
+            .unwrap();
+        assert_eq!(r.groups[0].admin, "b");
+        let messages = store
+            .read(|c| crate::store::since(c, &group_conversation(&id), None))
+            .unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].author_id, "a");
     }
 
     #[test]

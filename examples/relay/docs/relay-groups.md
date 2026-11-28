@@ -100,7 +100,11 @@ on the iPhone says who becomes admin. A lone admin just leaves.
 - A handover from a paired device can come before the group itself (by
   mailbox): it waits, and is taken as soon as the group arrives.
 - A member leaving rechecks, as it commits, whether a handover has made
-  it admin meanwhile; if so it hands over instead.
+  it admin meanwhile; if so it hands over instead. If the handover comes
+  after it left (the two crossed), it hands the group on as soon as it
+  takes it, and the others keep it listed until that arrives.
+- A device that handed a group over and is later added back by the new
+  admin is a member again.
 - An older update arriving late explains held messages only if its admin
   is one this device has had: an update can't make its sender admin by
   naming it.
