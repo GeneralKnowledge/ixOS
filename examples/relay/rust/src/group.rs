@@ -418,14 +418,14 @@ impl Record {
             // file saved for it goes, unless it was here already.
             //
             // But a handover to this device that crossed its leaving (from
-            // a device it knows) is passed on, as `hand_on_if_left` would
+            // the device that was its admin here) is passed on, as `hand_on_if_left` would
             // have: the group must keep an admin that is in it.
             if let GroupItem::Update(update) = &item {
+                // Only from the device that was its admin here.
                 let known = self
-                    .devices
-                    .get(from)
-                    .is_some_and(|d| d.trust == SavedTrust::Trusted)
-                    || self.group_contacts.get(from).is_some();
+                    .deleted_group_admins
+                    .get(&update.id)
+                    .is_some_and(|admin| admin == from);
                 if known && update.member(me).is_some() {
                     if let Some(handed) = handed_over(update, me) {
                         for member in handed.others(me) {
@@ -741,11 +741,15 @@ impl Record {
                 reason: "Leave the group first".into(),
             });
         }
+        let admin = g.admin.clone();
         self.groups.retain(|g| g.id != id);
         self.deleted_groups.retain(|g| g != id);
         self.deleted_groups.push(id.to_string());
         let extra = self.deleted_groups.len().saturating_sub(MOST_DELETED);
         self.deleted_groups.drain(..extra);
+        self.deleted_group_admins.insert(id.to_string(), admin);
+        let kept = &self.deleted_groups;
+        self.deleted_group_admins.retain(|g, _| kept.contains(g));
         let mut files = Vec::new();
         for (_, _, kept, _) in crate::store::take_held(c.connection(), id)? {
             let Ok(value) = serde_json::from_str::<serde_json::Value>(&kept) else {
@@ -1317,13 +1321,31 @@ impl RelayCore {
         // Named itself, or inside a folder something names.
         let record = self.record.get();
         let unnamed = self.peer_logs.store().read(|c| {
+            // What is named, resolved too, so a folder named under another
+            // spelling (`..`, a link) still counts.
+            let mut named = crate::store::named_paths(c)?;
+            named.extend(record.transfers.iter().filter_map(|t| match &t.item {
+                crate::record::SavedItem::File { file: Some(f), .. }
+                    if Path::new(f).is_absolute() =>
+                {
+                    Some(PathBuf::from(f))
+                }
+                _ => None,
+            }));
+            let resolved_named: std::collections::BTreeSet<PathBuf> = named
+                .iter()
+                .filter_map(|p| std::fs::canonicalize(p).ok())
+                .collect();
             let mut unnamed = Vec::new();
             'files: for path in left {
                 for at in path.ancestors() {
                     if !ours.iter().any(|root| at.starts_with(root)) {
                         break;
                     }
-                    if record.file_named(c, at)? {
+                    if record.file_named(c, at)?
+                        || std::fs::canonicalize(at)
+                            .is_ok_and(|real| resolved_named.contains(&real))
+                    {
                         continue 'files;
                     }
                     // One of Relay's own folders: checked, and no further.
@@ -2422,7 +2444,19 @@ mod tests {
         // crossed that. It is passed on to c (unpaired, routed by the
         // handover itself), and the group stays deleted.
         let mut r = paired_with_admin();
-        r.deleted_groups.push(group("a", &[], 1).id);
+        let id = group("a", &[], 1).id;
+        r.deleted_groups.push(id.clone());
+        r.deleted_group_admins.insert(id.clone(), "a".into());
+        // From a paired device that wasn't its admin: nothing passed on.
+        r.devices.trust("x", "X", 1);
+        take(
+            &mut r,
+            "me",
+            "x",
+            GroupItem::Update(group("me", &["me", "x", "c"], 100)),
+        )
+        .unwrap();
+        assert!(r.deliveries.is_empty());
         take(
             &mut r,
             "me",

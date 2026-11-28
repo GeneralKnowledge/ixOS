@@ -63,6 +63,10 @@ pub struct Record {
     /// doesn't bring the group back. Kept here, never sent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deleted_groups: Vec<String>,
+    /// For each of `deleted_groups`, who was its admin when it was
+    /// deleted: only that device's handover to this one is passed on.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub deleted_group_admins: std::collections::BTreeMap<String, String>,
     /// What this device has learned about group members it hasn't paired
     /// with, introduced by a group's admin (`group`, step 4): where they
     /// can be reached and their mailbox. Who counts as one is decided by

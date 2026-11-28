@@ -895,6 +895,21 @@ pub(crate) fn file(c: &Connection, conversation: &str, id: &str) -> Option<PathB
 /// Whether a saved attachment, or a group message held here, names the
 /// file at `path`: a received file reused for another is removed only
 /// when none does.
+/// Every path an attachment or a held group file names, as saved.
+pub(crate) fn named_paths(c: &Connection) -> Result<Vec<std::path::PathBuf>, RelayError> {
+    let mut statement = c.prepare("SELECT DISTINCT path FROM attachments")?;
+    let mut paths = statement
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut statement = c.prepare("SELECT body FROM group_held")?;
+    for body in statement.query_map([], |r| r.get::<_, String>(0))? {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body?) {
+            paths.extend(v["path"].as_str().map(str::to_string));
+        }
+    }
+    Ok(paths.into_iter().map(std::path::PathBuf::from).collect())
+}
+
 pub(crate) fn file_in_use(c: &Connection, path: &Path) -> Result<bool, RelayError> {
     let path = path.to_string_lossy();
     let saved: i64 = c.query_row(
