@@ -242,7 +242,8 @@ struct GroupInfoView: View {
 }
 
 /// One member: its name, and whether it is you, the admin, or a device
-/// this one hasn't paired with (skipped for now).
+/// this one hasn't paired with (introduced by the admin: group messages
+/// only).
 private struct MemberRow: View {
     let member: RelayGroupMember
     let isAdmin: Bool
@@ -261,7 +262,7 @@ private struct MemberRow: View {
         var parts: [String] = []
         if isAdmin { parts.append(String(localized: "Admin")) }
         if !member.isMe && !member.trusted {
-            parts.append(String(localized: "Not paired with this iPhone: messages don't go to it yet"))
+            parts.append(String(localized: "Not paired with this iPhone: group messages only"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

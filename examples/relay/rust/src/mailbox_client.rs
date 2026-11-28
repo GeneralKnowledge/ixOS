@@ -199,6 +199,23 @@ fn passes(core: &RelayCore, me: &SecretKey) -> (Vec<[u8; 32]>, Vec<[u8; 32]>) {
             gone.push(digest);
         }
     }
+    // Group contacts may leave group items while a group holds them; a
+    // former one's pass is taken back (one paired since is counted above).
+    let record = core.record.get();
+    for d in &record.group_contacts.list {
+        if record.devices.get(&d.endpoint_id).is_some() {
+            continue;
+        }
+        let Ok(peer) = d.endpoint_id.parse::<PublicKey>() else {
+            continue;
+        };
+        let digest = DepositPass::for_peer(me, &peer).digest();
+        if record.is_group_contact(&d.endpoint_id) {
+            keep.push(digest);
+        } else {
+            gone.push(digest);
+        }
+    }
     (keep, gone)
 }
 
@@ -209,14 +226,17 @@ impl RelayCore {
         if self.connection_mode() != ConnectionMode::Hybrid {
             return Err("only Hybrid uses the mailbox".into());
         }
-        let mailbox = self
-            .record
-            .get()
-            .devices
-            .get(&d.to)
-            .filter(|s| s.trust == SavedTrust::Trusted)
-            .and_then(|s| s.mailbox.clone())
-            .ok_or("it hasn't told this device a mailbox")?;
+        let mailbox = {
+            let record = self.record.get();
+            record
+                .devices
+                .get(&d.to)
+                .filter(|s| s.trust == SavedTrust::Trusted)
+                .cloned()
+                .or_else(|| record.group_recipient(&d.payload, &d.to))
+                .and_then(|s| s.mailbox)
+                .ok_or("it hasn't told this device a mailbox")?
+        };
         let to: PublicKey = d.to.parse().map_err(|_| "not a device id")?;
         let id = id16(&d.id).ok_or("a damaged delivery id")?;
         let node = self.node.started().ok_or("Relay isn't open to devices")?;
@@ -325,10 +345,13 @@ impl RelayCore {
             };
             let record = self.record.get();
             let opened = open(&key, &me.public(), &item, now_ms(), |from| {
+                let from = from.to_string();
                 record
                     .devices
-                    .get(&from.to_string())
+                    .get(&from)
                     .is_some_and(|d| d.trust == SavedTrust::Trusted)
+                    // Only its group items are taken (`take_posted`).
+                    || record.is_group_contact(&from)
             });
             let opened = match opened {
                 Ok(opened) => opened,
@@ -358,7 +381,11 @@ impl RelayCore {
                         // receipt: its delivery ends when the two next meet
                         // directly, and that retry is answered without saving
                         // the item again (the same ids a direct delivery uses).
-                        let sender = record.devices.get(&from).and_then(|d| d.mailbox.clone());
+                        let sender = record
+                            .devices
+                            .get(&from)
+                            .and_then(|d| d.mailbox.clone())
+                            .or_else(|| record.group_contact(&from).and_then(|d| d.mailbox));
                         if let Some(sender) = sender {
                             if let Err(why) = leave(
                                 node,
@@ -396,7 +423,14 @@ impl RelayCore {
         let host = crate::CoreDevices {
             core: self.me.clone(),
         };
-        if !host.still_takes_from(from) {
+        let group_contact = self.record.get().is_group_contact(from);
+        if group_contact && !matches!(posted, Posted::Group { .. }) {
+            forge_runtime::logging::info!(
+                "relay: a mailbox item other than a group item from a group contact was dropped"
+            );
+            return Taken::Dropped;
+        }
+        if !group_contact && !host.still_takes_from(from) {
             forge_runtime::logging::info!(
                 "relay: a mailbox item from a device not taken from was dropped"
             );

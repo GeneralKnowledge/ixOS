@@ -302,6 +302,7 @@ impl DeviceInbound for TrustsAll {
             receives_from: true,
             may_ask: true,
             sees_devices: true,
+            group_only: false,
         })
     }
     fn my_name(&self) -> String {
@@ -395,6 +396,18 @@ pub(crate) struct Rights {
     /// May see the devices trusted here (My Devices): its own switch, off
     /// by default.
     pub sees_devices: bool,
+    /// Not paired here: a member of one of this device's groups, introduced
+    /// by its admin, that may send group items and nothing else.
+    pub group_only: bool,
+}
+
+impl Rights {
+    pub const GROUP_ONLY: Rights = Rights {
+        receives_from: false,
+        may_ask: false,
+        sees_devices: false,
+        group_only: true,
+    };
 }
 
 /// The node, for the protocol handler, which is made before the node is.
@@ -628,6 +641,18 @@ impl DeviceHandler {
             send.finish().ok();
             return Ok(());
         }
+        let is_group = matches!(
+            item,
+            DeviceMsg::GroupMessage { .. }
+                | DeviceMsg::GroupUpdate { .. }
+                | DeviceMsg::GroupLeave { .. }
+        );
+        if rights.group_only && !is_group {
+            let reason = "This device takes only group messages from yours".into();
+            say(&mut send, &DeviceMsg::Refused { reason }).await?;
+            send.finish().ok();
+            return Ok(());
+        }
         // Status is read-only: a device that may not send here may still ask.
         if item == DeviceMsg::StatusAsk {
             let host = Arc::clone(&self.host);
@@ -647,7 +672,7 @@ impl DeviceHandler {
             send.finish().ok();
             return Ok(());
         }
-        if !rights.receives_from {
+        if !rights.receives_from && !rights.group_only {
             let reason = "The other device isn't taking files and notes from this one".into();
             say(&mut send, &DeviceMsg::Refused { reason }).await?;
             return Ok(());
@@ -1509,6 +1534,89 @@ mod tests {
             let (mut send, mut recv) = hello(&sender, &conn, "sender".into()).await.unwrap();
             say(&mut send, &DeviceMsg::Done).await.unwrap();
             assert_eq!(hear(&mut recv, STEP).await.unwrap(), unsupported());
+            conn.close(0u32.into(), b"bye");
+            sender.shutdown().await;
+            listener.shutdown().await;
+        });
+    }
+
+    /// A group contact (introduced by a group's admin, not paired): its
+    /// group items are taken, anything else is refused.
+    struct GroupOnly;
+
+    impl DeviceInbound for GroupOnly {
+        fn rights(&self, _: &str) -> Option<Rights> {
+            Some(Rights::GROUP_ONLY)
+        }
+        fn my_name(&self) -> String {
+            TrustsAll.my_name()
+        }
+        fn status(&self, _: &str) -> StatusReport {
+            StatusReport::default()
+        }
+        fn reached(&self, _: &str) {}
+        fn folder(&self) -> PathBuf {
+            PathBuf::from("/nonexistent")
+        }
+        fn received_before(&self, _: &str, _: &[u8; 16]) -> bool {
+            false
+        }
+        fn group(&self, _: &str, _: crate::group::GroupItem) -> Result<(), RelayError> {
+            Ok(())
+        }
+        fn note(&self, _: &str, _: [u8; 16], _: String) -> Result<(), RelayError> {
+            panic!("a note from a group contact was taken")
+        }
+        fn message(&self, _: &str, _: crate::device_chat::PeerMessage) -> Result<(), RelayError> {
+            panic!("a message from a group contact was taken")
+        }
+        fn begin_file(&self, _: &str, _: &str, _: u64) -> Result<u64, RelayError> {
+            panic!("a file from a group contact was taken")
+        }
+        fn progress(&self, _: u64, _: u64) {}
+        fn finish_file(
+            &self,
+            _: u64,
+            _: &str,
+            _: [u8; 16],
+            _: [u8; 32],
+            _: Result<String, String>,
+        ) {
+        }
+    }
+
+    #[test]
+    fn a_group_contact_sends_group_items_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::code::TOKIO.block_on(async {
+            let listener = test_node(dir.path(), "listener", Arc::new(GroupOnly)).await;
+            let sender = test_node(dir.path(), "sender", Arc::new(NoDevices)).await;
+            let refused = |reply: DeviceMsg| matches!(reply, DeviceMsg::Refused { .. });
+            for item in [
+                DeviceMsg::Note {
+                    id: [1; 16],
+                    text: "hi".into(),
+                },
+                DeviceMsg::Message {
+                    id: "m".into(),
+                    body: "hi".into(),
+                    reply_to: None,
+                },
+                DeviceMsg::StatusAsk,
+                DeviceMsg::DevicesAsk,
+            ] {
+                let conn = connect(&sender, listener.endpoint.addr()).await.unwrap();
+                let (mut send, mut recv) = hello(&sender, &conn, "sender".into()).await.unwrap();
+                say(&mut send, &item).await.unwrap();
+                assert!(refused(hear(&mut recv, STEP).await.unwrap()), "{item:?}");
+                conn.close(0u32.into(), b"bye");
+            }
+            let conn = connect(&sender, listener.endpoint.addr()).await.unwrap();
+            let (mut send, mut recv) = hello(&sender, &conn, "sender".into()).await.unwrap();
+            say(&mut send, &DeviceMsg::GroupLeave { group: [7; 16] })
+                .await
+                .unwrap();
+            assert_eq!(hear(&mut recv, STEP).await.unwrap(), DeviceMsg::Done);
             conn.close(0u32.into(), b"bye");
             sender.shutdown().await;
             listener.shutdown().await;

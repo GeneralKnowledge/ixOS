@@ -208,6 +208,11 @@ pub struct Devices {
 }
 
 impl Devices {
+    /// Whether no device is kept.
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
     pub fn get(&self, endpoint_id: &str) -> Option<&SavedDevice> {
         self.list.iter().find(|d| d.endpoint_id == endpoint_id)
     }

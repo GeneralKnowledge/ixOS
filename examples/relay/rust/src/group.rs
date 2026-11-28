@@ -39,7 +39,7 @@ use crate::hex::{hex, unhex};
 use crate::model::RelayError;
 use crate::outbox::{new_id, Payload};
 use crate::record::Record;
-use crate::trust::SavedTrust;
+use crate::trust::{SavedDevice, SavedTrust};
 use crate::RelayCore;
 
 /// The most members a group has, the admin included, while each message
@@ -116,6 +116,13 @@ pub struct SavedGroup {
     pub joined_at: i64,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub removed_at: BTreeMap<String, i64>,
+    /// On the admin: members whose copy of this version ended without
+    /// being taken (an older build refused it, say). Each gets the group
+    /// again ahead of the admin's next message, so a member that missed
+    /// it isn't left holding the group's messages unseen. Kept here, never
+    /// sent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub behind: Vec<String>,
 }
 
 fn is_zero(n: &i64) -> bool {
@@ -180,6 +187,83 @@ pub(crate) enum GroupItem {
 }
 
 impl Record {
+    /// Whether `endpoint_id` is a member of a group this device is in
+    /// without being paired here: introduced by the group's admin, it is
+    /// reached and taken from for group items only. A device revoked or
+    /// forgotten here never is.
+    pub fn is_group_contact(&self, endpoint_id: &str) -> bool {
+        self.devices.get(endpoint_id).is_none()
+            && self
+                .groups
+                .iter()
+                .any(|g| !g.left && g.member(endpoint_id).is_some())
+    }
+
+    /// A group contact as the outbox dials it: what this device has
+    /// learned about it, or its name from the group if nothing yet.
+    pub fn group_contact(&self, endpoint_id: &str) -> Option<SavedDevice> {
+        if !self.is_group_contact(endpoint_id) {
+            return None;
+        }
+        if let Some(known) = self.group_contacts.get(endpoint_id) {
+            return Some(known.clone());
+        }
+        let name = self
+            .groups
+            .iter()
+            .filter(|g| !g.left)
+            .find_map(|g| g.member(endpoint_id))
+            .map(|m| m.name.clone())
+            .unwrap_or_default();
+        let mut fresh = crate::trust::Devices::default();
+        fresh.trust(endpoint_id, &name, 0);
+        fresh.list.pop()
+    }
+
+    /// Who group item `payload` for `to` goes to when `to` isn't paired
+    /// here: a group contact, or for this device's leaving, a member of
+    /// the group it has just left (the group no longer makes it a contact,
+    /// but it should still hear).
+    pub fn group_recipient(&self, payload: &Payload, to: &str) -> Option<SavedDevice> {
+        match payload {
+            Payload::GroupLeave { group } if self.devices.get(to).is_none() => {
+                let name = self.group(group)?.member(to)?.name.clone();
+                if let Some(known) = self.group_contacts.get(to) {
+                    return Some(known.clone());
+                }
+                let mut fresh = crate::trust::Devices::default();
+                fresh.trust(to, &name, 0);
+                fresh.list.pop()
+            }
+            _ if payload.is_group() => self.group_contact(to),
+            _ => None,
+        }
+    }
+
+    /// A group contact was reached, or said where it can be reached and
+    /// gave its mailbox.
+    pub(crate) fn group_contact_met(
+        &mut self,
+        endpoint_id: &str,
+        at: &[String],
+        told: &[String],
+        route: Option<crate::resolver::RouteKind>,
+        mailbox: Option<crate::mailbox::PeerMailbox>,
+        now_ms: i64,
+    ) {
+        // Former contacts stay listed (a few at most): the mailbox
+        // collector takes their deposit passes back on every round.
+        if self.group_contacts.get(endpoint_id).is_none() {
+            let Some(fresh) = self.group_contact(endpoint_id) else {
+                return;
+            };
+            self.group_contacts.list.push(fresh);
+        }
+        self.group_contacts.seen_at(endpoint_id, at, now_ms);
+        self.group_contacts
+            .met(endpoint_id, told, route, mailbox, now_ms);
+    }
+
     pub fn group(&self, id: &str) -> Option<&SavedGroup> {
         self.groups.iter().find(|g| g.id == id)
     }
@@ -250,6 +334,10 @@ impl Record {
                     return refuse("Only the group's admin changes it");
                 }
                 let mine = update.member(me).is_some();
+                let paired = self
+                    .devices
+                    .get(from)
+                    .is_some_and(|d| d.trust == SavedTrust::Trusted);
                 let id = update.id.clone();
                 match self.group_mut(&update.id) {
                     Some(g) => {
@@ -288,6 +376,12 @@ impl Record {
                     // Not added, or already removed before it arrived:
                     // nothing to keep.
                     None if !mine => {}
+                    // A group is new here only from a device paired here:
+                    // a group contact can't make itself an admin and bring
+                    // others in as contacts.
+                    None if !paired => {
+                        return refuse("A group comes only from a device paired with this one");
+                    }
                     None => self.groups.push(SavedGroup {
                         joined_at: now_ms(),
                         ..update
@@ -406,6 +500,35 @@ impl Record {
             .iter()
             .filter(|d| matches!(&d.payload, Payload::GroupMessage { group: g, id: m, .. } if g == group && m == id))
             .count()
+    }
+}
+
+impl Record {
+    /// Whether a copy of version `version` of group `group` waits for
+    /// `to` in the outbox (an older one doesn't count).
+    fn pending_group_update(&self, group: &str, version: u64, to: &str) -> bool {
+        self.deliveries.iter().any(|d| {
+            d.to == to
+                && matches!(&d.payload, Payload::GroupUpdate { group: g }
+                    if g.id == group && g.version == version)
+        })
+    }
+
+    /// The admin's copy of a group version ended for `to`: taken, or not
+    /// (then the group goes to it again with the next message).
+    pub(crate) fn group_update_ended(&mut self, sent: &SavedGroup, to: &str, taken: bool) {
+        let Some(g) = self.group_mut(&sent.id) else {
+            return;
+        };
+        if g.version != sent.version {
+            // A newer version is on its way to everyone.
+            return;
+        }
+        if taken {
+            g.behind.retain(|m| m != to);
+        } else if g.member(to).is_some() && !g.behind.iter().any(|m| m == to) {
+            g.behind.push(to.to_string());
+        }
     }
 }
 
@@ -573,6 +696,7 @@ impl RelayCore {
             left_by_me: false,
             joined_at: 0,
             removed_at: BTreeMap::new(),
+            behind: Vec::new(),
         };
         self.add_trusted(&mut group, &me, &members)?;
         if group.members.len() < 2 {
@@ -751,6 +875,22 @@ impl RelayCore {
                             reason: "No one in this group is a trusted device here yet".into(),
                         });
                     }
+                    // The admin sends the group again, ahead of the
+                    // message, to a member whose copy of it ended untaken.
+                    if g.admin == me {
+                        let g = g.clone();
+                        for to in recipients.iter().filter(|to| g.behind.contains(to)) {
+                            if r.pending_group_update(&g.id, g.version, to) {
+                                continue;
+                            }
+                            r.queue_message(
+                                &new_id(),
+                                to,
+                                Payload::GroupUpdate { group: g.shared() },
+                                now_ms(),
+                            );
+                        }
+                    }
                     let message = match c.get(&conversation, &message.id)? {
                         Some(found) if found.status == MessageStatus::Failed => {
                             c.set_status(&conversation, &found.id, MessageStatus::Queued)?;
@@ -887,8 +1027,18 @@ impl RelayCore {
                                 reason: "The group changed meanwhile: try again".into(),
                             });
                         }
-                        Some(g) => *g = saved.clone(),
-                        None => r.groups.push(saved.clone()),
+                        // A new version goes to every member: none is
+                        // behind on it yet.
+                        Some(g) => {
+                            *g = SavedGroup {
+                                behind: Vec::new(),
+                                ..saved.clone()
+                            }
+                        }
+                        None => r.groups.push(SavedGroup {
+                            behind: Vec::new(),
+                            ..saved.clone()
+                        }),
                     }
                     let mut firsts = Vec::new();
                     for member in &to {
@@ -999,6 +1149,7 @@ pub(crate) fn incoming(msg: crate::device::DeviceMsg) -> Option<GroupItem> {
             left_by_me: false,
             joined_at: 0,
             removed_at: BTreeMap::new(),
+            behind: Vec::new(),
         }),
         DeviceMsg::GroupLeave { group } => GroupItem::Leave { group: hex(&group) },
         _ => return None,
@@ -1100,7 +1251,8 @@ impl ChatRepo for GroupRepo {
     }
 }
 
-/// The members other than `me` that items go to: trusted devices here.
+/// The members other than `me` that items go to: trusted devices here,
+/// and members introduced by the admin (group contacts).
 fn reachable_members(record: &Record, g: &SavedGroup, me: &str) -> Vec<String> {
     g.others(me)
         .filter(|m| {
@@ -1108,6 +1260,7 @@ fn reachable_members(record: &Record, g: &SavedGroup, me: &str) -> Vec<String> {
                 .devices
                 .get(&m.endpoint_id)
                 .is_some_and(|d| d.trust == SavedTrust::Trusted)
+                || record.is_group_contact(&m.endpoint_id)
         })
         .map(|m| m.endpoint_id.clone())
         .collect()
@@ -1116,6 +1269,13 @@ fn reachable_members(record: &Record, g: &SavedGroup, me: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A record that has paired with "a", the admin in these tests.
+    fn paired_with_admin() -> Record {
+        let mut r = Record::default();
+        r.devices.trust("a", "A", 1);
+        r
+    }
 
     fn group(admin: &str, members: &[&str], version: u64) -> SavedGroup {
         SavedGroup {
@@ -1134,6 +1294,7 @@ mod tests {
             left_by_me: false,
             joined_at: 0,
             removed_at: BTreeMap::new(),
+            behind: Vec::new(),
         }
     }
 
@@ -1147,7 +1308,7 @@ mod tests {
 
     #[test]
     fn only_the_admin_changes_a_group_and_only_forward() {
-        let mut r = Record::default();
+        let mut r = paired_with_admin();
         // Not from its admin: refused.
         assert!(take(
             &mut r,
@@ -1194,7 +1355,7 @@ mod tests {
 
     #[test]
     fn a_group_one_isnt_in_is_not_kept() {
-        let mut r = Record::default();
+        let mut r = paired_with_admin();
         take(
             &mut r,
             "me",
@@ -1207,7 +1368,7 @@ mod tests {
 
     #[test]
     fn a_damaged_update_is_refused() {
-        let mut r = Record::default();
+        let mut r = paired_with_admin();
         let mut g = group("a", &["a", "me"], 1);
         g.id = "nothex".into();
         assert!(take(&mut r, "me", "a", GroupItem::Update(g)).is_err());
@@ -1231,7 +1392,7 @@ mod tests {
 
     #[test]
     fn only_members_post_and_a_member_who_leaves_stops() {
-        let mut r = Record::default();
+        let mut r = paired_with_admin();
         let store = crate::store::Store::in_memory();
         let g = group("a", &["a", "b", "me"], 1);
         let id = g.id.clone();
@@ -1266,7 +1427,7 @@ mod tests {
 
     #[test]
     fn a_message_before_its_update_waits_for_it() {
-        let mut r = Record::default();
+        let mut r = paired_with_admin();
         let store = crate::store::Store::in_memory();
         let g = group("a", &["a", "b", "me"], 1);
         let id = g.id.clone();
@@ -1343,7 +1504,7 @@ mod tests {
 
     #[test]
     fn an_older_update_that_comes_late_explains_a_message_held_before() {
-        let mut r = Record::default();
+        let mut r = paired_with_admin();
         let store = crate::store::Store::in_memory();
         let v1 = group("a", &["a", "b", "me"], 1);
         let id = v1.id.clone();
@@ -1389,8 +1550,72 @@ mod tests {
     }
 
     #[test]
+    fn a_new_group_comes_only_from_a_paired_device() {
+        let mut r = paired_with_admin();
+        // "b" is a group contact here (a's group lists it), not paired.
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("a", &["a", "b", "me"], 1)),
+        )
+        .unwrap();
+        assert!(r.is_group_contact("b"));
+        let mut made_up = group("b", &["b", "me", "stranger"], 1);
+        made_up.id = "fedcba9876543210fedcba9876543210".into();
+        assert!(take(&mut r, "me", "b", GroupItem::Update(made_up)).is_err());
+        assert_eq!(r.groups.len(), 1);
+        assert!(!r.is_group_contact("stranger"));
+    }
+
+    #[test]
+    fn a_leave_still_goes_to_a_contact_of_the_group_left() {
+        let mut r = paired_with_admin();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        take(&mut r, "me", "a", GroupItem::Update(g)).unwrap();
+        r.groups[0].left = true;
+        assert!(!r.is_group_contact("b"));
+        let leave = Payload::GroupLeave { group: id.clone() };
+        assert!(r.group_recipient(&leave, "b").is_some());
+        let message = Payload::GroupMessage {
+            group: id,
+            id: "m".into(),
+            body: "hi".into(),
+            reply_to: None,
+        };
+        assert!(r.group_recipient(&message, "b").is_none());
+        assert!(
+            r.group_recipient(&leave, "a").is_none(),
+            "paired: the usual way"
+        );
+    }
+
+    #[test]
+    fn a_member_whose_copy_ended_untaken_is_behind_until_one_is_taken() {
+        let mut r = paired_with_admin();
+        let g = group("me", &["me", "a", "b"], 2);
+        r.groups.push(g.clone());
+        r.group_update_ended(&g, "a", false);
+        r.group_update_ended(&g, "a", false);
+        assert_eq!(r.groups[0].behind, ["a"]);
+        // An older version's end says nothing about this one.
+        let older = SavedGroup {
+            version: 1,
+            ..g.clone()
+        };
+        r.group_update_ended(&older, "b", false);
+        assert_eq!(r.groups[0].behind, ["a"]);
+        // Not a member any more: never behind.
+        r.group_update_ended(&g, "stranger", false);
+        assert_eq!(r.groups[0].behind, ["a"]);
+        r.group_update_ended(&g, "a", true);
+        assert!(r.groups[0].behind.is_empty());
+    }
+
+    #[test]
     fn a_rename_after_a_removal_doesnt_move_the_line() {
-        let mut r = Record::default();
+        let mut r = paired_with_admin();
         let store = crate::store::Store::in_memory();
         let v1 = group("a", &["a", "b", "me"], 1);
         let id = v1.id.clone();
@@ -1440,7 +1665,7 @@ mod tests {
 
     #[test]
     fn an_update_sent_before_a_leave_doesnt_undo_it() {
-        let mut r = Record::default();
+        let mut r = paired_with_admin();
         take(
             &mut r,
             "me",
@@ -1459,7 +1684,7 @@ mod tests {
         .unwrap();
         assert!(r.groups[0].left, "still left");
         // Removed by the admin and added again: back in.
-        let mut r = Record::default();
+        let mut r = paired_with_admin();
         take(
             &mut r,
             "me",
