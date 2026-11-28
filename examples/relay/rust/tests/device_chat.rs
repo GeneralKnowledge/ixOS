@@ -272,6 +272,74 @@ fn a_revoked_device_fails_a_waiting_message_and_a_retry_delivers_it_once() {
     assert_eq!(got[0].body, "hello");
 }
 
+/// A photo whose copy ended unsent (the device was revoked while away)
+/// is "Not Delivered"; trusted again, Try Again sends it from Relay's
+/// store, and it arrives once. Before, chat-core looked for it in its own
+/// store and failed it again.
+#[test]
+fn a_failed_photo_is_sent_again_by_try_again_and_arrives_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, laptop, phone_id) = trusted_pair(dir.path());
+    let laptop_chat = chat(dir.path(), "laptop", &laptop);
+    // Chats lists its conversations, as the app does on launch.
+    let to_phone = block_on(laptop_chat.list_conversations()).unwrap()[0]
+        .id
+        .clone();
+    assert_eq!(to_phone, format!("device:{phone_id}"));
+    sees(&laptop, &phone);
+    drop(phone);
+    std::thread::sleep(Duration::from_millis(500));
+
+    let staged = dir.path().join("3F2A-staged.jpg");
+    std::fs::write(&staged, b"not really a photo").unwrap();
+    let sent = block_on(laptop_chat.send_files(
+        to_phone.clone(),
+        String::new(),
+        None,
+        vec![relay_core::chat::ChatOutgoingFile {
+            path: staged.to_string_lossy().into_owned(),
+            name: "harbour.jpg".into(),
+            mime: "image/jpeg".into(),
+        }],
+    ))
+    .unwrap();
+    assert_eq!(sent.status, ChatMessageStatus::Sending, "it waits");
+    // The conversation is open, as on the screen.
+    assert_eq!(
+        bodies(&laptop_chat, &to_phone),
+        [(String::new(), ChatMessageStatus::Sending)]
+    );
+    block_on(laptop.revoke_device(phone_id.clone())).unwrap();
+    eventually("the photo failed", || {
+        bodies(&laptop_chat, &to_phone) == [(String::new(), ChatMessageStatus::Failed)]
+    });
+    // The picked photo is gone; the copy Relay kept is what goes.
+    std::fs::remove_file(&staged).unwrap();
+
+    block_on(laptop.trust_device(phone_id.clone())).unwrap();
+    let again = block_on(laptop_chat.retry_message(sent.id.clone())).unwrap();
+    assert_eq!(again.id, sent.id);
+    assert_eq!(again.status, ChatMessageStatus::Sending, "queued again");
+    let phone = device(dir.path(), "phone");
+    let laptop_id = phone.devices()[0].endpoint_id.clone();
+    sees(&laptop, &phone);
+    eventually("delivered", || {
+        bodies(&laptop_chat, &to_phone) == [(String::new(), ChatMessageStatus::Sent)]
+    });
+    let got = phone.device_messages(&laptop_id).unwrap();
+    assert_eq!(got.len(), 1, "once");
+    assert_eq!(got[0].id, sent.id, "the same message on both sides");
+    let photo = &got[0].attachments[0];
+    assert_eq!(photo.name, "harbour.jpg");
+    let saved = phone.device_file(&laptop_id, &photo.id).unwrap();
+    assert_eq!(std::fs::read(&saved).unwrap(), b"not really a photo");
+    // Sent now: another Try Again changes nothing.
+    let after = block_on(laptop_chat.retry_message(sent.id.clone())).unwrap();
+    assert_eq!(after.status, ChatMessageStatus::Sent);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(phone.device_messages(&laptop_id).unwrap().len(), 1);
+}
+
 /// Files sent to a trusted device are a message with one attachment in
 /// both conversations, with the right size, and open from where they are:
 /// the file that was sent, the file and folder that were saved.
