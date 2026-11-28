@@ -119,6 +119,19 @@ pub enum Payload {
     GroupLeave {
         group: String,
     },
+    /// One copy of a photo or file in a group, for one member: message
+    /// `id` of the group's conversation with one attachment. Its content is
+    /// in the blob store once, held by each copy's own tag; `hashes` are
+    /// every blob the member may fetch, as for [`Payload::Files`].
+    GroupFile {
+        group: String,
+        id: String,
+        hash: String,
+        collection: bool,
+        name: String,
+        size: u64,
+        hashes: Vec<String>,
+    },
 }
 
 /// An item this device received from a trusted device, so a retry of it
@@ -143,30 +156,52 @@ impl Payload {
     pub(crate) fn is_group(&self) -> bool {
         matches!(
             self,
-            Payload::GroupMessage { .. } | Payload::GroupUpdate { .. } | Payload::GroupLeave { .. }
+            Payload::GroupMessage { .. }
+                | Payload::GroupUpdate { .. }
+                | Payload::GroupLeave { .. }
+                | Payload::GroupFile { .. }
         )
     }
 
     pub(crate) fn files(offer: &Offer) -> Self {
-        let mut hashes: Vec<String> = offer.hashes.iter().map(|h| hex(h.as_bytes())).collect();
-        hashes.sort();
         Payload::Files {
             hash: hex(offer.hash.as_bytes()),
             collection: offer.collection,
             name: offer.name.clone(),
             size: offer.size,
-            hashes,
+            hashes: sorted_hashes(offer),
         }
     }
 
-    fn offer(&self) -> Option<Offer> {
-        let Payload::Files {
+    /// One member's copy of a photo or file in group `group`, message `id`.
+    pub(crate) fn group_file(group: &str, id: &str, offer: &Offer) -> Self {
+        Payload::GroupFile {
+            group: group.into(),
+            id: id.into(),
+            hash: hex(offer.hash.as_bytes()),
+            collection: offer.collection,
+            name: offer.name.clone(),
+            size: offer.size,
+            hashes: sorted_hashes(offer),
+        }
+    }
+
+    pub(crate) fn offer(&self) -> Option<Offer> {
+        let (Payload::Files {
             hash,
             collection,
             name,
             size,
             hashes,
-        } = self
+        }
+        | Payload::GroupFile {
+            hash,
+            collection,
+            name,
+            size,
+            hashes,
+            ..
+        }) = self
         else {
             return None;
         };
@@ -184,6 +219,9 @@ impl Payload {
         match self {
             Payload::Files {
                 hash, collection, ..
+            }
+            | Payload::GroupFile {
+                hash, collection, ..
             } => {
                 let hash = parse_hash(hash)?;
                 Some(if *collection {
@@ -195,6 +233,13 @@ impl Payload {
             _ => None,
         }
     }
+}
+
+/// Every blob an offer lets the recipient fetch, hex, in order.
+fn sorted_hashes(offer: &Offer) -> Vec<String> {
+    let mut hashes: Vec<String> = offer.hashes.iter().map(|h| hex(h.as_bytes())).collect();
+    hashes.sort();
+    hashes
 }
 
 fn parse_hash(text: &str) -> Option<Hash> {
@@ -635,6 +680,22 @@ impl RelayCore {
                 Some(msg) => device::Outgoing::Group(msg),
                 None => return Outcome::Gone,
             },
+            // A photo or file in a group: offered like Files, after the
+            // group item that names it.
+            file @ Payload::GroupFile { .. } => {
+                match (crate::group::outgoing(file), file.offer()) {
+                    (Some(msg), Some(offer)) => device::Outgoing::GroupStored(msg, offer),
+                    _ => {
+                        let reason = "Relay lost what it was keeping to send";
+                        return Outcome::Ended(
+                            reason.into(),
+                            RelayError::File {
+                                reason: reason.into(),
+                            },
+                        );
+                    }
+                }
+            }
             files => match files.offer() {
                 Some(offer) => device::Outgoing::Stored(offer),
                 None => {
@@ -809,7 +870,7 @@ fn message_ended(
     let id = match &d.payload {
         Payload::Message { id, .. } => id.clone(),
         Payload::Files { .. } => crate::device_chat::files_message_id(&d.id),
-        Payload::GroupMessage { group, id, .. } => {
+        Payload::GroupMessage { group, id, .. } | Payload::GroupFile { group, id, .. } => {
             return crate::group::group_delivery_ended(r, c, group, id, &d.to, delivered);
         }
         _ => return Ok(()),

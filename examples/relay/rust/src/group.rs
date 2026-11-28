@@ -19,15 +19,24 @@
 //! ([`crate::device_chat`]). Which members have a message is kept per
 //! member (`group_delivered`), for "Delivered to 2 of 3".
 //!
-//! In this first step every member a message goes to must be a trusted
-//! device of the sender; members it hasn't paired with are skipped (and
-//! shown so). Members introduced by the admin come next.
+//! Members introduced by the admin (group contacts) are sent to like
+//! trusted devices, for group items only ([`Record::is_group_contact`]).
+//!
+//! A photo or file in a group is a message with one attachment, sent the
+//! way files go to one trusted device: its content goes into the blob
+//! store once, and each member's copy (`Payload::GroupFile`) offers it,
+//! held by the copy's own tag until that copy ends. The member fetches it
+//! verified by its BLAKE3 hash, which is the attachment's id on every
+//! device, and takes it as a group item, by the same rules as a message.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Weak};
 
 use chat_core::{
-    ChatError, ChatRepo, Message, MessageStatus, OutgoingMessage, RemoteConversation, RemoteStream,
+    Attachment, ChatError, ChatRepo, Message, MessageStatus, OutgoingMessage, RemoteConversation,
+    RemoteStream,
 };
 use forge_net::CancelHandle;
 use forge_runtime::{lock, now_ms};
@@ -181,9 +190,22 @@ impl SavedGroup {
 /// mailbox.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum GroupItem {
-    Message { group: String, message: PeerMessage },
+    Message {
+        group: String,
+        message: PeerMessage,
+    },
     Update(SavedGroup),
-    Leave { group: String },
+    Leave {
+        group: String,
+    },
+    /// A photo or file a member sent, message `id`: fetched, verified and
+    /// saved at `path` on this device before it is taken.
+    File {
+        group: String,
+        id: String,
+        attachment: Attachment,
+        path: PathBuf,
+    },
 }
 
 impl Record {
@@ -288,45 +310,34 @@ impl Record {
         };
         match item {
             GroupItem::Message { group, message } => {
-                if message.id.is_empty()
-                    || message.id.chars().count() > crate::device_chat::MAX_ID_CHARS
-                {
+                if !usable_id(&message.id) {
                     return refuse("A message id that isn't usable");
                 }
                 let body = crate::model::clean_note(&message.body)?;
-                let member = match self.group(&group) {
-                    Some(g) if g.left => return refuse("This device has left the group"),
-                    Some(g) => g.member(from).cloned(),
-                    None => None,
-                };
-                let Some(member) = member else {
-                    // The admin's update that adds the group or the sender
-                    // may not have arrived yet (it travels separately):
-                    // the message waits here for it, so the sender's copy
-                    // isn't lost. One the update never explains expires.
-                    let kept = serde_json::json!({ "body": body, "reply_to": message.reply_to });
-                    if crate::store::hold_group_message(
-                        c.connection(),
-                        &group,
-                        from,
-                        &message.id,
-                        &kept.to_string(),
-                        now_ms(),
-                        MOST_HELD,
-                    )? {
-                        return Ok(());
-                    }
-                    return refuse("You aren't a member of that group here");
-                };
-                self.add_group_message(
-                    c,
-                    &group,
-                    from,
-                    &member.name,
-                    message.id,
+                let taken = Taken {
+                    id: message.id,
                     body,
-                    message.reply_to,
-                )
+                    reply_to: message.reply_to,
+                    file: None,
+                };
+                self.take_member_message(c, from, &group, taken)
+            }
+            GroupItem::File {
+                group,
+                id,
+                attachment,
+                path,
+            } => {
+                if !usable_id(&id) {
+                    return refuse("A message id that isn't usable");
+                }
+                let taken = Taken {
+                    id,
+                    body: String::new(),
+                    reply_to: None,
+                    file: Some((attachment, path)),
+                };
+                self.take_member_message(c, from, &group, taken)
             }
             GroupItem::Update(update) => {
                 let update = update.checked()?;
@@ -401,6 +412,53 @@ impl Record {
         }
     }
 
+    /// Takes a message from `from` in `group`: added when it is a member,
+    /// held when the update that would explain it may still be on its way,
+    /// refused when this device has left the group.
+    fn take_member_message(
+        &mut self,
+        c: &mut Conversations<'_>,
+        from: &str,
+        group: &str,
+        taken: Taken,
+    ) -> Result<(), RelayError> {
+        let member = match self.group(group) {
+            Some(g) if g.left => {
+                return Err(RelayError::Declined {
+                    reason: "This device has left the group".into(),
+                })
+            }
+            Some(g) => g.member(from).cloned(),
+            None => None,
+        };
+        let Some(member) = member else {
+            // The admin's update that adds the group or the sender may not
+            // have arrived yet (it travels separately): the message waits
+            // here for it, so the sender's copy isn't lost. One the update
+            // never explains expires (a file with it).
+            let mut kept = serde_json::json!({ "body": taken.body, "reply_to": taken.reply_to });
+            if let Some((attachment, path)) = &taken.file {
+                kept["attachment"] = serde_json::to_value(attachment).unwrap_or_default();
+                kept["path"] = path.to_string_lossy().into_owned().into();
+            }
+            if crate::store::hold_group_message(
+                c.connection(),
+                group,
+                from,
+                &taken.id,
+                &kept.to_string(),
+                now_ms(),
+                MOST_HELD,
+            )? {
+                return Ok(());
+            }
+            return Err(RelayError::Declined {
+                reason: "You aren't a member of that group here".into(),
+            });
+        };
+        self.add_group_message(c, group, from, &member.name, taken)
+    }
+
     /// Takes the messages held for group `id` now that an update came:
     /// those from a member are added; the others wait on for a later
     /// update (one in between needn't name their sender) until they
@@ -417,13 +475,26 @@ impl Record {
         let held = crate::store::take_held(c.connection(), id)?;
         let now = now_ms();
         for (sender, message, kept, at) in held {
-            if now - at > HELD_FOR_MS {
-                continue;
-            }
             let Ok(value) = serde_json::from_str::<serde_json::Value>(&kept) else {
                 continue;
             };
+            // A held photo or file: its attachment, and where it was saved.
+            let file = value
+                .get("attachment")
+                .and_then(|a| serde_json::from_value::<Attachment>(a.clone()).ok())
+                .zip(value["path"].as_str().map(PathBuf::from));
+            // Dropped unseen: what was saved for it goes too.
+            let drop_file = |file: &Option<(Attachment, PathBuf)>| {
+                if let Some((_, path)) = file {
+                    crate::device::remove_placed(path);
+                }
+            };
+            if now - at > HELD_FOR_MS {
+                drop_file(&file);
+                continue;
+            }
             let Some(g) = self.group(id).filter(|g| !g.left) else {
+                drop_file(&file);
                 continue;
             };
             // A group saved before these were kept has no line: an older
@@ -451,28 +522,34 @@ impl Record {
                 )?;
                 continue;
             };
-            let Ok(body) = crate::model::clean_note(value["body"].as_str().unwrap_or_default())
-            else {
-                continue;
+            let body = value["body"].as_str().unwrap_or_default();
+            let body = match (&file, crate::model::clean_note(body)) {
+                (_, Ok(body)) => body,
+                (Some(_), Err(_)) => String::new(),
+                (None, Err(_)) => continue,
             };
             let reply_to = value["reply_to"].as_str().map(String::from);
-            self.add_group_message(c, id, &sender, &name, message, body, reply_to)?;
+            let taken = Taken {
+                id: message,
+                body,
+                reply_to,
+                file,
+            };
+            self.add_group_message(c, id, &sender, &name, taken)?;
         }
         Ok(())
     }
 
     /// Adds a member's message to the group's conversation, by the
-    /// sender's own name here when it is a trusted device.
-    #[allow(clippy::too_many_arguments)]
+    /// sender's own name here when it is a trusted device; a photo or file
+    /// with where it was saved.
     fn add_group_message(
         &self,
         c: &mut Conversations<'_>,
         group: &str,
         from: &str,
         member_name: &str,
-        id: String,
-        body: String,
-        reply_to: Option<String>,
+        taken: Taken,
     ) -> Result<(), RelayError> {
         let author = self
             .devices
@@ -480,25 +557,40 @@ impl Record {
             .filter(|d| d.trust == SavedTrust::Trusted)
             .map(|d| d.shown_name().to_string())
             .unwrap_or_else(|| member_name.to_string());
-        c.add(
+        let (attachments, path) = match taken.file {
+            Some((attachment, path)) => (vec![attachment], Some(path)),
+            None => (Vec::new(), None),
+        };
+        c.add_files(
             &group_conversation(group),
             Message {
-                id,
+                id: taken.id,
                 author,
                 author_id: from.to_string(),
-                body,
-                reply_to,
+                body: taken.body,
+                reply_to: taken.reply_to,
+                attachments,
                 ..Message::default()
             },
+            path.as_deref(),
         )?;
         Ok(())
     }
 
-    /// Pending deliveries of group message `id` in group `group`.
+    /// Pending deliveries of group message `id` in group `group`: its
+    /// text, or its photo or file.
     fn pending_group_message(&self, group: &str, id: &str) -> usize {
         self.deliveries
             .iter()
-            .filter(|d| matches!(&d.payload, Payload::GroupMessage { group: g, id: m, .. } if g == group && m == id))
+            .filter(|d| match &d.payload {
+                Payload::GroupMessage {
+                    group: g, id: m, ..
+                }
+                | Payload::GroupFile {
+                    group: g, id: m, ..
+                } => g == group && m == id,
+                _ => false,
+            })
             .count()
     }
 }
@@ -530,6 +622,20 @@ impl Record {
             g.behind.push(to.to_string());
         }
     }
+}
+
+/// A member's message as this device takes it.
+struct Taken {
+    id: String,
+    body: String,
+    reply_to: Option<String>,
+    /// A photo or file: its attachment, and where it was saved here.
+    file: Option<(Attachment, PathBuf)>,
+}
+
+/// Whether a message id from another device can be kept.
+fn usable_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().count() <= crate::device_chat::MAX_ID_CHARS
 }
 
 /// A group delivery ended: one member has the message (or won't). Once no
@@ -610,6 +716,18 @@ pub struct GroupDelivery {
 
 /// What waits on the first attempt of each copy of a group item.
 type Firsts = Vec<oneshot::Receiver<Result<(), RelayError>>>;
+
+/// The copies of a photo or file in a group, for
+/// [`RelayCore::queue_group_copies`].
+struct FileCopies {
+    /// One delivery id for each member it may go to, each holding the
+    /// content in the blob store by its tag.
+    ids: Vec<[u8; 16]>,
+    /// Where the file is on this device, for its conversation.
+    path: Option<PathBuf>,
+    /// Each member's copy: a `Payload::GroupFile`.
+    payload: Payload,
+}
 
 impl RelayCore {
     /// This device's endpoint id.
@@ -853,11 +971,25 @@ impl RelayCore {
         id: &str,
         message: Message,
     ) -> Result<(Message, Firsts), RelayError> {
+        let (message, firsts, _) = self.queue_group_copies(id, message, None).await?;
+        Ok((message, firsts))
+    }
+
+    /// [`queue_group_message`](Self::queue_group_message) for a message
+    /// with text, or with `file`: a photo or file whose copies use the
+    /// delivery ids it brings (each already holding the content by its
+    /// tag). Returns the ids that weren't used, whose tags can go.
+    async fn queue_group_copies(
+        &self,
+        id: &str,
+        message: Message,
+        file: Option<FileCopies>,
+    ) -> Result<(Message, Firsts, Vec<[u8; 16]>), RelayError> {
         let me = self.me().await?;
         let group = id.to_string();
         let conversation = group_conversation(id);
         let waiters = Arc::clone(&self.outbox.waiters);
-        let (message, firsts, to_wake) = self
+        let (message, firsts, to_wake, unused) = self
             .rt
             .command("queue-group-message", move |state| {
                 state.change_with(|r, c| {
@@ -891,19 +1023,31 @@ impl RelayCore {
                             );
                         }
                     }
+                    let (mut ids, path, file_payload) = match file {
+                        Some(f) => (f.ids, f.path, Some(f.payload)),
+                        None => (Vec::new(), None, None),
+                    };
                     let message = match c.get(&conversation, &message.id)? {
                         Some(found) if found.status == MessageStatus::Failed => {
                             c.set_status(&conversation, &found.id, MessageStatus::Queued)?;
                             c.get(&conversation, &found.id)?.unwrap_or(found)
                         }
-                        Some(found) => return Ok((found, Vec::new(), Vec::new())),
-                        None => c.add(
+                        Some(found) => return Ok((found, Vec::new(), Vec::new(), ids)),
+                        None => c.add_files(
                             &conversation,
                             Message {
                                 status: MessageStatus::Queued,
                                 ..message
                             },
+                            path.as_deref(),
                         )?,
+                    };
+                    // A photo or file goes only to the members it has a
+                    // delivery id (and so a tag) for: all of them, unless
+                    // members were added since its content was stored.
+                    let recipients: Vec<String> = match &file_payload {
+                        Some(_) => recipients.into_iter().take(ids.len()).collect(),
+                        None => recipients,
                     };
                     // Who it is for: the members that have it already
                     // and those it goes to now. Its "of N" stays the same
@@ -920,18 +1064,22 @@ impl RelayCore {
                     let mut firsts = Vec::new();
                     let mut woken = Vec::new();
                     for to in recipients.iter().filter(|to| !have.contains(to)) {
-                        let delivery = new_id();
-                        r.queue_message(
-                            &delivery,
-                            to,
-                            Payload::GroupMessage {
-                                group: group.clone(),
-                                id: message.id.clone(),
-                                body: message.body.clone(),
-                                reply_to: message.reply_to.clone(),
+                        let (delivery, payload) = match &file_payload {
+                            Some(payload) => match ids.pop() {
+                                Some(delivery) => (delivery, payload.clone()),
+                                None => break,
                             },
-                            now_ms(),
-                        );
+                            None => (
+                                new_id(),
+                                Payload::GroupMessage {
+                                    group: group.clone(),
+                                    id: message.id.clone(),
+                                    body: message.body.clone(),
+                                    reply_to: message.reply_to.clone(),
+                                },
+                            ),
+                        };
+                        r.queue_message(&delivery, to, payload, now_ms());
                         let (tx, rx) = oneshot::channel();
                         lock(&waiters).entry(hex(&delivery)).or_default().push(tx);
                         firsts.push(rx);
@@ -941,14 +1089,163 @@ impl RelayCore {
                         // Everyone has it already.
                         c.set_status(&conversation, &message.id, MessageStatus::Sent)?;
                     }
-                    Ok((message, firsts, woken))
+                    Ok((message, firsts, woken, ids))
                 })
             })
             .await?;
         for to in &to_wake {
             self.wake(to);
         }
-        Ok((message, firsts))
+        Ok((message, firsts, unused))
+    }
+
+    /// Sends the file or folder at `path` to the group as a message with
+    /// one attachment, and waits for the first attempt at each member:
+    /// the message comes back `Sent` once one has it, or `Queued`.
+    pub async fn send_group_file(&self, id: &str, path: String) -> Result<Message, RelayError> {
+        let (queued, firsts) = self
+            .queue_group_file(id, Path::new(&path), &AtomicBool::new(false))
+            .await?;
+        for first in firsts {
+            let _ = first.await;
+        }
+        Ok(self
+            .peer_logs
+            .get(&group_conversation(id))?
+            .get(&queued.id)?
+            .unwrap_or(queued))
+    }
+
+    /// Puts a photo or file (or a folder, as one item) in the queue of each
+    /// member, as a message with one attachment whose id is the BLAKE3
+    /// hash of its content. The content is copied into the blob store
+    /// once, and each copy holds it by its own tag until that copy ends,
+    /// as a send to one trusted device does. `queued` is set once the
+    /// message is in the conversation.
+    pub(crate) async fn queue_group_file(
+        &self,
+        id: &str,
+        path: &Path,
+        queued: &AtomicBool,
+    ) -> Result<(Message, Firsts), RelayError> {
+        if !path.is_file() && !path.is_dir() {
+            return Err(RelayError::File {
+                reason: format!("there is no file or folder at {}", path.display()),
+            });
+        }
+        // Refused before anything is copied: the same checks the copies
+        // are queued under.
+        let me = self.me().await?;
+        let members = {
+            let record = self.record.get();
+            let g = record.group(id).ok_or_else(|| no_group(id))?;
+            if g.left {
+                return Err(RelayError::Declined {
+                    reason: "You're no longer in this group".into(),
+                });
+            }
+            if reachable_members(&record, g, &me).is_empty() {
+                return Err(RelayError::Declined {
+                    reason: "No one in this group is a trusted device here yet".into(),
+                });
+            }
+            g.members.len()
+        };
+        let paths = vec![path.to_path_buf()];
+        let name = crate::code_send::send_name(&paths);
+        let size = crate::code_send::items_in(&paths)
+            .map(|f| f.iter().map(|(_, _, n)| n).sum())
+            .unwrap_or(0);
+        // One delivery id, and so one tag, for each member it may go to.
+        let ids: Vec<[u8; 16]> = (0..members).map(|_| new_id()).collect();
+        let node = self.node().await?;
+        let tagged = ids.clone();
+        let offer = crate::code::TOKIO
+            .spawn(async move {
+                let (offer, _tags) = crate::code_send::prepare(&paths, name, &node, true).await?;
+                let content = if offer.collection {
+                    iroh_blobs::HashAndFormat::hash_seq(offer.hash)
+                } else {
+                    iroh_blobs::HashAndFormat::raw(offer.hash)
+                };
+                for id in &tagged {
+                    node.store
+                        .tags()
+                        .set(crate::outbox::tag_name(&hex(id)), content)
+                        .await
+                        .map_err(crate::node::file_error)?;
+                }
+                Ok::<_, RelayError>(offer)
+            })
+            .await
+            .unwrap_or_else(|e| Err(crate::code::connection(e)));
+        let offer = match offer {
+            Ok(offer) => offer,
+            Err(err) => {
+                self.let_go_tags(&ids).await;
+                return Err(err);
+            }
+        };
+        let attachment = crate::device_chat::files_attachment(
+            &hex(offer.hash.as_bytes()),
+            offer.collection,
+            &offer.name,
+            size,
+        );
+        let conversation = group_conversation(id);
+        // A copy kept with the conversation, so it still opens here once
+        // the picked file is gone; a larger one opens where it is.
+        let kept = path
+            .is_file()
+            .then(|| self.peer_logs.get(&conversation).ok())
+            .flatten()
+            .and_then(|log| log.keep(path, &attachment.id));
+        let message = Message {
+            id: hex(&new_id()),
+            author: self.identity().name,
+            author_id: ME.into(),
+            attachments: vec![attachment],
+            ..Message::default()
+        };
+        let copies = FileCopies {
+            ids: ids.clone(),
+            path: kept.or_else(|| Some(path.to_path_buf())),
+            payload: Payload::group_file(id, &message.id, &offer),
+        };
+        match self.queue_group_copies(id, message, Some(copies)).await {
+            Ok((message, firsts, unused)) => {
+                queued.store(true, std::sync::atomic::Ordering::SeqCst);
+                self.let_go_tags(&unused).await;
+                Ok((message, firsts))
+            }
+            Err(err) => {
+                self.let_go_tags(&ids).await;
+                Err(err)
+            }
+        }
+    }
+
+    /// Lets go of the tags of delivery ids that weren't used.
+    async fn let_go_tags(&self, ids: &[[u8; 16]]) {
+        if ids.is_empty() {
+            return;
+        }
+        let names: Vec<String> = ids
+            .iter()
+            .map(|id| crate::outbox::tag_name(&hex(id)))
+            .collect();
+        let node = Arc::clone(&self.node);
+        let _ = crate::code::TOKIO
+            .spawn(async move {
+                if let Ok(node) = node.get().await {
+                    for name in names {
+                        if let Err(err) = node.store.tags().delete(name).await {
+                            log::warn!("relay couldn't let go of a group file's copy: {err}");
+                        }
+                    }
+                }
+            })
+            .await;
     }
 
     /// The group `id` and this device's endpoint id, when this device is
@@ -1112,6 +1409,22 @@ pub(crate) fn outgoing(payload: &Payload) -> Option<crate::device::DeviceMsg> {
         Payload::GroupLeave { group } => DeviceMsg::GroupLeave {
             group: group_bytes(group),
         },
+        Payload::GroupFile {
+            group,
+            id,
+            hash,
+            collection,
+            name,
+            size,
+            ..
+        } => DeviceMsg::GroupFile {
+            group: group_bytes(group),
+            id: id.clone(),
+            hash: unhex(hash)?.try_into().ok()?,
+            collection: *collection,
+            name: name.clone(),
+            size: *size,
+        },
         _ => return None,
     })
 }
@@ -1212,7 +1525,7 @@ impl ChatRepo for GroupRepo {
         self.check(&message.conversation_id)?;
         if !message.attachments.is_empty() {
             return Err(ChatError::UnsupportedOnHost {
-                detail: "photos and files in groups come in a later version".into(),
+                detail: "photos and files go to a group through Relay's send_files".into(),
             });
         }
         let relay = self.relay()?;
@@ -1702,6 +2015,136 @@ mod tests {
         )
         .unwrap();
         assert!(!r.groups[0].left);
+    }
+
+    /// A photo `id` from a member, saved at a fresh file in `dir`.
+    fn photo(dir: &Path, group: &str, id: &str) -> (GroupItem, PathBuf) {
+        let path = dir.join(format!("{id}.jpg"));
+        std::fs::write(&path, b"not really a photo").unwrap();
+        let attachment =
+            crate::device_chat::files_attachment(&"ab".repeat(32), false, "beach.jpg", 18);
+        let item = GroupItem::File {
+            group: group.into(),
+            id: id.into(),
+            attachment,
+            path: path.clone(),
+        };
+        (item, path)
+    }
+
+    #[test]
+    fn a_photo_from_a_member_is_kept_with_where_it_was_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        let (item, path) = photo(dir.path(), &id, "p1");
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                r.take_group_item(&mut cs, "me", "a", GroupItem::Update(g.clone()))?;
+                r.take_group_item(&mut cs, "me", "b", item)
+            })
+            .unwrap();
+        let conversation = group_conversation(&id);
+        let shown = store
+            .read(|c| crate::store::since(c, &conversation, None))
+            .unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].author_id, "b");
+        assert_eq!(shown[0].body, "");
+        let attachment = &shown[0].attachments[0];
+        assert_eq!(attachment.name, "beach.jpg");
+        assert_eq!(attachment.mime, "image/jpeg");
+        let kept = store
+            .read(|c| Ok::<_, RelayError>(crate::store::file(c, &conversation, &attachment.id)));
+        assert_eq!(kept.unwrap(), Some(path));
+    }
+
+    #[test]
+    fn a_photo_before_its_update_waits_and_one_never_explained_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = paired_with_admin();
+        let store = crate::store::Store::in_memory();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        let (early, early_path) = photo(dir.path(), &id, "early");
+        let (stranger, stranger_path) = photo(dir.path(), &id, "stranger");
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                // Before the group is here: both held, nothing shown.
+                r.take_group_item(&mut cs, "me", "b", early)?;
+                r.take_group_item(&mut cs, "me", "stranger", stranger)?;
+                assert!(crate::store::is_held(c, &id, "b", "early")?);
+                r.take_group_item(&mut cs, "me", "a", GroupItem::Update(g.clone()))
+            })
+            .unwrap();
+        let shown = store
+            .read(|c| crate::store::since(c, &group_conversation(&id), None))
+            .unwrap();
+        assert_eq!(shown.len(), 1, "the member's photo, once the update came");
+        assert_eq!(shown[0].id, "early");
+        assert_eq!(shown[0].attachments.len(), 1);
+        assert!(early_path.exists());
+        // This device leaves: the stranger's photo, still held, goes with
+        // what was saved for it.
+        r.groups[0].left = true;
+        store
+            .write(|c| {
+                let mut cs = Conversations::new(c);
+                r.release_held(&mut cs, &id, None)
+            })
+            .unwrap();
+        assert!(!stranger_path.exists());
+    }
+
+    #[test]
+    fn a_photo_isnt_taken_in_a_group_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = paired_with_admin();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        take(&mut r, "me", "a", GroupItem::Update(g)).unwrap();
+        r.groups[0].left = true;
+        let (item, _) = photo(dir.path(), &id, "late");
+        assert!(take(&mut r, "me", "b", item).is_err());
+    }
+
+    #[test]
+    fn a_group_photo_goes_to_a_group_contact_and_on_the_wire() {
+        let mut r = paired_with_admin();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        take(&mut r, "me", "a", GroupItem::Update(g)).unwrap();
+        let file = Payload::GroupFile {
+            group: id.clone(),
+            id: "p".into(),
+            hash: "02".repeat(32),
+            collection: false,
+            name: "beach.jpg".into(),
+            size: 18,
+            hashes: vec!["02".repeat(32)],
+        };
+        assert!(file.is_group());
+        assert!(r.group_recipient(&file, "b").is_some(), "a group contact");
+        let files = Payload::Files {
+            hash: "02".repeat(32),
+            collection: false,
+            name: "beach.jpg".into(),
+            size: 18,
+            hashes: vec!["02".repeat(32)],
+        };
+        assert!(
+            r.group_recipient(&files, "b").is_none(),
+            "not outside the group"
+        );
+        assert!(matches!(
+            outgoing(&file),
+            Some(crate::device::DeviceMsg::GroupFile { hash, .. }) if hash == [2; 32]
+        ));
+        assert!(file.offer().is_some());
     }
 
     #[test]

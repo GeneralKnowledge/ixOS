@@ -454,6 +454,21 @@ pub(crate) fn hold_group_message(
     Ok(true)
 }
 
+/// Whether message `id` from `sender` is held for `group`.
+pub(crate) fn is_held(
+    c: &Connection,
+    group: &str,
+    sender: &str,
+    id: &str,
+) -> Result<bool, RelayError> {
+    let held: i64 = c.query_row(
+        "SELECT COUNT(*) FROM group_held WHERE grp = ?1 AND sender = ?2 AND id = ?3",
+        params![group, sender, id],
+        |r| r.get(0),
+    )?;
+    Ok(held > 0)
+}
+
 /// Takes every message held for `group`: (sender, id, body, held at).
 pub(crate) fn take_held(
     c: &Connection,

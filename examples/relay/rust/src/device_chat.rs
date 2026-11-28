@@ -593,15 +593,21 @@ impl RelayCore {
     }
 
     /// [`device_file`](Self::device_file) in whichever listed device's
-    /// conversation has it.
+    /// conversation, or group's, has it.
     pub fn device_attachment(&self, attachment_id: &str) -> Option<String> {
-        let listed: Vec<String> = self
-            .record
-            .get()
+        let record = self.record.get();
+        let listed: Vec<String> = record
             .devices
             .listed()
             .map(|d| d.endpoint_id.clone())
+            .chain(
+                record
+                    .groups
+                    .iter()
+                    .map(|g| crate::group::group_conversation(&g.id)),
+            )
             .collect();
+        drop(record);
         listed
             .iter()
             .find_map(|id| self.device_file(id, attachment_id))
