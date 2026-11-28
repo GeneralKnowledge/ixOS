@@ -266,7 +266,9 @@ struct LiveStationRow: View {
 
     var body: some View {
         Button {
-            Task { await player.tune(station) }
+            // Tapping the station already on leaves it playing.
+            let on = player.station?.uuid == station.uuid && (player.isPlaying || player.isConnecting)
+            if !on { Task { await player.tune(station) } }
         } label: {
             HStack(spacing: 12) {
                 Artwork(title: station.name, url: station.artworkUrl, size: 44)
