@@ -95,7 +95,12 @@ on the iPhone says who becomes admin. A lone admin just leaves.
 - Two handovers can arrive out of order (A to B, then B to C, with C
   hearing B first). A newer update from a member that isn't admin yet
   waits (at most 8 per group) and is taken once a handover makes its
-  sender admin.
+  sender admin. When full, the lowest version goes, so a newer handover
+  isn't pushed out by older updates that came after it.
+- A handover from a paired device can come before the group itself (by
+  mailbox): it waits, and is taken as soon as the group arrives.
+- A member leaving rechecks, as it commits, whether a handover has made
+  it admin meanwhile; if so it hands over instead.
 - An older update arriving late explains held messages only if its admin
   is one this device has had: an update can't make its sender admin by
   naming it.

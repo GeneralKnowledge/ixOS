@@ -387,12 +387,7 @@ impl Record {
                             // handover to it that hasn't arrived: it waits
                             // for that, rather than being lost.
                             if update.version > g.version && g.member(from).is_some() {
-                                g.waiting
-                                    .retain(|(f, u)| !(f == from && u.version == update.version));
-                                if g.waiting.len() >= MOST_WAITING {
-                                    g.waiting.remove(0);
-                                }
-                                g.waiting.push((from.to_string(), update));
+                                wait_for_handover(&mut g.waiting, from, update);
                                 return Ok(());
                             }
                             return refuse("Only the group's admin changes it");
@@ -431,9 +426,15 @@ impl Record {
                     // Not added, or already removed before it arrived:
                     // nothing to keep.
                     None if !mine => {}
-                    // New here: it must come from the admin it names.
+                    // New here: it must come from the admin it names. A
+                    // handover from a paired device can come before the
+                    // group itself (by mailbox, say): it waits for it.
                     None if from != update.admin => {
-                        return refuse("Only the group's admin changes it");
+                        if !paired {
+                            return refuse("Only the group's admin changes it");
+                        }
+                        wait_for_handover(&mut self.early_updates, from, update);
+                        return Ok(());
                     }
                     // A group is new here only from a device paired here:
                     // a group contact can't make itself an admin and bring
@@ -441,10 +442,19 @@ impl Record {
                     None if !paired => {
                         return refuse("A group comes only from a device paired with this one");
                     }
-                    None => self.groups.push(SavedGroup {
-                        joined_at: now_ms(),
-                        ..update
-                    }),
+                    None => {
+                        // A handover that came first waits on the group now.
+                        let (early, rest): (Vec<_>, Vec<_>) =
+                            std::mem::take(&mut self.early_updates)
+                                .into_iter()
+                                .partition(|(_, u)| u.id == update.id);
+                        self.early_updates = rest;
+                        self.groups.push(SavedGroup {
+                            joined_at: now_ms(),
+                            waiting: early,
+                            ..update
+                        })
+                    }
                 }
                 // One that waited for this handover is taken now (and so
                 // on, along a chain of handovers).
@@ -833,7 +843,7 @@ impl RelayCore {
         // someone who can add, remove and rename.
         let me = self.me().await?;
         let mut tries = 0;
-        let others = loop {
+        loop {
             let (others, handed) = {
                 let record = self.record.get();
                 let g = record.group(&id).ok_or_else(|| no_group(&id))?;
@@ -842,42 +852,21 @@ impl RelayCore {
                 }
                 (reachable_members(&record, g, &me), handed_over(g, &me))
             };
-            let Some(group) = handed else { break others };
-            match self.change_group(group, Vec::new(), &me).await {
-                // A member left meanwhile: hand over to who is there now.
+            let done = match handed {
+                Some(group) => self.change_group(group, Vec::new(), &me).await.map(|_| ()),
+                None => self.leave_plainly(&id, &me, others).await,
+            };
+            match done {
+                // The group changed meanwhile (a member left, or a
+                // handover made this device admin): decide again.
                 Err(RelayError::Declined { reason })
                     if reason == CHANGED_MEANWHILE && tries < 3 =>
                 {
                     tries += 1;
                 }
-                done => return done.map(|_| ()),
+                done => return done,
             }
-        };
-        let group = id.clone();
-        self.rt
-            .command("leave-group", move |state| {
-                state.change(|r| {
-                    if let Some(g) = r.group_mut(&group) {
-                        g.left = true;
-                        g.left_by_me = true;
-                    }
-                    for to in &others {
-                        r.queue_message(
-                            &new_id(),
-                            to,
-                            Payload::GroupLeave {
-                                group: group.clone(),
-                            },
-                            now_ms(),
-                        );
-                    }
-                    Ok(others)
-                })
-            })
-            .await?
-            .iter()
-            .for_each(|to| self.wake(to));
-        Ok(())
+        }
     }
 
     /// How many members have our message `message_id`.
@@ -1087,6 +1076,48 @@ impl RelayCore {
         Ok(())
     }
 
+    /// Leaves group `id` as a member that isn't its admin: every other
+    /// member is told. Refused (changed meanwhile) if this device has
+    /// become admin since it read the group, so it hands over instead.
+    async fn leave_plainly(
+        &self,
+        id: &str,
+        me: &str,
+        others: Vec<String>,
+    ) -> Result<(), RelayError> {
+        let group = id.to_string();
+        let me = me.to_string();
+        self.rt
+            .command("leave-group", move |state| {
+                state.change(|r| {
+                    if let Some(g) = r.group_mut(&group) {
+                        if g.admin == me && !g.left && g.others(&me).next().is_some() {
+                            return Err(RelayError::Declined {
+                                reason: CHANGED_MEANWHILE.into(),
+                            });
+                        }
+                        g.left = true;
+                        g.left_by_me = true;
+                    }
+                    for to in &others {
+                        r.queue_message(
+                            &new_id(),
+                            to,
+                            Payload::GroupLeave {
+                                group: group.clone(),
+                            },
+                            now_ms(),
+                        );
+                    }
+                    Ok(others)
+                })
+            })
+            .await?
+            .iter()
+            .for_each(|to| self.wake(to));
+        Ok(())
+    }
+
     /// Saves `group` as changed by this device (its admin) and queues it
     /// for every member, and for `removed`, who learn they're out.
     async fn change_group(
@@ -1187,6 +1218,29 @@ fn handed_over(g: &SavedGroup, me: &str) -> Option<SavedGroup> {
     group.left = true;
     group.left_by_me = true;
     Some(group)
+}
+
+/// Keeps `update` from `from` waiting for a handover, at most
+/// `MOST_WAITING`: when full, the lowest version goes, so a newer
+/// handover is never pushed out by older updates that came after it.
+fn wait_for_handover(waiting: &mut Vec<(String, SavedGroup)>, from: &str, update: SavedGroup) {
+    if waiting
+        .iter()
+        .any(|(f, u)| f == from && u.id == update.id && u.version == update.version)
+    {
+        return;
+    }
+    waiting.push((from.to_string(), update));
+    if waiting.len() > MOST_WAITING {
+        if let Some(lowest) = waiting
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, (_, u))| u.version)
+            .map(|(i, _)| i)
+        {
+            waiting.remove(lowest);
+        }
+    }
 }
 
 /// Whether `stored` has the same members as `saved`, but for `me`.
@@ -1530,14 +1584,64 @@ mod tests {
     fn a_new_group_comes_only_from_the_admin_it_names() {
         let mut r = paired_with_admin();
         r.devices.trust("b", "B", 1);
-        assert!(take(
+        // From a paired device naming another as admin: not taken. It may
+        // be a handover that came before the group, so it waits for it.
+        take(
             &mut r,
             "me",
             "a",
+            GroupItem::Update(group("b", &["b", "me"], 2)),
+        )
+        .unwrap();
+        assert!(r.groups.is_empty());
+        assert_eq!(r.early_updates.len(), 1);
+        // From a device not paired here: refused.
+        assert!(take(
+            &mut r,
+            "me",
+            "x",
             GroupItem::Update(group("b", &["b", "me"], 2))
         )
         .is_err());
-        assert!(r.groups.is_empty());
+        assert_eq!(r.early_updates.len(), 1);
+    }
+
+    #[test]
+    fn a_handover_that_comes_before_its_group_is_taken_with_it() {
+        let mut r = paired_with_admin();
+        // a hands to b (v2) before a's group (v1) arrives.
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("b", &["b", "me"], 2)),
+        )
+        .unwrap();
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("a", &["a", "b", "me"], 1)),
+        )
+        .unwrap();
+        let g = &r.groups[0];
+        assert_eq!((g.admin.as_str(), g.version), ("b", 2));
+        assert!(g.waiting.is_empty() && r.early_updates.is_empty());
+    }
+
+    #[test]
+    fn a_full_wait_list_keeps_the_newest_handover() {
+        let mut waiting = Vec::new();
+        wait_for_handover(&mut waiting, "b", group("c", &["c", "me"], 11));
+        for v in 3..=10 {
+            wait_for_handover(&mut waiting, "b", group("b", &["b", "c", "me"], v));
+        }
+        assert_eq!(waiting.len(), MOST_WAITING);
+        assert!(waiting.iter().any(|(_, u)| u.version == 11));
+        assert!(!waiting.iter().any(|(_, u)| u.version == 3));
+        // The same one again isn't kept twice.
+        wait_for_handover(&mut waiting, "b", group("c", &["c", "me"], 11));
+        assert_eq!(waiting.len(), MOST_WAITING);
     }
 
     #[test]
