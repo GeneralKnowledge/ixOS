@@ -5,6 +5,12 @@ import SwiftUI
 #if canImport(SafariServices) && canImport(UIKit)
     import SafariServices
 #endif
+#if canImport(UIKit)
+    import UIKit
+#endif
+#if canImport(MapKit)
+    import MapKit
+#endif
 
 /// One business's preview, full screen: the services-business template
 /// (Home, Services, Visit) in the business's colours. Above Device Lab's own
@@ -46,6 +52,14 @@ private enum PreviewTab: Hashable {
     case home, services, visit
 }
 
+/// What the screens can do: open a contact or the book button, copy a
+/// detail, or jump to another tab.
+private struct Actions {
+    let open: (String, Bool) -> Void
+    let copy: (ContactView) -> Void
+    let show: (PreviewTab) -> Void
+}
+
 /// The business's app. Outside presenter mode it has Done and Present
 /// buttons; in presenter mode it has nothing of ours, and a long press
 /// anywhere leaves it.
@@ -55,21 +69,25 @@ private struct BusinessApp: View {
     @State private var tab = PreviewTab.home
     @State private var presenting = false
     @State private var page: WebPage?
+    @State private var banner: ForgeBanner<Never>?
+    @State private var feedback = ForgeFeedback()
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        let actions = Actions(open: openLink, copy: copy, show: { tab = $0 })
         TabView(selection: $tab) {
-            screen { HomeScreen(business: business, act: act) }
+            screen { HomeScreen(business: business, actions: actions) }
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(PreviewTab.home)
-            screen { ServicesScreen(business: business) }
+            screen { ServicesScreen(business: business, actions: actions) }
                 .tabItem { Label(business.words.servicesTitle, systemImage: "list.bullet.rectangle") }
                 .tag(PreviewTab.services)
-            screen { VisitScreen(business: business, act: act) }
+            screen { VisitScreen(business: business, actions: actions) }
                 .tabItem { Label("Visit", systemImage: "mappin.and.ellipse") }
                 .tag(PreviewTab.visit)
         }
         .forgeTheme(BrandTheme.theme(business.brand))
+        .forgeFeedback(feedback)
         .sheet(item: $page) { page in
             InAppBrowser(url: page.url)
                 .ignoresSafeArea()
@@ -109,17 +127,27 @@ private struct BusinessApp: View {
                     }
                 }
         }
+        .forgeBanner($banner)
     }
 
-    /// Opens a contact or the book button: their own page in the in-app
-    /// browser, a call, an email or Maps through the system.
-    private func act(_ url: String, inApp: Bool) {
+    /// Their own page in the in-app browser; a call, an email or Maps
+    /// through the system.
+    private func openLink(_ url: String, inApp: Bool) {
         guard let url = URL(string: url) else { return }
         if inApp {
             page = WebPage(url: url)
         } else {
             openURL(url)
         }
+    }
+
+    /// Puts the detail as written (the number, the address) on the clipboard.
+    private func copy(_ contact: ContactView) {
+        #if canImport(UIKit)
+            UIPasteboard.general.string = Contacts.copyText(contact)
+        #endif
+        feedback.play(.success)
+        banner = ForgeBanner("\(Contacts.noun(contact.kind)) copied", duration: 2)
     }
 }
 
@@ -153,10 +181,106 @@ enum BrandTheme {
     }
 }
 
+/// How each kind of contact is named, drawn and opened.
+private enum Contacts {
+    static func symbol(_ kind: ContactKind) -> String {
+        switch kind {
+        case .phone: "phone.fill"
+        case .email: "envelope.fill"
+        case .address: "mappin.and.ellipse"
+        case .website: "safari.fill"
+        }
+    }
+
+    static func noun(_ kind: ContactKind) -> String {
+        switch kind {
+        case .phone: "Phone number"
+        case .email: "Email address"
+        case .address: "Address"
+        case .website: "Web address"
+        }
+    }
+
+    static func hint(_ kind: ContactKind) -> String {
+        switch kind {
+        case .phone: "Calls them."
+        case .email: "Writes them an email."
+        case .address: "Shows it in Maps."
+        case .website: "Opens the page."
+        }
+    }
+
+    /// What Copy puts on the clipboard: the row's words, except for a
+    /// website, whose row shows only the site's name.
+    static func copyText(_ contact: ContactView) -> String {
+        contact.kind == .website ? contact.url : contact.label
+    }
+
+    static func first(_ business: BusinessView, _ kind: ContactKind) -> ContactView? {
+        business.contact.first { $0.kind == kind }
+    }
+}
+
+/// Today in Rust's terms: 0 is Monday, and minutes since midnight.
+private enum Today {
+    static let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+    static func weekday(_ date: Date) -> UInt8 {
+        // Calendar counts Sunday as 1.
+        UInt8((Calendar.current.component(.weekday, from: date) + 5) % 7)
+    }
+
+    static func minute(_ date: Date) -> UInt32 {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return UInt32((parts.hour ?? 0) * 60 + (parts.minute ?? 0))
+    }
+
+    static func name(_ date: Date) -> String {
+        days[Int(weekday(date))]
+    }
+
+    static func status(_ business: BusinessView, at date: Date) -> OpenStatus? {
+        businessPreviewOpenStatus(spans: business.openSpans, weekday: weekday(date), minute: minute(date))
+    }
+}
+
+/// "Open until 19:00" with a coloured dot, kept current.
+private struct OpenNow: View {
+    let business: BusinessView
+    var onBrand = false
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            if let status = Today.status(business, at: context.date) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(status.open ? Color.green : Color.orange)
+                        .frame(width: 8, height: 8)
+                    Text(status.open ? "Open" : "Closed")
+                        .fontWeight(.semibold)
+                    Text("·")
+                    Text(status.text)
+                }
+                .font(.subheadline)
+                .foregroundStyle(onBrand ? theme.colors.accent.onSolid : theme.colors.textPrimary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    onBrand ? AnyShapeStyle(Color.black.opacity(0.18)) : AnyShapeStyle(theme.colors.surface),
+                    in: Capsule())
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("preview.open-status")
+            }
+        }
+    }
+}
+
 /// A picture from the pack, decoded at the size shown.
 private struct PackImage: View {
     let path: String
     let width: CGFloat
+    var fit = false
     @State private var image: CGImage?
     @Environment(\.displayScale) private var displayScale
 
@@ -165,7 +289,7 @@ private struct PackImage: View {
             if let image {
                 Image(decorative: image, scale: 1)
                     .resizable()
-                    .scaledToFill()
+                    .aspectRatio(contentMode: fit ? .fit : .fill)
             } else {
                 ForgeThumbnailPlaceholder(.loading)
             }
@@ -177,91 +301,280 @@ private struct PackImage: View {
     }
 }
 
+/// The logo on a white tile, or the business's initials when there is none.
+private struct LogoTile: View {
+    let business: BusinessView
+    let size: CGFloat
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+        Group {
+            if let logo = business.logoPath {
+                PackImage(path: logo, width: size, fit: true)
+                    .padding(size * 0.1)
+                    .background(Color.white)
+            } else {
+                Text(Self.initials(business.name))
+                    .font(.system(size: size * 0.38, weight: .bold, design: .rounded))
+                    .foregroundStyle(theme.colors.accent.solid)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.white)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(.black.opacity(0.08)))
+        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        .accessibilityLabel("\(business.name) logo")
+    }
+
+    /// "CC Equestrian" -> "CE"; leading "The" is skipped.
+    static func initials(_ name: String) -> String {
+        let words = name.split(separator: " ").filter { $0.lowercased() != "the" }
+        return words.prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased()
+    }
+}
+
 // MARK: Home
 
 private struct HomeScreen: View {
     let business: BusinessView
-    let act: (String, Bool) -> Void
+    let actions: Actions
     @Environment(\.forgeTheme) private var theme
-    @ScaledMetric(relativeTo: .largeTitle) private var logoSize: CGFloat = 72
+    @ScaledMetric(relativeTo: .largeTitle) private var logoSize: CGFloat = 84
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: theme.spacing.l) {
-                if let hero = business.heroPath {
-                    ForgeThumbnail(aspectRatio: 16 / 9, shape: .rounded) {
-                        PackImage(path: hero, width: 400)
+                header
+                VStack(alignment: .leading, spacing: theme.spacing.l) {
+                    QuickActions(business: business, actions: actions)
+                    if let book = business.book {
+                        BookButton(book: book, open: actions.open)
                     }
-                    .accessibilityHidden(true)
-                }
-                HStack(alignment: .center, spacing: theme.spacing.m) {
-                    if let logo = business.logoPath {
-                        ForgeThumbnail(width: logoSize, shape: .rounded, label: Text("\(business.name) logo")) {
-                            PackImage(path: logo, width: logoSize)
+                    featured
+                    todayCard
+                    if let description = business.description {
+                        ForgeCard {
+                            Text("About")
+                                .font(.headline)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(description)
+                                .font(.body)
+                                .foregroundStyle(theme.colors.textPrimary)
                         }
                     }
-                    VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                        Text(business.name)
-                            .font(.largeTitle.bold())
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("preview.name")
-                        Text(business.category)
-                            .font(.subheadline)
-                            .foregroundStyle(theme.colors.textSecondary)
+                    if let address = Contacts.first(business, .address) {
+                        Button {
+                            actions.show(.visit)
+                        } label: {
+                            MapCard(name: business.name, address: address.label, height: 150)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Map: \(address.label)")
+                        .accessibilityHint("Shows how to find them.")
+                        .accessibilityIdentifier("preview.home.map")
                     }
                 }
-                if let tagline = business.tagline {
-                    Text(tagline)
-                        .font(.title3)
-                        .forgeForeground(.accent)
-                }
-                if let book = business.book {
-                    BookButton(book: book, act: act)
-                }
-                if let description = business.description {
-                    Text(description)
-                        .font(.body)
-                        .foregroundStyle(theme.colors.textPrimary)
-                }
-                quickContacts
+                .padding(.horizontal)
             }
-            .padding()
+            .padding(.bottom, theme.spacing.xl)
         }
-        .background(theme.colors.background.ignoresSafeArea())
-        .navigationTitle("Home")
+        .background(theme.colors.groupedBackground.ignoresSafeArea())
+        .navigationTitle(business.name)
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// Call and email, one tap from the first screen.
+    /// The business's colour (or its own picture) with the logo, name and
+    /// whether they're open.
+    private var header: some View {
+        ZStack(alignment: .bottomLeading) {
+            Group {
+                if let hero = business.heroPath {
+                    PackImage(path: hero, width: 500)
+                        .overlay(LinearGradient(
+                            colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom))
+                } else {
+                    LinearGradient(
+                        colors: [theme.colors.accent.solid, theme.colors.accent.solid.opacity(0.78)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
+            .frame(height: 250)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                LogoTile(business: business, size: logoSize)
+                Text(business.name)
+                    .font(.largeTitle.bold())
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("preview.name")
+                Text(business.tagline ?? business.category)
+                    .font(.headline)
+                    .opacity(0.9)
+                    .lineLimit(2)
+                OpenNow(business: business, onBrand: true)
+            }
+            .foregroundStyle(business.heroPath == nil ? theme.colors.accent.onSolid : .white)
+            .padding()
+        }
+    }
+
+    /// The first few services, as cards to swipe through.
     @ViewBuilder
-    private var quickContacts: some View {
-        let quick = business.contact.filter { $0.kind == .phone || $0.kind == .email }
-        if !quick.isEmpty {
-            HStack(spacing: theme.spacing.m) {
-                ForEach(quick, id: \.url) { contact in
-                    Button {
-                        act(contact.url, false)
-                    } label: {
-                        Label(contact.kind == .phone ? "Call" : "Email",
-                              systemImage: contact.kind == .phone ? "phone" : "envelope")
-                            .frame(maxWidth: .infinity)
+    private var featured: some View {
+        if !business.serviceGroups.isEmpty {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                ForgeSectionHeader(
+                    LocalizedStringKey(business.words.servicesTitle), actionTitle: "See All"
+                ) { actions.show(.services) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: theme.spacing.m) {
+                        ForEach(Array(business.serviceGroups.prefix(6).enumerated()), id: \.offset) { index, group in
+                            Button {
+                                actions.show(.services)
+                            } label: {
+                                FeaturedCard(group: group)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("preview.home.service.\(index)")
+                        }
                     }
-                    .buttonStyle(ForgeButtonStyle(.secondary, expands: true))
-                    .accessibilityIdentifier(contact.kind == .phone ? "preview.home.call" : "preview.home.email")
+                    .padding(.vertical, 4)
+                }
+                .scrollClipDisabled()
+            }
+        }
+    }
+
+    /// Today's hours, with the full week one tap away.
+    @ViewBuilder
+    private var todayCard: some View {
+        if !business.hours.isEmpty {
+            Button {
+                actions.show(.visit)
+            } label: {
+                ForgeCard {
+                    HStack {
+                        Label("Today", systemImage: "clock")
+                            .font(.headline)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(theme.colors.textTertiary)
+                    }
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        let today = business.hours.first { $0.day == Today.name(context.date) }
+                        Text(today?.times ?? "Closed today")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(theme.colors.textPrimary)
+                    }
+                    OpenNow(business: business)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the opening hours for the week.")
+            .accessibilityIdentifier("preview.home.today")
+        }
+    }
+}
+
+/// Call, Directions, Email and Website as round buttons, like a place card
+/// in Maps.
+private struct QuickActions: View {
+    let business: BusinessView
+    let actions: Actions
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        let kinds: [(String, ContactKind)] = [
+            ("Call", .phone), ("Directions", .address), ("Email", .email), ("Website", .website),
+        ]
+        let items: [(String, ContactView)] = kinds.compactMap { title, kind in
+            Contacts.first(business, kind).map { (title, $0) }
+        }
+        if !items.isEmpty {
+            HStack(spacing: theme.spacing.s) {
+                ForEach(items, id: \.0) { title, contact in
+                    Button {
+                        actions.open(contact.url, contact.kind == .website)
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: Contacts.symbol(contact.kind))
+                                .font(.title3)
+                            Text(title)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 64)
+                        .foregroundStyle(theme.colors.accent.text)
+                        .background(theme.colors.surfaceRaised, in: RoundedRectangle(cornerRadius: theme.radius.m, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Copy \(Contacts.noun(contact.kind))", systemImage: "doc.on.doc") {
+                            actions.copy(contact)
+                        }
+                    }
+                    .accessibilityHint(Contacts.hint(contact.kind))
+                    .accessibilityIdentifier("preview.home.\(title.lowercased())")
                 }
             }
         }
     }
 }
 
+/// One service on the Home screen.
+private struct FeaturedCard: View {
+    let group: ServiceGroup
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            Image(systemName: "sparkles")
+                .font(.title3)
+                .foregroundStyle(theme.colors.accent.text)
+                .frame(width: 40, height: 40)
+                .background(theme.colors.accent.soft, in: Circle())
+            Spacer(minLength: 0)
+            Text(group.name)
+                .font(.headline)
+                .foregroundStyle(theme.colors.textPrimary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Text(subtitle)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(group.priceSummary == nil ? theme.colors.textSecondary : theme.colors.accent.text)
+                .lineLimit(1)
+        }
+        .padding(theme.spacing.m)
+        .frame(width: 170, height: 150, alignment: .leading)
+        .background(theme.colors.surfaceRaised, in: RoundedRectangle(cornerRadius: theme.radius.l, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 8, y: 3)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var subtitle: String {
+        if let price = group.priceSummary { return price }
+        let lengths = group.options.compactMap(\.duration)
+        return lengths.isEmpty ? "Ask for a price" : lengths.joined(separator: " · ")
+    }
+}
+
 /// The primary action: their own booking page, a call or an email.
 private struct BookButton: View {
     let book: BookView
-    let act: (String, Bool) -> Void
+    let open: (String, Bool) -> Void
 
     var body: some View {
         Button {
-            act(book.url, book.kind == .page)
+            open(book.url, book.kind == .page)
         } label: {
             Label(book.label, systemImage: symbol)
                 .frame(maxWidth: .infinity)
@@ -292,62 +605,112 @@ private struct BookButton: View {
 
 private struct ServicesScreen: View {
     let business: BusinessView
+    let actions: Actions
+    @Environment(\.forgeTheme) private var theme
 
     var body: some View {
         Group {
-            if business.services.isEmpty {
+            if business.serviceGroups.isEmpty {
                 ForgeStateView.empty(
                     "No \(business.words.servicesTitle) Listed",
                     systemImage: "list.bullet.rectangle",
                     message: "Their website doesn't list them yet."
                 )
             } else {
-                List {
-                    Section {
-                        ForEach(Array(business.services.enumerated()), id: \.offset) { index, service in
-                            ServiceRow(service: service)
+                ScrollView {
+                    VStack(spacing: theme.spacing.m) {
+                        ForEach(Array(business.serviceGroups.enumerated()), id: \.offset) { index, group in
+                            ServiceCard(group: group, index: index, book: business.book, open: actions.open)
                                 .accessibilityIdentifier("preview.service.\(index)")
                         }
-                    } footer: {
                         if business.hiddenPrices > 0 {
                             Text("Some prices are shown once the business confirms them.")
+                                .font(.footnote)
+                                .foregroundStyle(theme.colors.textSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
+                    .padding()
                 }
+                .background(theme.colors.groupedBackground.ignoresSafeArea())
             }
         }
         .navigationTitle(business.words.servicesTitle)
     }
 }
 
-private struct ServiceRow: View {
-    let service: ServiceView
+/// One service, with each length and price it comes in.
+private struct ServiceCard: View {
+    let group: ServiceGroup
+    let index: Int
+    let book: BookView?
+    let open: (String, Bool) -> Void
     @Environment(\.forgeTheme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+        ForgeCard {
             HStack(alignment: .firstTextBaseline) {
-                Text(service.name)
-                    .font(.body.weight(.semibold))
+                Text(group.name)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(theme.colors.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let price = service.price {
-                    Text(price)
-                        .font(.body.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                if let summary = group.priceSummary, group.options.count > 1 {
+                    Text(summary)
+                        .font(.subheadline.weight(.semibold))
                         .forgeForeground(.accent)
                 }
             }
-            if let duration = service.duration {
-                Label(duration, systemImage: "clock")
-                    .font(.subheadline)
-                    .foregroundStyle(theme.colors.textSecondary)
-            }
-            if let notes = service.notes {
+            if let notes = group.notes {
                 Text(notes)
                     .font(.subheadline)
                     .foregroundStyle(theme.colors.textSecondary)
             }
+            VStack(spacing: 0) {
+                ForEach(Array(group.options.enumerated()), id: \.offset) { index, option in
+                    if index > 0 { Divider() }
+                    OptionRow(option: option)
+                }
+            }
+            if let book {
+                Button {
+                    open(book.url, book.kind == .page)
+                } label: {
+                    Text(book.label)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(ForgeButtonStyle(.secondary, expands: true))
+                .accessibilityLabel("\(book.label): \(group.name)")
+                .accessibilityIdentifier("preview.service.\(index).book")
+            }
         }
-        .padding(.vertical, theme.spacing.xxs)
+    }
+}
+
+private struct OptionRow: View {
+    let option: ServiceOption
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let duration = option.duration {
+                    Label(duration, systemImage: "clock")
+                        .font(.body)
+                        .foregroundStyle(theme.colors.textPrimary)
+                }
+                if let notes = option.notes {
+                    Text(notes)
+                        .font(.subheadline)
+                        .foregroundStyle(theme.colors.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(option.price ?? "Ask")
+                .font(.body.weight(.semibold).monospacedDigit())
+                .foregroundStyle(option.price == nil ? theme.colors.textSecondary : theme.colors.accent.text)
+        }
+        .padding(.vertical, theme.spacing.s)
         .accessibilityElement(children: .combine)
     }
 }
@@ -356,36 +719,74 @@ private struct ServiceRow: View {
 
 private struct VisitScreen: View {
     let business: BusinessView
-    let act: (String, Bool) -> Void
+    let actions: Actions
+    @Environment(\.forgeTheme) private var theme
 
     var body: some View {
         List {
+            if let address = Contacts.first(business, .address) {
+                Section {
+                    MapCard(name: business.name, address: address.label, height: 200)
+                        .listRowInsets(EdgeInsets())
+                        .accessibilityLabel("Map: \(address.label)")
+                    Button {
+                        actions.open(address.url, false)
+                    } label: {
+                        Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(ForgeButtonStyle(.primary, expands: true))
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
+                    .accessibilityHint("Opens Maps.")
+                    .accessibilityIdentifier("preview.visit.directions")
+                }
+            }
             if !business.hours.isEmpty {
-                Section("Opening Hours") {
-                    ForEach(business.hours, id: \.day) { day in
-                        LabeledContent(day.day, value: day.times)
-                            .accessibilityIdentifier("preview.hours.\(day.day.lowercased())")
+                Section {
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        let today = Today.name(context.date)
+                        VStack(spacing: 0) {
+                            ForEach(business.hours, id: \.day) { day in
+                                HStack {
+                                    Text(day.day)
+                                    Spacer()
+                                    Text(day.times)
+                                        .monospacedDigit()
+                                        .multilineTextAlignment(.trailing)
+                                }
+                                .font(day.day == today ? .body.weight(.semibold) : .body)
+                                .foregroundStyle(day.day == today ? theme.colors.accent.text : theme.colors.textPrimary)
+                                .padding(.vertical, 6)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("preview.hours.\(day.day.lowercased())")
+                            }
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text("Opening Hours")
+                        Spacer()
+                        OpenNow(business: business)
+                            .textCase(nil)
                     }
                 }
             }
             if !business.contact.isEmpty {
-                Section("Contact") {
+                Section {
                     ForEach(Array(business.contact.enumerated()), id: \.offset) { index, contact in
-                        Button {
-                            act(contact.url, contact.kind == .website)
-                        } label: {
-                            ForgeRow(contact.label, systemImage: Self.symbol(contact.kind)) {
-                                EmptyView()
-                            }
-                        }
-                        .accessibilityHint(Self.hint(contact.kind))
-                        .accessibilityIdentifier("preview.contact.\(index)")
+                        ContactRow(contact: contact, actions: actions)
+                            .accessibilityIdentifier("preview.contact.\(index)")
                     }
+                } header: {
+                    Text("Contact")
+                } footer: {
+                    Text("Tap the copy button to copy a detail.")
                 }
             }
             if let book = business.book {
                 Section {
-                    BookButton(book: book, act: act)
+                    BookButton(book: book, open: actions.open)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
@@ -402,24 +803,118 @@ private struct VisitScreen: View {
         }
         .navigationTitle("Visit")
     }
+}
 
-    private static func symbol(_ kind: ContactKind) -> String {
-        switch kind {
-        case .phone: "phone"
-        case .email: "envelope"
-        case .address: "map"
-        case .website: "safari"
+/// A contact: tap the row to call, email or open it; tap the copy button
+/// (or press and hold) to copy it.
+private struct ContactRow: View {
+    let contact: ContactView
+    let actions: Actions
+    @Environment(\.forgeTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.spacing.m) {
+            Button {
+                actions.open(contact.url, contact.kind == .website)
+            } label: {
+                HStack(spacing: theme.spacing.m) {
+                    Image(systemName: Contacts.symbol(contact.kind))
+                        .font(.body)
+                        .foregroundStyle(theme.colors.accent.onSolid)
+                        .frame(width: 32, height: 32)
+                        .background(theme.colors.accent.solid, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    Text(contact.label)
+                        .foregroundStyle(theme.colors.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .multilineTextAlignment(.leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Contacts.hint(contact.kind))
+
+            Button {
+                actions.copy(contact)
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.body)
+                    .foregroundStyle(theme.colors.accent.text)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Copy \(Contacts.noun(contact.kind))")
+            .accessibilityIdentifier("preview.contact.copy.\(contact.kind)")
+        }
+        .contextMenu {
+            Button("Copy \(Contacts.noun(contact.kind))", systemImage: "doc.on.doc") {
+                actions.copy(contact)
+            }
+        }
+    }
+}
+
+/// A map of the address, found by Apple Maps. Shows the address alone
+/// until (or unless) Maps finds it.
+private struct MapCard: View {
+    let name: String
+    let address: String
+    let height: CGFloat
+    @Environment(\.forgeTheme) private var theme
+    #if canImport(MapKit)
+        @State private var place: CLLocationCoordinate2D?
+    #endif
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            #if canImport(MapKit)
+                if let place {
+                    Map(initialPosition: .region(MKCoordinateRegion(
+                        center: place, latitudinalMeters: 900, longitudinalMeters: 900))) {
+                        Marker(name, coordinate: place)
+                            .tint(theme.colors.accent.solid)
+                    }
+                    .allowsHitTesting(false)
+                } else {
+                    fallback
+                }
+            #else
+                fallback
+            #endif
+            Text(address)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.colors.textPrimary)
+                .lineLimit(2)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(10)
+        }
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: theme.radius.l, style: .continuous))
+        #if canImport(MapKit)
+            .task(id: address) { place = await Self.find(address) }
+        #endif
+    }
+
+    private var fallback: some View {
+        ZStack {
+            theme.colors.accent.soft
+            Image(systemName: "map")
+                .font(.system(size: 40))
+                .foregroundStyle(theme.colors.accent.text)
         }
     }
 
-    private static func hint(_ kind: ContactKind) -> String {
-        switch kind {
-        case .phone: "Calls them."
-        case .email: "Writes them an email."
-        case .address: "Shows it in Maps."
-        case .website: "Opens the page."
+    #if canImport(MapKit)
+        private static func find(_ address: String) async -> CLLocationCoordinate2D? {
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = address
+            guard let response = try? await MKLocalSearch(request: request).start() else { return nil }
+            return response.mapItems.first?.placemark.coordinate
         }
-    }
+    #endif
 }
 
 // MARK: In-app browser

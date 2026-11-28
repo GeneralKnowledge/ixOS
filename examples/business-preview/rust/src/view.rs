@@ -36,9 +36,14 @@ pub struct BusinessView {
     pub hero_path: Option<String>,
     pub words: Words,
     pub services: Vec<ServiceView>,
+    /// The services with one name gathered into one card: "Private lesson"
+    /// at 30 and 45 minutes is one group with two options.
+    pub service_groups: Vec<ServiceGroup>,
     /// Prices on the site that no person has checked yet, so not shown.
     pub hidden_prices: u32,
     pub hours: Vec<DayHours>,
+    /// The same hours as spans, for working out whether they're open now.
+    pub open_spans: Vec<OpenSpan>,
     pub contact: Vec<ContactView>,
     pub book: Option<BookView>,
     /// `Some(CONCEPT_LABEL)` on every screen while the business hasn't agreed.
@@ -158,6 +163,46 @@ pub struct ServiceView {
     /// "30 min", "1 hr 30 min".
     pub duration: Option<String>,
     pub notes: Option<String>,
+}
+
+/// One way to take a service: a length and its price.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct ServiceOption {
+    /// "30 min", or None when the site gives no length.
+    pub duration: Option<String>,
+    /// Only when a person has verified it.
+    pub price: Option<String>,
+    /// Notes that belong to this option only.
+    pub notes: Option<String>,
+}
+
+/// Services that share a name, shown as one card.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct ServiceGroup {
+    pub name: String,
+    /// Notes every option shares.
+    pub notes: Option<String>,
+    pub options: Vec<ServiceOption>,
+    /// "£27.50" for one price, "from £27.50" for several, None without one.
+    pub price_summary: Option<String>,
+}
+
+/// One opening period: `weekday` 0 is Monday; minutes since midnight, and
+/// `closes` may pass 1440 for a period that runs past midnight.
+#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpenSpan {
+    pub weekday: u8,
+    pub opens: u32,
+    pub closes: u32,
+}
+
+/// Whether the business is open at a moment, in words.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct OpenStatus {
+    pub open: bool,
+    /// "Open until 19:00", "Closes soon, at 19:00", "Opens at 10:00",
+    /// "Opens tomorrow at 09:00", "Opens Wednesday at 10:00".
+    pub text: String,
 }
 
 /// A day's opening times, in week order.
@@ -292,6 +337,171 @@ pub fn hours(periods: &[Field<business_profile::OpeningPeriod>]) -> Vec<DayHours
                 day: day_name(day).into(),
                 times,
             })
+        })
+        .collect()
+}
+
+fn minutes(hhmm: &str) -> Option<u32> {
+    let (h, m) = hhmm.split_once(':')?;
+    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+    (h <= 24 && m < 60 && h * 60 + m <= 1440).then_some(h * 60 + m)
+}
+
+pub fn open_spans(periods: &[Field<business_profile::OpeningPeriod>]) -> Vec<OpenSpan> {
+    let mut spans: Vec<OpenSpan> = periods
+        .iter()
+        .filter_map(|p| {
+            let weekday = WEEK.iter().position(|&d| d == p.value.day)? as u8;
+            let opens = minutes(&p.value.opens)?;
+            let mut closes = minutes(&p.value.closes)?;
+            if closes <= opens {
+                closes += 1440;
+            }
+            Some(OpenSpan {
+                weekday,
+                opens,
+                closes,
+            })
+        })
+        .collect();
+    spans.sort_by_key(|s| (s.weekday, s.opens));
+    spans.dedup();
+    spans
+}
+
+fn clock(minute: u32) -> String {
+    let m = minute % 1440;
+    format!("{:02}:{:02}", m / 60, m % 60)
+}
+
+/// Whether they're open on `weekday` (0 is Monday) at `minute` past
+/// midnight, local time. None when the site gives no hours.
+pub fn open_status(spans: &[OpenSpan], weekday: u8, minute: u32) -> Option<OpenStatus> {
+    if spans.is_empty() || weekday > 6 || minute >= 1440 {
+        return None;
+    }
+    // Open now: on a week-long timeline (with last and next week's spans,
+    // so Sunday night runs into Monday), find the span holding now, then
+    // follow spans that touch or overlap it to where they really close.
+    const WEEK_MINUTES: u32 = 7 * 1440;
+    let now = u32::from(weekday) * 1440 + minute + WEEK_MINUTES;
+    let timeline: Vec<(u32, u32)> = (0..3)
+        .flat_map(|w| {
+            spans.iter().map(move |s| {
+                let start = w * WEEK_MINUTES + u32::from(s.weekday) * 1440;
+                (start + s.opens, start + s.closes)
+            })
+        })
+        .collect();
+    let holding = timeline
+        .iter()
+        .filter(|(o, c)| *o <= now && now < *c)
+        .map(|&(_, c)| c)
+        .max();
+    if let Some(mut end) = holding {
+        while let Some(later) = timeline
+            .iter()
+            .filter(|(o, c)| *o <= end && *c > end)
+            .map(|&(_, c)| c)
+            .max()
+        {
+            end = later;
+            if end - now >= WEEK_MINUTES {
+                return Some(OpenStatus {
+                    open: true,
+                    text: "Open 24 hours".into(),
+                });
+            }
+        }
+        let left = end - now;
+        let closes = clock(end);
+        let text = if left <= 60 {
+            format!("Closes soon, at {closes}")
+        } else {
+            format!("Open until {closes}")
+        };
+        return Some(OpenStatus { open: true, text });
+    }
+    // The next opening, from later today through the same day next week.
+    for ahead in 0..=7u8 {
+        let day = (weekday + ahead) % 7;
+        let next = spans
+            .iter()
+            .filter(|s| s.weekday == day && (ahead > 0 || s.opens > minute))
+            .map(|s| s.opens)
+            .min();
+        if let Some(opens) = next {
+            let at = clock(opens);
+            let text = match ahead {
+                0 => format!("Opens at {at}"),
+                1 => format!("Opens tomorrow at {at}"),
+                _ => format!("Opens {} at {at}", day_name(WEEK[day as usize])),
+            };
+            return Some(OpenStatus { open: false, text });
+        }
+    }
+    None
+}
+
+/// The services gathered by name, in the order the site lists them.
+pub fn service_groups(services: &[business_profile::Service]) -> Vec<ServiceGroup> {
+    let mut groups: Vec<(String, Vec<&business_profile::Service>)> = Vec::new();
+    for s in services {
+        let key = s.name.value.trim().to_lowercase();
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, members)) => members.push(s),
+            None => groups.push((key, vec![s])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(_, members)| {
+            let notes: Vec<Option<&str>> = members
+                .iter()
+                .map(|s| s.notes.as_ref().map(|n| n.value.as_str()))
+                .collect();
+            let shared = notes.windows(2).all(|w| w[0] == w[1]);
+            let options: Vec<ServiceOption> = members
+                .iter()
+                .map(|s| ServiceOption {
+                    duration: s
+                        .duration_minutes
+                        .as_ref()
+                        .map(|d| format_duration(d.value)),
+                    price: s
+                        .shown_price()
+                        .map(|p| format_price(&p.amount, &p.currency)),
+                    notes: if shared {
+                        None
+                    } else {
+                        s.notes.as_ref().map(|n| n.value.clone())
+                    },
+                })
+                .collect();
+            let prices: Vec<&business_profile::Price> =
+                members.iter().filter_map(|s| s.shown_price()).collect();
+            let cheapest = prices
+                .iter()
+                .filter_map(|p| p.amount.parse::<f64>().ok().map(|a| (a, *p)))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, p)| format_price(&p.amount, &p.currency));
+            let same_currency = prices.windows(2).all(|w| w[0].currency == w[1].currency);
+            let price_summary = match prices.len() {
+                0 => None,
+                1 => cheapest,
+                _ if same_currency => cheapest.map(|c| format!("from {c}")),
+                _ => None,
+            };
+            ServiceGroup {
+                name: members[0].name.value.clone(),
+                notes: if shared {
+                    notes[0].map(str::to_string)
+                } else {
+                    None
+                },
+                options,
+                price_summary,
+            }
         })
         .collect()
 }
@@ -435,8 +645,10 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
         hero_path: image(&profile.branding.hero),
         words: words(profile.category),
         services,
+        service_groups: service_groups(&profile.services),
         hidden_prices,
         hours: hours(&profile.hours),
+        open_spans: open_spans(&profile.hours),
         contact: contact(profile),
         book: book(profile),
         concept_label: concept_label(profile),
@@ -446,6 +658,60 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn span(weekday: u8, opens: u32, closes: u32) -> OpenSpan {
+        OpenSpan {
+            weekday,
+            opens,
+            closes,
+        }
+    }
+
+    #[test]
+    fn open_status_reads_like_a_sign_on_the_door() {
+        // Monday and Wednesday 10:00 to 19:00, Saturday 09:00 to 17:00.
+        let week = [span(0, 600, 1140), span(2, 600, 1140), span(5, 540, 1020)];
+        let say = |d, m| open_status(&week, d, m).map(|s| (s.open, s.text));
+        assert_eq!(say(0, 700), Some((true, "Open until 19:00".into())));
+        assert_eq!(say(0, 1100), Some((true, "Closes soon, at 19:00".into())));
+        assert_eq!(say(0, 500), Some((false, "Opens at 10:00".into())));
+        assert_eq!(
+            say(0, 1200),
+            Some((false, "Opens Wednesday at 10:00".into()))
+        );
+        assert_eq!(say(1, 0), Some((false, "Opens tomorrow at 10:00".into())));
+        assert_eq!(say(5, 1020), Some((false, "Opens Monday at 10:00".into())));
+        assert_eq!(open_status(&[], 0, 700), None);
+        // A late night past midnight is still open after 00:00.
+        let late = [span(4, 1080, 1560)];
+        assert_eq!(
+            open_status(&late, 5, 30).map(|s| s.text),
+            Some("Open until 02:00".into())
+        );
+        // A morning and an afternoon that meet are one opening.
+        let split = [span(0, 540, 720), span(0, 720, 1020)];
+        assert_eq!(
+            open_status(&split, 0, 690).map(|s| s.text),
+            Some("Open until 17:00".into())
+        );
+        // A lunch break is a real gap.
+        let lunch = [span(0, 540, 720), span(0, 780, 1020)];
+        assert_eq!(
+            open_status(&lunch, 0, 690).map(|s| s.text),
+            Some("Closes soon, at 12:00".into())
+        );
+        // Every day 00:00 to 24:00, and Sunday night into Monday.
+        let always: Vec<_> = (0..7).map(|d| span(d, 0, 1440)).collect();
+        assert_eq!(
+            open_status(&always, 6, 1430).map(|s| s.text),
+            Some("Open 24 hours".into())
+        );
+        let sunday_late = [span(6, 1200, 1440), span(0, 0, 120)];
+        assert_eq!(
+            open_status(&sunday_late, 6, 1380).map(|s| s.text),
+            Some("Open until 02:00".into())
+        );
+    }
 
     #[test]
     fn brand_colours_read_in_light_and_dark() {
