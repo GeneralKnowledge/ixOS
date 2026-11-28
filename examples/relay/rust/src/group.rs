@@ -559,27 +559,32 @@ impl Record {
         )?);
         files.sort();
         files.dedup();
-        let named: Vec<&str> = self
-            .transfers
-            .iter()
-            .filter_map(|t| match &t.item {
-                crate::record::SavedItem::File { file: Some(f), .. } => Some(f.as_str()),
-                _ => None,
-            })
-            .collect();
         let mut only = Vec::new();
         for path in files {
-            let in_history = named.iter().any(|f| {
-                Path::new(f) == path
-                    || path
-                        .file_name()
-                        .is_some_and(|n| n == std::ffi::OsStr::new(f))
-            });
-            if !in_history && !crate::store::file_in_use(c.connection(), &path)? {
+            if !self.file_named(c.connection(), &path)? {
                 only.push(path);
             }
         }
         Ok(only)
+    }
+
+    /// Whether anything still names the file at `path`: an attachment, a
+    /// held message, or the history.
+    pub(crate) fn file_named(
+        &self,
+        c: &forge_storage::rusqlite::Connection,
+        path: &Path,
+    ) -> Result<bool, RelayError> {
+        let in_history = self.transfers.iter().any(|t| match &t.item {
+            crate::record::SavedItem::File { file: Some(f), .. } => {
+                Path::new(f) == path
+                    || path
+                        .file_name()
+                        .is_some_and(|n| n == std::ffi::OsStr::new(f))
+            }
+            _ => false,
+        });
+        Ok(in_history || crate::store::file_in_use(c, path)?)
     }
 
     /// Takes the messages held for group `id` now that an update came:
@@ -1085,11 +1090,25 @@ impl RelayCore {
                 crate::device::remove_placed(&path);
             }
         }
-        if let Err(e) = std::fs::remove_dir_all(&kept) {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                forge_runtime::logging::warn!("a deleted group's folder stayed: {e}");
+        // What else is left in its folder goes too, unless something
+        // still names it; then the folders left empty.
+        let mut left = Vec::new();
+        files_under(&kept, &mut left);
+        let record = self.record.get();
+        let unnamed = self.peer_logs.store().read(|c| {
+            let mut unnamed = Vec::new();
+            for path in left {
+                if !record.file_named(c, &path)? {
+                    unnamed.push(path);
+                }
             }
+            Ok::<_, RelayError>(unnamed)
+        })?;
+        drop(record);
+        for path in unnamed {
+            crate::device::remove_placed(&path);
         }
+        remove_empty_dirs(&kept);
         Ok(())
     }
 
@@ -1498,6 +1517,7 @@ impl RelayCore {
             .rt
             .command("change-group", move |state| {
                 state.change(|r| {
+                    let deleted = r.deleted_groups.contains(&saved.id);
                     match r.group_mut(&saved.id) {
                         // Made from the group as it was read: another
                         // change since then would be lost, so this one is
@@ -1514,6 +1534,12 @@ impl RelayCore {
                                 behind: Vec::new(),
                                 ..saved.clone()
                             }
+                        }
+                        // Deleted here meanwhile: it stays deleted.
+                        None if deleted => {
+                            return Err(RelayError::Declined {
+                                reason: "The group was deleted meanwhile".into(),
+                            });
                         }
                         None => r.groups.push(SavedGroup {
                             behind: Vec::new(),
@@ -1553,6 +1579,36 @@ impl RelayCore {
             log: self.peer_logs.get(&group_conversation(id))?,
         })
     }
+}
+
+/// The files under `dir`, at any depth.
+fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        match entry.file_type() {
+            Ok(t) if t.is_dir() => files_under(&path, out),
+            Ok(_) => out.push(path),
+            Err(_) => {}
+        }
+    }
+}
+
+/// Removes `dir` and the folders under it that are empty, deepest first;
+/// a folder that still holds a file stays.
+fn remove_empty_dirs(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            remove_empty_dirs(&entry.path());
+        }
+    }
+    // Fails, as it should, on a folder that isn't empty.
+    let _ = std::fs::remove_dir(dir);
 }
 
 fn no_group(id: &str) -> RelayError {
@@ -2677,6 +2733,24 @@ mod tests {
         assert!(shared_path.exists());
         assert!(bodies(&store, &g.id).is_empty());
         assert_eq!(held(&store, &g.id), 0);
+    }
+
+    #[test]
+    fn a_deleted_groups_folder_keeps_a_file_still_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("group-x");
+        std::fs::create_dir_all(kept.join("a/b")).unwrap();
+        std::fs::create_dir_all(kept.join("c")).unwrap();
+        std::fs::write(kept.join("c/named.jpg"), b"x").unwrap();
+        let mut files = Vec::new();
+        files_under(&kept, &mut files);
+        assert_eq!(files, vec![kept.join("c/named.jpg")]);
+        remove_empty_dirs(&kept);
+        assert!(!kept.join("a").exists());
+        assert!(kept.join("c/named.jpg").exists());
+        std::fs::remove_file(kept.join("c/named.jpg")).unwrap();
+        remove_empty_dirs(&kept);
+        assert!(!kept.exists());
     }
 
     #[test]

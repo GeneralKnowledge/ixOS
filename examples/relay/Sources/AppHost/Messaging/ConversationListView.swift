@@ -156,6 +156,7 @@ struct ConversationListView: View {
                 .contextMenu {
                     readAction(conversation)
                     muteAction(conversation)
+                    deleteGroupAction(conversation)
                 }
             }
         }

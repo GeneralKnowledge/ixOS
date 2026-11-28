@@ -117,6 +117,7 @@ struct GroupInfoView: View {
     @State private var renaming = false
     @State private var confirmingLeave = false
     @State private var confirmingDelete = false
+    @State private var deleting = false
 
     var body: some View {
         NavigationStack {
@@ -128,10 +129,14 @@ struct GroupInfoView: View {
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
+                            .disabled(deleting)
                             .accessibilityIdentifier("groupInfo.done")
                     }
                 }
                 .task { await reload() }
+                // A delete under way finishes here, so the conversation
+                // behind closes after it.
+                .forgeSwipeGuard(deleting)
                 .sheet(isPresented: $adding) {
                     if let group {
                         AddMembersView(model: model, group: group) { updated in
@@ -208,10 +213,18 @@ struct GroupInfoView: View {
                     }
                 } else {
                     Section {
-                        Button("Delete Conversation", systemImage: "trash", role: .destructive) {
-                            confirmingDelete = true
+                        if deleting {
+                            HStack {
+                                Text("Deleting…").foregroundStyle(.secondary)
+                                Spacer()
+                                ProgressView()
+                            }
+                        } else {
+                            Button("Delete Conversation", systemImage: "trash", role: .destructive) {
+                                confirmingDelete = true
+                            }
+                            .accessibilityIdentifier("groupInfo.delete")
                         }
-                        .accessibilityIdentifier("groupInfo.delete")
                     }
                 }
             }
@@ -259,7 +272,10 @@ struct GroupInfoView: View {
     }
 
     private func delete() {
+        guard !deleting else { return }
+        deleting = true
         Task {
+            defer { deleting = false }
             if await model.deleteGroup(conversationId) {
                 onDeleted()
                 dismiss()

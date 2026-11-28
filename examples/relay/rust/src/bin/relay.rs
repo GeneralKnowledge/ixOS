@@ -1006,6 +1006,9 @@ fn site_line(site: &relay_core::SiteSource) -> String {
 
 /// A group by its id, the start of its id, or its name.
 fn find_group(core: &RelayCore, which: &str) -> Result<relay_core::group::RelayGroup, String> {
+    if which.trim().is_empty() {
+        return Err("give the group's name or the start of its id".into());
+    }
     let groups = block_on(core.groups()).map_err(|e| e.to_string())?;
     let found: Vec<_> = groups
         .into_iter()

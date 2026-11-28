@@ -1193,12 +1193,20 @@ impl ChatCore {
             .iter()
             .map(|g| crate::group::group_conversation(&g.id))
             .collect();
-        let mut deleted = Vec::new();
+        // A group deleted while its client wasn't open (before a restart):
+        // its copy here goes too.
+        let mut deleted: Vec<String> = relay
+            .record
+            .get()
+            .deleted_groups
+            .iter()
+            .map(|g| crate::group::group_conversation(g))
+            .collect();
         self.devices_lock().clients.retain(|id, client| {
             let keep = trusted.contains(id) || groups.contains(id);
             if !keep {
                 client.shutdown();
-                if crate::group::conversation_group(id).is_some() {
+                if crate::group::conversation_group(id).is_some() && !deleted.contains(id) {
                     deleted.push(id.clone());
                 }
             }
