@@ -102,6 +102,87 @@ impl LiveLocation {
     }
 }
 
+/// What part of the map is on screen, as the map reports it once it stops
+/// moving: the centre, how many degrees of longitude the view spans, and the
+/// view's size in points.
+#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
+pub struct LiveMapView {
+    pub center_latitude: f64,
+    pub center_longitude: f64,
+    pub longitude_delta: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Stations drawn as one pin: drawn where `stations[0]` is, most played
+/// first.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct LivePinGroup {
+    pub location: LiveLocation,
+    pub stations: Vec<LiveStation>,
+}
+
+/// How far apart, in points, two pins' centres must be to be drawn apart.
+/// A pin is 34 points across, so pins this far apart never overlap.
+pub const PIN_SEPARATION_POINTS: f64 = 40.0;
+
+/// Web Mercator latitudes stop here (as Apple's and every web map's do).
+const MERCATOR_LIMIT: f64 = 85.051_128_78;
+
+fn mercator_y(latitude: f64) -> f64 {
+    let phi = latitude.clamp(-MERCATOR_LIMIT, MERCATOR_LIMIT).to_radians();
+    (std::f64::consts::FRAC_PI_4 + phi / 2.0).tan().ln()
+}
+
+/// Where `at` falls on screen, in points from the view's centre (x east,
+/// y south), on Apple's Web Mercator map. Longitude wraps the short way
+/// round, so stations either side of the date line stay neighbours.
+pub fn screen_point(view: &LiveMapView, at: &LiveLocation) -> (f64, f64) {
+    let delta = if view.longitude_delta.is_finite() && view.longitude_delta > 0.0 {
+        view.longitude_delta.min(360.0)
+    } else {
+        360.0
+    };
+    // Points per radian, the same both ways: Mercator keeps shapes.
+    let scale = view.width.max(1.0) / delta.to_radians();
+    let mut across = at.longitude - view.center_longitude;
+    across = (across + 180.0).rem_euclid(360.0) - 180.0;
+    let x = across.to_radians() * scale;
+    let y = (mercator_y(view.center_latitude) - mercator_y(at.latitude)) * scale;
+    (x, y)
+}
+
+/// Groups `stations` (most played first) into pins for the map in `view`:
+/// each station joins the first pin drawn less than `PIN_SEPARATION_POINTS`
+/// from it on screen, or becomes a pin of its own. Pins are drawn at their
+/// first station, so no two pins are closer than that and none hides
+/// another; stations without a location are left out. Grouping is by where
+/// pins land on screen, so it changes with zoom and doesn't depend on any
+/// grid line (it follows Mercator's stretch near the poles; on a 3D globe,
+/// far out, it is an approximation).
+#[uniffi::export]
+pub fn live_map_pins(view: LiveMapView, stations: Vec<LiveStation>) -> Vec<LivePinGroup> {
+    let mut pins: Vec<((f64, f64), LivePinGroup)> = Vec::new();
+    for station in stations {
+        let Some(at) = station.location else { continue };
+        let (x, y) = screen_point(&view, &at);
+        let near = pins
+            .iter_mut()
+            .find(|((px, py), _)| (px - x).hypot(py - y) < PIN_SEPARATION_POINTS);
+        match near {
+            Some((_, pin)) => pin.stations.push(station),
+            None => pins.push((
+                (x, y),
+                LivePinGroup {
+                    location: at,
+                    stations: vec![station],
+                },
+            )),
+        }
+    }
+    pins.into_iter().map(|(_, pin)| pin).collect()
+}
+
 /// One live station, as Radio Browser lists it.
 #[derive(uniffi::Record, Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LiveStation {

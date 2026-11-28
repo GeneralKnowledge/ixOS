@@ -41,6 +41,11 @@ pub struct BusinessView {
     pub service_groups: Vec<ServiceGroup>,
     /// Prices on the site that no person has checked yet, so not shown.
     pub hidden_prices: u32,
+    /// What the shop sells, in the store's order.
+    pub products: Vec<ProductView>,
+    /// The products by type, in the order each type first appears. Empty
+    /// when every product has the same type (or none): one grid is enough.
+    pub product_groups: Vec<ProductGroup>,
     pub hours: Vec<DayHours>,
     /// The same hours as spans, for working out whether they're open now.
     pub open_spans: Vec<OpenSpan>,
@@ -165,6 +170,46 @@ pub struct ServiceView {
     pub notes: Option<String>,
 }
 
+/// One thing the shop sells.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct ProductView {
+    pub name: String,
+    /// "£34.00", or "from £34.00" when its options cost different amounts;
+    /// only prices a person has verified.
+    pub price: Option<String>,
+    /// Where its photos are on the phone; the first is the main one.
+    pub image_paths: Vec<String>,
+    /// Its page on the shop's own store, opened in the in-app browser.
+    pub url: Option<String>,
+    pub description: Option<String>,
+    /// The store says it isn't for sale now.
+    pub sold_out: bool,
+    /// The store's own grouping, such as "Saddle pads".
+    pub product_type: Option<String>,
+    pub variants: Vec<VariantView>,
+    /// "Prices last checked on 28 November 2026. Confirm the current price
+    /// on the store.": the preview is a snapshot, never a live catalogue.
+    pub price_note: Option<String>,
+}
+
+/// One option of a product: a size or colour.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct VariantView {
+    pub name: String,
+    /// Only when a person has verified it.
+    pub price: Option<String>,
+    pub sold_out: bool,
+}
+
+/// Products of one type, for browsing the shop by group.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct ProductGroup {
+    /// The store's product type, or "More" for products without one.
+    pub name: String,
+    /// Indexes into `BusinessView.products`, in the store's order.
+    pub products: Vec<u32>,
+}
+
 /// One way to take a service: a length and its price.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct ServiceOption {
@@ -252,6 +297,7 @@ pub fn category_name(category: Category) -> &'static str {
         Category::HairAndBeauty => "Hair and beauty",
         Category::Trades => "Trades",
         Category::ProfessionalServices => "Professional services",
+        Category::Shop => "Shop",
         Category::Other => "Local business",
     }
 }
@@ -262,6 +308,7 @@ pub fn words(category: Category) -> Words {
         Category::HairAndBeauty => ("Treatments", "Book an Appointment"),
         Category::Trades => ("Services", "Ask for a Quote"),
         Category::ProfessionalServices => ("Services", "Book an Appointment"),
+        Category::Shop => ("Services", "Get in Touch"),
         Category::Other => ("Services", "Get in Touch"),
     };
     Words {
@@ -597,6 +644,51 @@ pub fn book(profile: &Profile) -> Option<BookView> {
     })
 }
 
+/// Products grouped by type, in first-seen order; empty when there is
+/// only one group.
+pub fn product_groups(products: &[ProductView]) -> Vec<ProductGroup> {
+    let mut groups: Vec<ProductGroup> = Vec::new();
+    for (i, p) in products.iter().enumerate() {
+        let name = p.product_type.clone().unwrap_or_else(|| "More".into());
+        match groups.iter_mut().find(|g| g.name == name) {
+            Some(g) => g.products.push(i as u32),
+            None => groups.push(ProductGroup {
+                name,
+                products: vec![i as u32],
+            }),
+        }
+    }
+    // "More" goes last, whatever order the store lists things in.
+    groups.sort_by_key(|g| g.name == "More");
+    if groups.len() < 2 {
+        groups.clear();
+    }
+    groups
+}
+
+/// "2026-11-28T10:00:00Z" as "28 November 2026".
+pub fn day_text(stamp: &str) -> Option<String> {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let year = stamp.get(0..4)?.parse::<u32>().ok()?;
+    let month = stamp.get(5..7)?.parse::<usize>().ok()?;
+    let day = stamp.get(8..10)?.parse::<u32>().ok()?;
+    let name = MONTHS.get(month.checked_sub(1)?)?;
+    Some(format!("{day} {name} {year}"))
+}
+
 /// The view of `profile`, with its images in `folder`.
 pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
     let image = |f: &Option<Field<String>>| {
@@ -626,6 +718,73 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
             }
         })
         .collect();
+    let products = profile
+        .products
+        .iter()
+        .map(|p| {
+            let price = p
+                .shown_price()
+                .map(|v| format_price(&v.amount, &v.currency));
+            if p.price.is_some() && price.is_none() {
+                hidden_prices += 1;
+            }
+            let variants: Vec<VariantView> = p
+                .variants
+                .iter()
+                .map(|v| {
+                    let price = v
+                        .shown_price()
+                        .map(|x| format_price(&x.amount, &x.currency));
+                    if v.price.is_some() && price.is_none() {
+                        hidden_prices += 1;
+                    }
+                    VariantView {
+                        name: v.name.value.clone(),
+                        price,
+                        sold_out: v.available.as_ref().is_some_and(|a| !a.value),
+                    }
+                })
+                .collect();
+            let mut variant_prices: Vec<&str> =
+                variants.iter().filter_map(|v| v.price.as_deref()).collect();
+            variant_prices.sort_unstable();
+            variant_prices.dedup();
+            let price = match price {
+                Some(p) if variant_prices.len() > 1 => Some(format!("from {p}")),
+                other => other,
+            };
+            // Every shown price is a snapshot: date the note by the oldest read among
+            // the verified prices on the page, the product's own or an option's.
+            let price_note = p
+                .price
+                .iter()
+                .chain(p.variants.iter().filter_map(|v| v.price.as_ref()))
+                .filter(|f| f.verified)
+                .filter_map(|f| profile.sources.get(&f.source))
+                .map(|s| s.fetched.as_str())
+                .min()
+                .and_then(day_text)
+                .map(|day| {
+                    format!("Prices last checked on {day}. Confirm the current price on the store.")
+                });
+            ProductView {
+                name: p.name.value.clone(),
+                price,
+                image_paths: p
+                    .images
+                    .iter()
+                    .map(|f| folder.join(&f.value).to_string_lossy().into_owned())
+                    .collect(),
+                url: p.url.as_ref().map(|u| u.value.clone()),
+                description: p.description.as_ref().map(|d| d.value.clone()),
+                sold_out: p.available.as_ref().is_some_and(|a| !a.value),
+                product_type: p.product_type.as_ref().map(|t| t.value.clone()),
+                variants,
+                price_note,
+            }
+        })
+        .collect::<Vec<_>>();
+    let product_groups = product_groups(&products);
     BusinessView {
         id: profile.id.clone(),
         name: profile.name.value.clone(),
@@ -647,6 +806,8 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
         services,
         service_groups: service_groups(&profile.services),
         hidden_prices,
+        products,
+        product_groups,
         hours: hours(&profile.hours),
         open_spans: open_spans(&profile.hours),
         contact: contact(profile),

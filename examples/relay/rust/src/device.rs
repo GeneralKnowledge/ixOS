@@ -152,6 +152,18 @@ pub(crate) enum DeviceMsg {
     },
     /// The sender has left the group.
     GroupLeave { group: [u8; 16] },
+    /// A photo or file in a group chat: message `id` of `group`'s
+    /// conversation, with the content offered as for `File` (the receiver
+    /// fetches it, verified by its BLAKE3 hash, while the sender ticks).
+    /// Taken only from a member of the group, like `GroupMessage`.
+    GroupFile {
+        group: [u8; 16],
+        id: String,
+        hash: [u8; 32],
+        collection: bool,
+        name: String,
+        size: u64,
+    },
 }
 
 impl DeviceMsg {
@@ -267,6 +279,20 @@ pub(crate) trait DeviceInbound: Send + Sync + 'static {
         Err(RelayError::Declined {
             reason: "This device doesn't take group chats".into(),
         })
+    }
+    /// A photo or file in group `group` (hex), message `id`, is offered by
+    /// `from`: whether to fetch it. False when it is here already (a retry
+    /// whose answer was lost); an error, in words for the sender, when it
+    /// isn't taken (this device left the group).
+    fn group_file_wanted(&self, _from: &str, _group: &str, _id: &str) -> Result<bool, RelayError> {
+        Err(RelayError::Declined {
+            reason: "This device doesn't take group chats".into(),
+        })
+    }
+    /// Whether `from` may still send group `group`'s file here, asked while
+    /// it comes: it may have been revoked, or this device left the group.
+    fn still_takes_group_file(&self, _from: &str, _group: &str) -> bool {
+        false
     }
     /// A conversation message arrived; returns when it is in the log (a
     /// message whose id is there already is not added again).
@@ -646,6 +672,7 @@ impl DeviceHandler {
             DeviceMsg::GroupMessage { .. }
                 | DeviceMsg::GroupUpdate { .. }
                 | DeviceMsg::GroupLeave { .. }
+                | DeviceMsg::GroupFile { .. }
         );
         if rights.group_only && !is_group {
             let reason = "This device takes only group messages from yours".into();
@@ -741,6 +768,25 @@ impl DeviceHandler {
                 )
                 .await?
             }
+            DeviceMsg::GroupFile {
+                group,
+                id,
+                hash,
+                collection,
+                name,
+                size,
+            } => {
+                let offered = GroupFileOffer {
+                    group: crate::hex::hex(&group),
+                    id,
+                    hash,
+                    collection,
+                    name,
+                    size,
+                };
+                self.receive_group_file(node, conn, &mut send, them, offered)
+                    .await?
+            }
             _ => unsupported(),
         };
         say(&mut send, &reply).await?;
@@ -780,44 +826,15 @@ impl DeviceHandler {
         } else {
             HashAndFormat::raw(hash)
         };
-        let progress = Arc::new(CodeProgress::default());
-        progress.total.store(size, Ordering::SeqCst);
         crate::code::hold(node, content).await?;
-        let mut revoked = false;
-        // In a block of its own, so the fetch is dropped (and stops) as
-        // soon as the loop ends, before anything below waits.
-        let fetched = {
-            let fetching = crate::code::fetch(node, content, conn.remote_id(), &progress);
-            tokio::pin!(fetching);
-            // Trust is checked while the file comes, not only at the end: a
-            // device revoked meanwhile stops sending at once (the first check
-            // is straight away).
-            let mut trust_check = tokio::time::interval(TRUST_CHECK);
-            let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + TICK, TICK);
-            loop {
-                tokio::select! {
-                    r = &mut fetching => break r,
-                    _ = trust_check.tick() => {
-                        let host = Arc::clone(&self.host);
-                        let from = them.to_string();
-                        let still = tokio::task::spawn_blocking(move || host.still_takes_from(&from))
-                            .await
-                            .map_err(connection)?;
-                        if !still {
-                            revoked = true;
-                            break Err(connection("no longer trusted here"));
-                        }
-                    }
-                    _ = tick.tick() => {
-                        let done = progress.done.load(Ordering::SeqCst);
-                        self.host.progress(id, done);
-                        if say(send, &DeviceMsg::Tick { done }).await.is_err() {
-                            break Err(connection("the sender went away"));
-                        }
-                    }
-                }
-            }
-        };
+        let host = Arc::clone(&self.host);
+        let from = them.to_string();
+        let still = move || host.still_takes_from(&from);
+        let (fetched, revoked) = self
+            .fetch_while(node, conn, send, content, size, still, |done| {
+                self.host.progress(id, done)
+            })
+            .await?;
         // The sender is still connected but what it sent couldn't be had
         // intact: a chunk failed its BLAKE3 check (or the sender no longer
         // holds it). That doesn't heal with a retry.
@@ -858,7 +875,9 @@ impl DeviceHandler {
         let folder = self.host.folder();
         let saved = match fetched {
             Ok(()) => {
-                let out = crate::code::place(node, hash, collection, &folder, &name).await;
+                let out = crate::code::place(node, hash, collection, &folder, &name)
+                    .await
+                    .map(|(path, _)| path);
                 if out.is_ok() {
                     crate::code::release(node, hash).await;
                 }
@@ -883,6 +902,225 @@ impl DeviceHandler {
         .await
         .map_err(connection)?;
         Ok(reply)
+    }
+}
+
+/// A photo or file offered in a group, as `GroupFile` says it.
+pub(crate) struct GroupFileOffer {
+    /// The group's id, hex.
+    pub group: String,
+    /// Its message's id in the group's conversation.
+    pub id: String,
+    pub hash: [u8; 32],
+    pub collection: bool,
+    pub name: String,
+    pub size: u64,
+}
+
+impl DeviceHandler {
+    /// Fetches `content` from the sender, ticking while it moves (`ticked`
+    /// hears how far), and asking `still` on a blocking thread whether the
+    /// sender may still send it: straight away, then every few seconds, so
+    /// one revoked meanwhile stops at once. Returns what the fetch gave,
+    /// and whether `still` said no.
+    #[allow(clippy::too_many_arguments)]
+    async fn fetch_while(
+        &self,
+        node: &Node,
+        conn: &Connection,
+        send: &mut SendStream,
+        content: HashAndFormat,
+        size: u64,
+        still: impl Fn() -> bool + Clone + Send + 'static,
+        ticked: impl Fn(u64),
+    ) -> Result<(Result<(), RelayError>, bool), RelayError> {
+        let progress = Arc::new(CodeProgress::default());
+        progress.total.store(size, Ordering::SeqCst);
+        let mut revoked = false;
+        // In a block of its own, so the fetch is dropped (and stops) as
+        // soon as the loop ends, before anything after waits.
+        let fetched = {
+            let fetching = crate::code::fetch(node, content, conn.remote_id(), &progress);
+            tokio::pin!(fetching);
+            let mut trust_check = tokio::time::interval(TRUST_CHECK);
+            let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + TICK, TICK);
+            loop {
+                tokio::select! {
+                    r = &mut fetching => break r,
+                    _ = trust_check.tick() => {
+                        let still = still.clone();
+                        let ok = tokio::task::spawn_blocking(still)
+                            .await
+                            .map_err(connection)?;
+                        if !ok {
+                            revoked = true;
+                            break Err(connection("no longer trusted here"));
+                        }
+                    }
+                    _ = tick.tick() => {
+                        let done = progress.done.load(Ordering::SeqCst);
+                        ticked(done);
+                        if say(send, &DeviceMsg::Tick { done }).await.is_err() {
+                            break Err(connection("the sender went away"));
+                        }
+                    }
+                }
+            }
+        };
+        Ok((fetched, revoked))
+    }
+
+    /// Fetches a photo or file offered in a group, saves it in the
+    /// received folder, and hands it to the group's conversation as a
+    /// group item: taken from a member, held for an update that explains
+    /// its sender, or refused (then what was saved goes again). The same
+    /// checks as a file from a trusted device: its size, its BLAKE3 hash
+    /// while it comes, and whether the sender may still send it.
+    async fn receive_group_file(
+        &self,
+        node: &Node,
+        conn: &Connection,
+        send: &mut SendStream,
+        them: &str,
+        offered: GroupFileOffer,
+    ) -> Result<DeviceMsg, RelayError> {
+        if offered.id.is_empty() || offered.id.chars().count() > crate::device_chat::MAX_ID_CHARS {
+            return Ok(DeviceMsg::Refused {
+                reason: "A message id that isn't usable".into(),
+            });
+        }
+        if offered.size > MAX_FILE_BYTES * 4 {
+            return Ok(DeviceMsg::Refused {
+                reason: "It's too large".into(),
+            });
+        }
+        let host = Arc::clone(&self.host);
+        let (from, group, id) = (them.to_string(), offered.group.clone(), offered.id.clone());
+        let wanted =
+            tokio::task::spawn_blocking(move || host.group_file_wanted(&from, &group, &id))
+                .await
+                .map_err(connection)?;
+        match wanted {
+            Ok(true) => {}
+            // A retry whose answer was lost: it is here already.
+            Ok(false) => return Ok(DeviceMsg::Done),
+            Err(err) => {
+                return Ok(DeviceMsg::Refused {
+                    reason: err.saved_reason(),
+                })
+            }
+        }
+        let collection = offered.collection;
+        let name = clean_offered_name(&offered.name, if collection { "folder" } else { "file" });
+        let hash = Hash::from_bytes(offered.hash);
+        let content = if collection {
+            HashAndFormat::hash_seq(hash)
+        } else {
+            HashAndFormat::raw(hash)
+        };
+        crate::code::hold(node, content).await?;
+        let host = Arc::clone(&self.host);
+        let (from, group) = (them.to_string(), offered.group.clone());
+        let still = move || host.still_takes_group_file(&from, &group);
+        let (fetched, revoked) = self
+            .fetch_while(
+                node,
+                conn,
+                send,
+                content,
+                offered.size,
+                still.clone(),
+                |_| {},
+            )
+            .await?;
+        if fetched.is_err() && !revoked && conn.close_reason().is_none() {
+            crate::code::release(node, hash).await;
+            return Ok(DeviceMsg::Refused {
+                reason: VERIFICATION_FAILED.to_lowercase(),
+            });
+        }
+        let still = tokio::task::spawn_blocking(still)
+            .await
+            .map_err(connection)?;
+        if !still {
+            crate::code::release(node, hash).await;
+            return Ok(DeviceMsg::Refused {
+                reason: NO_LONGER_TAKEN.into(),
+            });
+        }
+        if let Err(err) = fetched {
+            crate::code::release(node, hash).await;
+            return Err(err);
+        }
+        let folder = self.host.folder();
+        let placed = crate::code::place(node, hash, collection, &folder, &name).await;
+        crate::code::release(node, hash).await;
+        let Ok((path, created)) = placed else {
+            return Ok(DeviceMsg::Refused {
+                reason: "It couldn't be received".into(),
+            });
+        };
+        let size = crate::code_send::items_in(std::slice::from_ref(&path))
+            .map(|f| f.iter().map(|(_, _, n)| n).sum())
+            .unwrap_or(offered.size);
+        let item = crate::group::GroupItem::File {
+            group: offered.group,
+            id: offered.id,
+            attachment: crate::device_chat::files_attachment(
+                &crate::hex::hex(&offered.hash),
+                collection,
+                &name_of(&path),
+                size,
+            ),
+            path: path.clone(),
+            created,
+        };
+        let host = Arc::clone(&self.host);
+        let from = them.to_string();
+        let taken = tokio::task::spawn_blocking(move || host.group(&from, item))
+            .await
+            .map_err(connection)?;
+        // What this attempt saved goes again; a file that was here already
+        // may be another attachment's.
+        let undo = || {
+            if created {
+                remove_placed(&path);
+            }
+        };
+        match taken {
+            Ok(()) => Ok(DeviceMsg::Done),
+            // Refused: final, the sender ends it.
+            Err(RelayError::Declined { reason }) => {
+                undo();
+                Ok(DeviceMsg::Refused { reason })
+            }
+            // Not saved this time (storage busy, say): the sender tries
+            // again.
+            Err(err) => {
+                undo();
+                Err(connection(err))
+            }
+        }
+    }
+}
+
+/// The name a placed file or folder ended up with (a free name: it may
+/// differ from the one offered).
+pub(crate) fn name_of(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Removes a placed file or folder that wasn't taken.
+pub(crate) fn remove_placed(path: &std::path::Path) {
+    let removed = if path.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    };
+    if let Err(err) = removed {
+        log::warn!("device: a file that wasn't taken couldn't be removed: {err}");
     }
 }
 
@@ -913,6 +1151,9 @@ pub(crate) enum Outgoing {
     /// Files and folders as one item, already in the blob store (the
     /// outbox keeps them there).
     Stored(crate::code_send::Offer),
+    /// A photo or file in a group: the `GroupFile` that names it, and its
+    /// content, already in the blob store, offered as for `Stored`.
+    GroupStored(DeviceMsg, crate::code_send::Offer),
 }
 
 /// What a delivered send learned about the receiver.
@@ -1292,15 +1533,23 @@ async fn exchange(
             hear(&mut recv, STEP).await?
         }
         Outgoing::Stored(offer) => {
-            lock(&node.device_allowed)
-                .entry(them)
-                .or_default()
-                .extend(offer.hashes.iter().copied());
-            let ending = offer_file(&mut send, &mut recv, id, &offer, &report, stop).await;
-            if let Some(allowed) = lock(&node.device_allowed).get_mut(&them) {
-                allowed.retain(|h| !offer.hashes.contains(h));
-            }
-            ending?
+            let first = DeviceMsg::File {
+                id,
+                hash: *offer.hash.as_bytes(),
+                collection: offer.collection,
+                name: offer.name.clone(),
+                size: offer.size,
+            };
+            offer_file(
+                node, them, &mut send, &mut recv, &first, &offer, &report, stop,
+            )
+            .await?
+        }
+        Outgoing::GroupStored(first, offer) => {
+            offer_file(
+                node, them, &mut send, &mut recv, &first, &offer, &report, stop,
+            )
+            .await?
         }
     };
     send.finish().ok();
@@ -1311,25 +1560,38 @@ async fn exchange(
     }
 }
 
+/// Lets `them` fetch the blobs of `offer` while it says `first` (the
+/// `File` or `GroupFile` that names them) and waits for the answer.
+#[allow(clippy::too_many_arguments)]
 async fn offer_file(
+    node: &Node,
+    them: EndpointId,
     send: &mut SendStream,
     recv: &mut RecvStream,
-    id: [u8; 16],
+    first: &DeviceMsg,
     offer: &crate::code_send::Offer,
     report: &impl Fn(u64),
     stop: &AtomicBool,
 ) -> Result<DeviceMsg, RelayError> {
-    say(
-        send,
-        &DeviceMsg::File {
-            id,
-            hash: *offer.hash.as_bytes(),
-            collection: offer.collection,
-            name: offer.name.clone(),
-            size: offer.size,
-        },
-    )
-    .await?;
+    lock(&node.device_allowed)
+        .entry(them)
+        .or_default()
+        .extend(offer.hashes.iter().copied());
+    let ending = answer_to_offer(send, recv, first, report, stop).await;
+    if let Some(allowed) = lock(&node.device_allowed).get_mut(&them) {
+        allowed.retain(|h| !offer.hashes.contains(h));
+    }
+    ending
+}
+
+async fn answer_to_offer(
+    send: &mut SendStream,
+    recv: &mut RecvStream,
+    first: &DeviceMsg,
+    report: &impl Fn(u64),
+    stop: &AtomicBool,
+) -> Result<DeviceMsg, RelayError> {
+    say(send, first).await?;
     loop {
         if stop.load(Ordering::SeqCst) {
             return Err(RelayError::Stopped {
@@ -1462,6 +1724,17 @@ mod tests {
             (
                 DeviceMsg::GroupLeave { group: [7; 16] },
                 include_str!("../fixtures/device-1/group-leave.hex"),
+            ),
+            (
+                DeviceMsg::GroupFile {
+                    group: [7; 16],
+                    id: "m1".into(),
+                    hash: [2; 32],
+                    collection: false,
+                    name: "beach.jpg".into(),
+                    size: 24,
+                },
+                include_str!("../fixtures/device-1/group-file.hex"),
             ),
         ]
     }
@@ -1710,6 +1983,133 @@ mod tests {
                 "{sent:?}"
             );
             assert_eq!(*lock(&host.0), [Err(NO_LONGER_TAKEN.to_string())]);
+            sender.shutdown().await;
+            listener.shutdown().await;
+        });
+    }
+
+    /// Takes group files into `folder`, answering each with the next of
+    /// `answers`.
+    struct GroupSaves {
+        folder: PathBuf,
+        answers: std::sync::Mutex<Vec<Result<(), RelayError>>>,
+    }
+
+    impl DeviceInbound for GroupSaves {
+        fn rights(&self, from: &str) -> Option<Rights> {
+            TrustsAll.rights(from)
+        }
+        fn my_name(&self) -> String {
+            TrustsAll.my_name()
+        }
+        fn status(&self, _: &str) -> StatusReport {
+            StatusReport::default()
+        }
+        fn reached(&self, _: &str) {}
+        fn folder(&self) -> PathBuf {
+            self.folder.clone()
+        }
+        fn received_before(&self, _: &str, _: &[u8; 16]) -> bool {
+            false
+        }
+        fn note(&self, _: &str, _: [u8; 16], _: String) -> Result<(), RelayError> {
+            Ok(())
+        }
+        fn message(&self, _: &str, _: crate::device_chat::PeerMessage) -> Result<(), RelayError> {
+            Ok(())
+        }
+        fn group(&self, _: &str, _: crate::group::GroupItem) -> Result<(), RelayError> {
+            lock(&self.answers).remove(0)
+        }
+        fn group_file_wanted(&self, _: &str, _: &str, _: &str) -> Result<bool, RelayError> {
+            Ok(true)
+        }
+        fn still_takes_group_file(&self, _: &str, _: &str) -> bool {
+            true
+        }
+        fn begin_file(&self, _: &str, _: &str, _: u64) -> Result<u64, RelayError> {
+            Ok(1)
+        }
+        fn progress(&self, _: u64, _: u64) {}
+        fn finish_file(
+            &self,
+            _: u64,
+            _: &str,
+            _: [u8; 16],
+            _: [u8; 32],
+            _: Result<String, String>,
+        ) {
+        }
+    }
+
+    /// A group file that couldn't be saved this time is tried again (only
+    /// a refusal is final), and either way only a file this attempt made
+    /// goes: one that was there with the same content may be another
+    /// attachment's.
+    #[test]
+    fn a_group_file_not_saved_is_retried_and_only_what_it_made_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("Received");
+        let busy = || RelayError::Storage {
+            reason: "database is locked".into(),
+        };
+        let refused = || RelayError::Declined {
+            reason: "You aren't a member of that group here".into(),
+        };
+        let host = Arc::new(GroupSaves {
+            folder: folder.clone(),
+            answers: std::sync::Mutex::new(vec![Err(busy()), Err(refused()), Err(busy())]),
+        });
+        crate::code::TOKIO.block_on(async {
+            let listener = test_node(dir.path(), "listener", Arc::clone(&host) as _).await;
+            let sender = test_node(dir.path(), "sender", Arc::new(NoDevices)).await;
+            let file = dir.path().join("beach.jpg");
+            std::fs::write(&file, b"not really a photo").unwrap();
+            let (offer, _tags) =
+                crate::code_send::prepare(&[file], "beach.jpg".into(), &sender, true)
+                    .await
+                    .unwrap();
+            let first = DeviceMsg::GroupFile {
+                group: [7; 16],
+                id: "m1".into(),
+                hash: *offer.hash.as_bytes(),
+                collection: false,
+                name: "beach.jpg".into(),
+                size: offer.size,
+            };
+            let attempt = || {
+                send(
+                    &sender,
+                    listener.endpoint.addr(),
+                    ConnectionMode::Hybrid,
+                    "sender".into(),
+                    [8; 16],
+                    Outgoing::GroupStored(first.clone(), offer.clone()),
+                    |_| {},
+                    Arc::new(AtomicBool::new(false)),
+                )
+            };
+            let placed = folder.join("beach.jpg");
+            // Not saved this time: not final, and what it made goes.
+            let sent = attempt().await;
+            assert!(
+                matches!(&sent, Err(e) if !matches!(e, RelayError::Declined { .. })),
+                "{sent:?}"
+            );
+            assert!(!placed.exists());
+            // Refused: final.
+            let sent = attempt().await;
+            assert!(
+                matches!(&sent, Err(RelayError::Declined { .. })),
+                "{sent:?}"
+            );
+            assert!(!placed.exists());
+            // The same content already there (another attachment's): it is
+            // reused, and stays.
+            std::fs::write(&placed, b"not really a photo").unwrap();
+            let sent = attempt().await;
+            assert!(sent.is_err());
+            assert!(placed.exists(), "another attachment's file stays");
             sender.shutdown().await;
             listener.shutdown().await;
         });

@@ -84,7 +84,7 @@ const USAGE: &str = "usage: relay listen | devices | send PATH... | receive <cod
 send <device> (--text TEXT | PATH...) [--to host:port] | \
 messages <device> | groups | group create NAME <device>... | \
 group (add GROUP <device>... | remove GROUP <device> | rename GROUP NAME | leave GROUP | \
-send GROUP TEXT | messages GROUP) | status [<device>] | revoke <device> | forget <device> | \
+send GROUP TEXT | send-file GROUP PATH | messages GROUP) | status [<device>] | revoke <device> | forget <device> | \
 trust <device> | asks <device> on|off | introduces <device> on|off | \
 sees-devices <device> on|off | grant <device> sites on|off | \
 site [FOLDER | 127.0.0.1:PORT | --stop] | web <device> [--port N] | listen [--site FOLDER|127.0.0.1:PORT] | person <device> (NAME | --mine) | sync <device> [--accept] | policy [codes-only | ask | automatic] | \
@@ -1110,28 +1110,25 @@ fn group_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                 None => format!("Left {}.\n", g.name),
             })
         }
+        [verb, which, path] if verb == "send-file" => {
+            let g = find_group(core, which)?;
+            look_up_members(core, &g);
+            let m = block_on(core.send_group_file(&g.id, path.clone())).map_err(err)?;
+            let d = core
+                .group_delivery(g.id.clone(), m.id.clone())
+                .map_err(err)?;
+            Ok(format!(
+                "Sent {} to {}: delivered to {} of {}{}\n",
+                message_line(&m),
+                g.name,
+                d.delivered,
+                d.of,
+                message_status(&m)
+            ))
+        }
         [verb, which, text @ ..] if verb == "send" && !text.is_empty() => {
             let g = find_group(core, which)?;
-            // Where the members are on this network now, looked up once
-            // for all of them, as `relay send` does for one device: those
-            // not paired here too (the admin introduced them). Knowing an
-            // address grants nothing.
-            let others: Vec<String> = g
-                .members
-                .iter()
-                .filter(|m| !m.is_me)
-                .map(|m| m.endpoint_id.clone())
-                .collect();
-            let nearby: Vec<relay_core::NearbyDevice> = find_devices_addresses(&others)
-                .into_iter()
-                .map(|(endpoint_id, addresses)| relay_core::NearbyDevice {
-                    endpoint_id,
-                    addresses,
-                })
-                .collect();
-            if !nearby.is_empty() {
-                core.devices_nearby(nearby);
-            }
+            look_up_members(core, &g);
             let m = block_on(core.send_group_message(&g.id, text.join(" "))).map_err(err)?;
             let d = core
                 .group_delivery(g.id.clone(), m.id.clone())
@@ -1163,6 +1160,29 @@ fn group_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
             Ok(out)
         }
         _ => Err(USAGE.into()),
+    }
+}
+
+/// Where a group's members are on this network now, looked up once for
+/// all of them, as `relay send` does for one device: those not paired
+/// here too (the admin introduced them). Knowing an address grants
+/// nothing.
+fn look_up_members(core: &RelayCore, g: &relay_core::group::RelayGroup) {
+    let others: Vec<String> = g
+        .members
+        .iter()
+        .filter(|m| !m.is_me)
+        .map(|m| m.endpoint_id.clone())
+        .collect();
+    let nearby: Vec<relay_core::NearbyDevice> = find_devices_addresses(&others)
+        .into_iter()
+        .map(|(endpoint_id, addresses)| relay_core::NearbyDevice {
+            endpoint_id,
+            addresses,
+        })
+        .collect();
+    if !nearby.is_empty() {
+        core.devices_nearby(nearby);
     }
 }
 
