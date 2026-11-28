@@ -1238,22 +1238,39 @@ impl RelayCore {
             self.code_dir.clone(),
             lock(&self.received_in).clone(),
         ];
+        // A folder goes file by file, so a file in it that something
+        // else names stays; so does what is left in the group's own folder.
+        let mut left = Vec::new();
+        let mut dirs = Vec::new();
         for path in files {
-            if ours.iter().any(|root| path.starts_with(root)) && path.exists() {
-                crate::device::remove_placed(&path);
+            if !ours.iter().any(|root| path.starts_with(root)) || !path.exists() {
+                continue;
+            }
+            if path.is_dir() {
+                files_under(&path, &mut left);
+                dirs.push(path);
+            } else {
+                left.push(path);
             }
         }
-        // What else is left in its folder goes too, unless something
-        // still names it; then the folders left empty.
-        let mut left = Vec::new();
         files_under(&kept, &mut left);
+        dirs.push(kept);
+        // Named itself, or inside a folder something names.
         let record = self.record.get();
         let unnamed = self.peer_logs.store().read(|c| {
             let mut unnamed = Vec::new();
-            for path in left {
-                if !record.file_named(c, &path)? {
-                    unnamed.push(path);
+            'files: for path in left {
+                for at in path.ancestors() {
+                    if ours.iter().any(|root| at == root.as_path())
+                        || !ours.iter().any(|root| at.starts_with(root))
+                    {
+                        break;
+                    }
+                    if record.file_named(c, at)? {
+                        continue 'files;
+                    }
                 }
+                unnamed.push(path);
             }
             Ok::<_, RelayError>(unnamed)
         })?;
@@ -1261,7 +1278,9 @@ impl RelayCore {
         for path in unnamed {
             crate::device::remove_placed(&path);
         }
-        remove_empty_dirs(&kept);
+        for dir in dirs {
+            remove_empty_dirs(&dir);
+        }
         Ok(())
     }
 
