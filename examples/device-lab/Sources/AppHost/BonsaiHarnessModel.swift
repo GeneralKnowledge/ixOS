@@ -201,6 +201,28 @@ public final class BonsaiHarnessModel {
         }
     }
 
+    /// Whether Python may reach the internet in the chosen project. Off
+    /// unless the person turns it on, for that project only (Rust keeps it
+    /// in the project's settings). Not while a task runs.
+    public var projectNetwork: Bool {
+        get {
+            _ = snapshot
+            return (try? harness?.projectNetwork(name: project)) ?? false
+        }
+        set {
+            guard let harness else { return }
+            do {
+                try harness.setProjectNetwork(name: project, allow: newValue)
+                error = nil
+            } catch let failure as HarnessError {
+                error = failure.message
+            } catch {
+                self.error = "\(error)"
+            }
+            refresh()
+        }
+    }
+
     /// Whether a plan is shown for approval before it runs (Rust keeps it).
     public var approvePlans: Bool {
         get { snapshot?.approvePlans ?? true }

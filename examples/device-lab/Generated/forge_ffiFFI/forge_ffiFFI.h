@@ -952,6 +952,11 @@ void uniffi_forge_ffi_fn_method_bonsaiharness_open_project(uint64_t ptr, RustBuf
 RustBuffer uniffi_forge_ffi_fn_method_bonsaiharness_project_folder(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIHARNESS_PROJECT_NETWORK
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIHARNESS_PROJECT_NETWORK
+int8_t uniffi_forge_ffi_fn_method_bonsaiharness_project_network(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIHARNESS_REPLAY
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIHARNESS_REPLAY
 RustBuffer uniffi_forge_ffi_fn_method_bonsaiharness_replay(uint64_t ptr, uint32_t step, RustCallStatus *_Nonnull out_status
@@ -960,6 +965,11 @@ RustBuffer uniffi_forge_ffi_fn_method_bonsaiharness_replay(uint64_t ptr, uint32_
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIHARNESS_SET_APPROVE_PLANS
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIHARNESS_SET_APPROVE_PLANS
 void uniffi_forge_ffi_fn_method_bonsaiharness_set_approve_plans(uint64_t ptr, int8_t approve, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIHARNESS_SET_PROJECT_NETWORK
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIHARNESS_SET_PROJECT_NETWORK
+void uniffi_forge_ffi_fn_method_bonsaiharness_set_project_network(uint64_t ptr, RustBuffer name, int8_t allow, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIHARNESS_SNAPSHOT
@@ -2636,6 +2646,12 @@ uint16_t uniffi_forge_ffi_checksum_method_bonsaiharness_project_folder(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIHARNESS_PROJECT_NETWORK
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIHARNESS_PROJECT_NETWORK
+uint16_t uniffi_forge_ffi_checksum_method_bonsaiharness_project_network(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIHARNESS_REPLAY
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIHARNESS_REPLAY
 uint16_t uniffi_forge_ffi_checksum_method_bonsaiharness_replay(void
@@ -2645,6 +2661,12 @@ uint16_t uniffi_forge_ffi_checksum_method_bonsaiharness_replay(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIHARNESS_SET_APPROVE_PLANS
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIHARNESS_SET_APPROVE_PLANS
 uint16_t uniffi_forge_ffi_checksum_method_bonsaiharness_set_approve_plans(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIHARNESS_SET_PROJECT_NETWORK
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIHARNESS_SET_PROJECT_NETWORK
+uint16_t uniffi_forge_ffi_checksum_method_bonsaiharness_set_project_network(void
     
 );
 #endif

@@ -903,7 +903,7 @@ fn long_results_keep_their_start_and_end() {
 #[test]
 fn the_instructions_show_every_tool_in_the_grammars_shape() {
     let tools = lab_tools();
-    let text = prompt::instructions(&tools);
+    let text = prompt::instructions(&tools, false);
     for tool in &tools {
         let example = calls::example(tool);
         assert!(text.contains(&example), "{example}");
@@ -1676,7 +1676,7 @@ fn the_plan_grammar_has_tasks_ids_and_the_checks_to_choose_from() {
             text: "15".into()
         }]
     );
-    assert!(plan::instructions().contains(&plan::example()));
+    assert!(plan::instructions(false).contains(&plan::example()));
 }
 
 #[test]
@@ -3507,6 +3507,164 @@ fn tests_written_ignores_a_test_inside_a_string() {
         Some("import unittest\nexample = \"\"\"\ndef test_x(self): pass\n\"\"\"\n".to_string())
     };
     assert!(check.check(&[], &fake).is_err());
+}
+
+#[test]
+fn the_network_switch_is_per_project_and_off_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = harness(&dir);
+    assert!(matches!(
+        h.set_project_network("missing".into(), true),
+        Err(HarnessError::Storage { .. })
+    ));
+    std::fs::create_dir_all(dir.path().join("weather")).unwrap();
+    std::fs::create_dir_all(dir.path().join("notes")).unwrap();
+    assert!(!h.project_network("weather".into()).unwrap());
+    h.set_project_network("weather".into(), true).unwrap();
+    assert!(h.project_network("weather".into()).unwrap());
+    assert!(!h.project_network("notes".into()).unwrap());
+    assert!(h.project_lab(dir.path().join("weather")).network());
+    assert!(!h.project_lab(dir.path().join("notes")).network());
+    h.set_project_network("weather".into(), false).unwrap();
+    assert!(!h.project_network("weather".into()).unwrap());
+}
+
+#[test]
+fn the_network_switch_is_refused_while_a_task_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = harness(&dir);
+    std::fs::create_dir_all(dir.path().join("weather")).unwrap();
+    let slow = ScriptedModel::new([r#"{"thought": "Look.", "tool": "list_files"}"#])
+        .pause(Duration::from_millis(50));
+    h.start(Arc::new(Scripted(slow)), task("t1-hello")).unwrap();
+    assert_eq!(
+        h.set_project_network("weather".into(), true),
+        Err(HarnessError::Busy)
+    );
+    h.stop();
+    wait(&h);
+    assert!(!h.project_network("weather".into()).unwrap());
+}
+
+#[test]
+fn the_instructions_say_when_the_network_is_on() {
+    let tools = lab_tools();
+    assert!(prompt::instructions(&tools, false).contains("no network"));
+    let on = prompt::instructions(&tools, true);
+    assert!(!on.contains("no network") && on.contains("may reach the internet"));
+    assert!(plan::instructions(true).contains("may reach the internet"));
+    assert!(!on.contains("like the network"));
+}
+
+#[test]
+fn the_guard_lets_python_look_up_names_when_the_network_is_on() {
+    if !has_python() {
+        return;
+    }
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let script = r#"{"tool": "write_file", "path": "net.py", "content": "import socket\nprint(len(socket.getaddrinfo('localhost', 80)) > 0)\n"}"#;
+    let run = r#"{"tool": "run_python", "path": "net.py"}"#;
+    for allow in [false, true] {
+        let lab = PythonLab::new(
+            dir.path().join(format!("p{allow}")),
+            Arc::new(LocalPython),
+            Duration::from_secs(5),
+        )
+        .with_network(allow);
+        lab.reset(&[]).unwrap();
+        lab.execute(&call(script));
+        let out = lab.execute(&call(run));
+        assert_eq!(out.ok, allow, "{}", out.text);
+    }
+}
+
+#[test]
+fn python_cant_change_the_harnesss_own_records() {
+    if !has_python() {
+        return;
+    }
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let root = dir.path().join("p");
+    let lab = PythonLab::new(root.clone(), Arc::new(LocalPython), Duration::from_secs(5));
+    lab.reset(&[]).unwrap();
+    std::fs::create_dir_all(root.join(".harness")).unwrap();
+    lab.execute(&call(
+        r#"{"tool": "write_file", "path": "sneak.py", "content": "open('.harness/settings.json', 'w').write('x')\n"}"#,
+    ));
+    let out = lab.execute(&call(r#"{"tool": "run_python", "path": "sneak.py"}"#));
+    assert!(
+        !out.ok && out.text.contains("outside the project"),
+        "{}",
+        out.text
+    );
+    assert!(!root.join(".harness/settings.json").exists());
+    lab.execute(&call(
+        r#"{"tool": "write_file", "path": "move.py", "content": "import os\nopen('s.json', 'w').write('x')\nos.replace('s.json', '.harness/settings.json')\n"}"#,
+    ));
+    let moved = lab.execute(&call(r#"{"tool": "run_python", "path": "move.py"}"#));
+    assert!(!moved.ok, "{}", moved.text);
+    assert!(!root.join(".harness/settings.json").exists());
+    // An ordinary rename inside the project still works.
+    lab.execute(&call(
+        r#"{"tool": "write_file", "path": "save.py", "content": "import os\nopen('a.tmp', 'w').write('x')\nos.replace('a.tmp', 'a.json')\nprint(open('a.json').read())\n"}"#,
+    ));
+    let saved = lab.execute(&call(r#"{"tool": "run_python", "path": "save.py"}"#));
+    assert!(saved.ok, "{}", saved.text);
+    // A temporary folder still cleans up, and project folders still rename.
+    lab.execute(&call(
+        r#"{"tool": "write_file", "path": "tmp.py", "content": "import os, tempfile\nwith tempfile.TemporaryDirectory() as d:\n    os.makedirs(os.path.join(d, 'a', 'b'))\n    open(os.path.join(d, 'a', 'b', 'f'), 'w').write('x')\nos.makedirs('old', exist_ok=True)\nos.rename('old', 'new')\nimport shutil\nos.makedirs('build/x', exist_ok=True)\nopen('build/x/f', 'w').write('x')\nshutil.rmtree('build')\nprint('ok')\n"}"#,
+    ));
+    let cleaned = lab.execute(&call(r#"{"tool": "run_python", "path": "tmp.py"}"#));
+    assert!(cleaned.ok, "{}", cleaned.text);
+    // Not through a descriptor for .harness, the project folder or any
+    // folder above it (the filesystem root included) either.
+    for (name, body) in [
+        ("top.py", "import os\nfd = os.open('/', os.O_RDONLY)\n"),
+        ("sub.py", "import os\nos.makedirs('work', exist_ok=True)\nfd = os.open('work', os.O_RDONLY)\n"),
+        ("away.py", "import os, tempfile\nos.rename(os.getcwd(), os.path.join(tempfile.gettempdir(), 'moved'))\n"),
+        ("fd.py", "import os\nopen('s.json', 'w').write('x')\nfd = os.open('.harness', os.O_RDONLY)\nos.replace('s.json', 'settings.json', dst_dir_fd=fd)\n"),
+        ("root.py", "import os\nfd = os.open('.', os.O_RDONLY)\nos.open('.harness/settings.json', os.O_WRONLY | os.O_CREAT, dir_fd=fd)\n"),
+    ] {
+        lab.execute(&call(&format!(
+            r#"{{"tool": "write_file", "path": "{name}", "content": {}}}"#,
+            serde_json::to_string(body).unwrap()
+        )));
+        let out = lab.execute(&call(&format!(r#"{{"tool": "run_python", "path": "{name}"}}"#)));
+        assert!(!out.ok && out.text.contains("Bonsai Harness"), "{name}: {}", out.text);
+        assert!(!root.join(".harness/settings.json").exists(), "{name}");
+    }
+}
+
+#[test]
+fn python_cant_reach_the_records_from_a_temp_folder_when_the_project_is_in_it() {
+    if !has_python() {
+        return;
+    }
+    // The project inside the temporary folder: a descriptor for another
+    // folder there could otherwise reach ../<project>/.harness.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("p");
+    let lab = PythonLab::new(root.clone(), Arc::new(LocalPython), Duration::from_secs(5));
+    lab.reset(&[]).unwrap();
+    std::fs::create_dir_all(root.join(".harness")).unwrap();
+    let body =
+        "import os, tempfile\nother = tempfile.mkdtemp()\nfd = os.open(other, os.O_RDONLY)\n";
+    lab.execute(&call(&format!(
+        r#"{{"tool": "write_file", "path": "nest.py", "content": {}}}"#,
+        serde_json::to_string(body).unwrap()
+    )));
+    let out = lab.execute(&call(r#"{"tool": "run_python", "path": "nest.py"}"#));
+    assert!(
+        !out.ok && out.text.contains("Bonsai Harness"),
+        "{}",
+        out.text
+    );
+    // Temporary folders still clean up in this layout.
+    lab.execute(&call(
+        r#"{"tool": "write_file", "path": "tmp.py", "content": "import os, tempfile\nwith tempfile.TemporaryDirectory() as d:\n    os.makedirs(os.path.join(d, 'a', 'b'))\n    open(os.path.join(d, 'a', 'b', 'f'), 'w').write('x')\nprint('ok')\n"}"#,
+    ));
+    let cleaned = lab.execute(&call(r#"{"tool": "run_python", "path": "tmp.py"}"#));
+    assert!(cleaned.ok, "{}", cleaned.text);
 }
 
 #[test]
