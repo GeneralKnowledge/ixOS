@@ -416,6 +416,15 @@ fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
             "name": field("Hoof pick".into(), true),
             "price": field(serde_json::json!({"amount": "4.00", "currency": "GBP"}), false),
         },
+        {
+            // Only an option's price was checked: it still gets the snapshot note.
+            "name": field("Lead rope".into(), true),
+            "price": field(serde_json::json!({"amount": "8.00", "currency": "GBP"}), false),
+            "variants": [
+                {"name": field("Navy".into(), true),
+                 "price": field(serde_json::json!({"amount": "8.00", "currency": "GBP"}), true)},
+            ],
+        },
     ]);
     let text = serde_json::to_string(&profile).unwrap();
     let dir = folder(work.path(), &text);
@@ -431,7 +440,7 @@ fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
     std::fs::write(dir.join("images/products/1.png"), logo()).unwrap();
     import(&core, &dir).unwrap();
     let shown = block_on(core.business("riding-school-example".into())).unwrap();
-    let [numnah, pick] = shown.products.as_slice() else {
+    let [numnah, pick, rope] = shown.products.as_slice() else {
         panic!("{:?}", shown.products)
     };
     assert_eq!(numnah.price.as_deref(), Some("from £34.00"));
@@ -452,13 +461,13 @@ fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
         .as_deref()
         .is_some_and(|t| t.starts_with("Prices last checked on ")
             && t.ends_with("Confirm the current price on the store.")));
-    // One typed product and one without a type: two groups, "More" last.
+    // One typed product and two without a type: two groups, "More" last.
     let groups: Vec<_> = shown
         .product_groups
         .iter()
         .map(|g| (g.name.as_str(), g.products.clone()))
         .collect();
-    assert_eq!(groups, [("Saddle pads", vec![0]), ("More", vec![1])]);
+    assert_eq!(groups, [("Saddle pads", vec![0]), ("More", vec![1, 2])]);
     assert!(numnah.sold_out);
     assert!(
         numnah.image_paths.len() == 1
@@ -472,5 +481,8 @@ fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
     assert_eq!(pick.price, None);
     assert!(!pick.sold_out && pick.image_paths.is_empty());
     assert_eq!(pick.price_note, None);
+    assert_eq!(rope.price, None);
+    assert_eq!(rope.variants[0].price.as_deref(), Some("£8.00"));
+    assert!(rope.price_note.is_some());
     assert!(shown.hidden_prices >= 1);
 }

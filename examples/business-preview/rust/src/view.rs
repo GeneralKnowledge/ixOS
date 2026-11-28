@@ -753,12 +753,17 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
                 Some(p) if variant_prices.len() > 1 => Some(format!("from {p}")),
                 other => other,
             };
+            // Every shown price is a snapshot: date the note by the oldest read among
+            // the verified prices on the page, the product's own or an option's.
             let price_note = p
                 .price
-                .as_ref()
+                .iter()
+                .chain(p.variants.iter().filter_map(|v| v.price.as_ref()))
                 .filter(|f| f.verified)
-                .and_then(|f| profile.sources.get(&f.source))
-                .and_then(|s| day_text(&s.fetched))
+                .filter_map(|f| profile.sources.get(&f.source))
+                .map(|s| s.fetched.as_str())
+                .min()
+                .and_then(day_text)
                 .map(|day| {
                     format!("Prices last checked on {day}. Confirm the current price on the store.")
                 });
