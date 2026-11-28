@@ -106,6 +106,13 @@ impl PythonLab {
         }
     }
 
+    /// The same lab with the network on or off for its runs (H7: off
+    /// unless the person turned it on for the project).
+    pub fn with_network(mut self, allow: bool) -> Self {
+        self.network = allow;
+        self
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -641,6 +648,10 @@ impl PythonLab {
 }
 
 impl Environment for PythonLab {
+    fn network(&self) -> bool {
+        self.network
+    }
+
     fn tools(&self) -> Vec<ToolSpec> {
         vec![
             ToolSpec::new("list_files", &[], "the project's files"),

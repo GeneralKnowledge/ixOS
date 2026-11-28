@@ -903,7 +903,7 @@ fn long_results_keep_their_start_and_end() {
 #[test]
 fn the_instructions_show_every_tool_in_the_grammars_shape() {
     let tools = lab_tools();
-    let text = prompt::instructions(&tools);
+    let text = prompt::instructions(&tools, false);
     for tool in &tools {
         let example = calls::example(tool);
         assert!(text.contains(&example), "{example}");
@@ -1576,7 +1576,7 @@ fn the_plan_grammar_has_tasks_ids_and_the_checks_to_choose_from() {
             text: "15".into()
         }]
     );
-    assert!(plan::instructions().contains(&plan::example()));
+    assert!(plan::instructions(false).contains(&plan::example()));
 }
 
 #[test]
@@ -3407,4 +3407,72 @@ fn tests_written_ignores_a_test_inside_a_string() {
         Some("import unittest\nexample = \"\"\"\ndef test_x(self): pass\n\"\"\"\n".to_string())
     };
     assert!(check.check(&[], &fake).is_err());
+}
+
+#[test]
+fn the_network_switch_is_per_project_and_off_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = harness(&dir);
+    assert!(matches!(
+        h.set_project_network("missing".into(), true),
+        Err(HarnessError::Storage { .. })
+    ));
+    std::fs::create_dir_all(dir.path().join("weather")).unwrap();
+    std::fs::create_dir_all(dir.path().join("notes")).unwrap();
+    assert!(!h.project_network("weather".into()).unwrap());
+    h.set_project_network("weather".into(), true).unwrap();
+    assert!(h.project_network("weather".into()).unwrap());
+    assert!(!h.project_network("notes".into()).unwrap());
+    assert!(h.project_lab(dir.path().join("weather")).network());
+    assert!(!h.project_lab(dir.path().join("notes")).network());
+    h.set_project_network("weather".into(), false).unwrap();
+    assert!(!h.project_network("weather".into()).unwrap());
+}
+
+#[test]
+fn the_network_switch_is_refused_while_a_task_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = harness(&dir);
+    std::fs::create_dir_all(dir.path().join("weather")).unwrap();
+    let slow = ScriptedModel::new([r#"{"thought": "Look.", "tool": "list_files"}"#])
+        .pause(Duration::from_millis(50));
+    h.start(Arc::new(Scripted(slow)), task("t1-hello")).unwrap();
+    assert_eq!(
+        h.set_project_network("weather".into(), true),
+        Err(HarnessError::Busy)
+    );
+    h.stop();
+    wait(&h);
+    assert!(!h.project_network("weather".into()).unwrap());
+}
+
+#[test]
+fn the_instructions_say_when_the_network_is_on() {
+    let tools = lab_tools();
+    assert!(prompt::instructions(&tools, false).contains("no network"));
+    let on = prompt::instructions(&tools, true);
+    assert!(!on.contains("no network") && on.contains("may reach the internet"));
+    assert!(plan::instructions(true).contains("may reach the internet"));
+}
+
+#[test]
+fn the_guard_lets_python_look_up_names_when_the_network_is_on() {
+    if !has_python() {
+        return;
+    }
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let script = r#"{"tool": "write_file", "path": "net.py", "content": "import socket\nprint(len(socket.getaddrinfo('localhost', 80)) > 0)\n"}"#;
+    let run = r#"{"tool": "run_python", "path": "net.py"}"#;
+    for allow in [false, true] {
+        let lab = PythonLab::new(
+            dir.path().join(format!("p{allow}")),
+            Arc::new(LocalPython),
+            Duration::from_secs(5),
+        )
+        .with_network(allow);
+        lab.reset(&[]).unwrap();
+        lab.execute(&call(script));
+        let out = lab.execute(&call(run));
+        assert_eq!(out.ok, allow, "{}", out.text);
+    }
 }

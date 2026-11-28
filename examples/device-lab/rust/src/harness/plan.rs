@@ -254,11 +254,11 @@ pub fn parse_recovery(text: &str, id: &str) -> Result<(String, Decision), String
 
 /// The planner's instructions: the shape of a plan and the checks it may
 /// choose.
-pub fn instructions() -> String {
+pub fn instructions(network: bool) -> String {
     format!(
         "You are Bonsai's planner. A programmer will do the request as a few small tasks, one \
          after another, in a Python project on an iPhone (Python 3 and its standard library only: \
-         no network, no pip, no input()). The programmer sees one task at a time and a line on \
+         {}). The programmer sees one task at a time and a line on \
          each task done before it, so every task must say exactly what to make: file names, \
          function names, what they return or print.\n\n\
          Answer with one JSON object: a short thought, then the tasks. Each task has an id (short, \
@@ -275,6 +275,7 @@ pub fn instructions() -> String {
          - A task that writes tests also runs them and checks tests_pass.\n\
          - If the request already says how to split it, follow it.\n\n\
          Example:\n{}",
+        super::prompt::limits(network),
         example()
     )
 }
@@ -321,6 +322,7 @@ pub fn messages(
     earlier: &str,
     progress: Option<&str>,
     refused: &[(String, String)],
+    network: bool,
 ) -> Vec<ChatMessage> {
     let mut user = format!("Request: {request}\n\nProject files now:\n{overview}");
     if !earlier.is_empty() {
@@ -332,7 +334,10 @@ pub fn messages(
              ids may appear in \"after\") and don't reuse their ids."
         );
     }
-    let mut messages = vec![ChatMessage::system(instructions()), ChatMessage::user(user)];
+    let mut messages = vec![
+        ChatMessage::system(instructions(network)),
+        ChatMessage::user(user),
+    ];
     for (text, error) in refused {
         // cut: the model's refused plan, quoted back to it
         let shown: String = text.chars().take(1200).collect();

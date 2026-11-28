@@ -11,12 +11,13 @@ use super::{HarnessStep, HarnessTaskRecord};
 
 /// The executor's instructions: the tools with an example call each, and
 /// the few rules that matter.
-pub fn instructions(tools: &[ToolSpec]) -> String {
-    let mut text = String::from(
+pub fn instructions(tools: &[ToolSpec], network: bool) -> String {
+    let mut text = format!(
         "You are Bonsai, a careful Python programmer. You work on a small project on an iPhone, \
-         with Python 3 and its standard library only: no network, no pip, no input().\n\
+         with Python 3 and its standard library only: {}.\n\
          You act by calling tools, one call per answer. Each answer is one JSON object: a short \
          thought, then the tool and its arguments, exactly like the examples.\n\nTools:\n",
+        limits(network)
     );
     for tool in tools {
         text += &format!("- {}: {}\n  {}\n", tool.name, tool.summary, example(tool));
@@ -34,6 +35,17 @@ pub fn instructions(tools: &[ToolSpec]) -> String {
              something not allowed here, like the network), call give_up with the reason instead \
              of trying again and again.";
     text
+}
+
+/// What Python can't do here. The network is off unless the person turned
+/// it on for the project (H7).
+pub fn limits(network: bool) -> &'static str {
+    if network {
+        "no pip, no input(); the person turned the network on for this project, so Python may \
+         reach the internet"
+    } else {
+        "no network, no pip, no input()"
+    }
 }
 
 /// Tokens a text costs, roughly (code tokenizes densely, so 3 characters).

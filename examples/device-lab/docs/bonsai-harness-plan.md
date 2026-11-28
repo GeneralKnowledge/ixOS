@@ -237,7 +237,7 @@ Tested on Linux against python3 (the gate, the person's edit, a code task that b
 
 Projects listed in Python Lab; browse, edit and run their files yourself, and the harness sees your edits; a per-project network switch, off by default, asked for explicitly. Ladder: T12 a three-file program with tests, built from one request.
 
-Python Lab's PL1 (python-lab-workspace-plan.md) already delivers the first half: the person's own tasks run in the Python Lab project they choose, Bonsai Harness has "Open in Python Lab", Python Lab shows that project read-only while Bonsai works in it, and a `write_file` or `edit_file` over a file changed since Bonsai read it (its SHA-256) is refused with "read it again". What remains of H7 is the per-project network switch and T12.
+Python Lab's PL1 (python-lab-workspace-plan.md) already delivers the first half: the person's own tasks run in the Python Lab project they choose, Bonsai Harness has "Open in Python Lab", Python Lab shows that project read-only while Bonsai works in it, and a `write_file` or `edit_file` over a file changed since Bonsai read it (its SHA-256) is refused with "read it again". The per-project network switch is built: Bonsai Harness shows "Allow Network for This Project" for the chosen project, off by default and locked while a task runs. Only the person turns it on (the model has no tool for it); it is kept in the project's `.harness/settings.json`, Python Lab's guard lets the network through only in that project, and the instructions and plan prompt tell the model the network is on. Ladder tasks always run with the network off. Tested on Linux; the toggle needs a phone check. T12 is on its own branch.
 
 ### H8: the benchmark
 
