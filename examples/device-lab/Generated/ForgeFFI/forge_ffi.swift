@@ -2419,6 +2419,12 @@ public protocol BonsaiHarnessProtocol: AnyObject, Sendable {
     func projectFolder()  -> String?
     
     /**
+     * Whether Python may reach the internet in the person's project
+     * `name`. Off unless they turned it on (H7).
+     */
+    func projectNetwork(name: String) throws  -> Bool
+    
+    /**
      * Step `step` of the last task as the live view drew it once written:
      * its thought, tool, path and the whole file or edit, so the screen
      * can go back through the steps. None for an answer that wasn't a call.
@@ -2429,6 +2435,13 @@ public protocol BonsaiHarnessProtocol: AnyObject, Sendable {
      * Whether a plan waits for the person's approval before it runs.
      */
     func setApprovePlans(approve: Bool) 
+    
+    /**
+     * Turns the network on or off for the person's project `name`. Only
+     * the person does this, from the screen; the model has no tool for
+     * it. Not while a task runs, so a run never changes under itself.
+     */
+    func setProjectNetwork(name: String, allow: Bool) throws 
     
     func snapshot()  -> HarnessSnapshot
     
@@ -2687,6 +2700,20 @@ open func projectFolder() -> String?  {
 }
     
     /**
+     * Whether Python may reach the internet in the person's project
+     * `name`. Off unless they turned it on (H7).
+     */
+open func projectNetwork(name: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeHarnessError_lift) {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaiharness_project_network(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Step `step` of the last task as the live view drew it once written:
      * its thought, tool, path and the whole file or edit, so the screen
      * can go back through the steps. None for an answer that wasn't a call.
@@ -2709,6 +2736,21 @@ open func setApprovePlans(approve: Bool)  {try! rustCall() {
     uniffi_forge_ffi_fn_method_bonsaiharness_set_approve_plans(
             self.uniffiCloneHandle(),
         FfiConverterBool.lower(approve),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Turns the network on or off for the person's project `name`. Only
+     * the person does this, from the screen; the model has no tool for
+     * it. Not while a task runs, so a run never changes under itself.
+     */
+open func setProjectNetwork(name: String, allow: Bool)throws   {try rustCallWithError(FfiConverterTypeHarnessError_lift) {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaiharness_set_project_network(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterBool.lower(allow),uniffiCallStatus
     )
 }
 }
@@ -19775,10 +19817,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_forge_ffi_checksum_method_bonsaiharness_project_folder() != 62507) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_forge_ffi_checksum_method_bonsaiharness_project_network() != 5479) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_forge_ffi_checksum_method_bonsaiharness_replay() != 365) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_method_bonsaiharness_set_approve_plans() != 52960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaiharness_set_project_network() != 3323) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_method_bonsaiharness_snapshot() != 53706) {
