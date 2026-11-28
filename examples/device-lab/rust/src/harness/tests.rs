@@ -3510,10 +3510,18 @@ fn python_cant_change_the_harnesss_own_records() {
     ));
     let saved = lab.execute(&call(r#"{"tool": "run_python", "path": "save.py"}"#));
     assert!(saved.ok, "{}", saved.text);
+    // A temporary folder still cleans up, and project folders still rename.
+    lab.execute(&call(
+        r#"{"tool": "write_file", "path": "tmp.py", "content": "import os, tempfile\nwith tempfile.TemporaryDirectory() as d:\n    os.makedirs(os.path.join(d, 'a', 'b'))\n    open(os.path.join(d, 'a', 'b', 'f'), 'w').write('x')\nos.makedirs('old', exist_ok=True)\nos.rename('old', 'new')\nprint('ok')\n"}"#,
+    ));
+    let cleaned = lab.execute(&call(r#"{"tool": "run_python", "path": "tmp.py"}"#));
+    assert!(cleaned.ok, "{}", cleaned.text);
     // Not through a descriptor for .harness, the project folder or any
     // folder above it (the filesystem root included) either.
     for (name, body) in [
         ("top.py", "import os\nfd = os.open('/', os.O_RDONLY)\n"),
+        ("sub.py", "import os\nos.makedirs('work', exist_ok=True)\nfd = os.open('work', os.O_RDONLY)\n"),
+        ("away.py", "import os, tempfile\nos.rename(os.getcwd(), os.path.join(tempfile.gettempdir(), 'moved'))\n"),
         ("fd.py", "import os\nopen('s.json', 'w').write('x')\nfd = os.open('.harness', os.O_RDONLY)\nos.replace('s.json', 'settings.json', dst_dir_fd=fd)\n"),
         ("root.py", "import os\nfd = os.open('.', os.O_RDONLY)\nos.open('.harness/settings.json', os.O_WRONLY | os.O_CREAT, dir_fd=fd)\n"),
     ] {
