@@ -3533,3 +3533,16 @@ fn passing_tests_alone_dont_prove_the_program_runs() {
     // A run before the last change doesn't count.
     assert!(check(&[ran("main.py", true), wrote]).is_err());
 }
+
+#[test]
+fn a_persons_project_named_like_a_new_ladder_task_stays_theirs() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["h8-expenses", "t12-three-file-project"] {
+        std::fs::create_dir_all(dir.path().join(name)).unwrap();
+        std::fs::write(dir.path().join(name).join("mine.py"), "x = 1\n").unwrap();
+    }
+    move_old_ladder_projects(dir.path());
+    assert!(dir.path().join("h8-expenses/mine.py").exists());
+    assert!(dir.path().join("t12-three-file-project/mine.py").exists());
+    assert!(!dir.path().join(LADDER_FOLDER).join("h8-expenses").exists());
+}
