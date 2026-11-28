@@ -173,7 +173,7 @@ pub struct RelayCore {
     code_stop: Mutex<Arc<AtomicBool>>,
     /// Received files whose history didn't save: their claims, so another
     /// delivery's cleanup leaves them while this core runs.
-    unsaved_claims: Mutex<Vec<crate::code::Claim>>,
+    unsaved_claims: Arc<Mutex<Vec<crate::code::Claim>>>,
     /// Sending with a word code (`code_send`).
     code_send: Arc<CodeSendShared>,
     /// The device a code transfer was just made with, waiting for the
@@ -455,7 +455,7 @@ impl RelayCore {
             code_dir,
             code_progress: Arc::new(CodeProgress::default()),
             code_stop: Mutex::new(Arc::new(AtomicBool::new(false))),
-            unsaved_claims: Mutex::new(Vec::new()),
+            unsaved_claims: Arc::default(),
             code_send: Arc::new(CodeSendShared::default()),
             trust_offers: Arc::new(Mutex::new(VecDeque::new())),
             nearby: Mutex::new(HashMap::new()),
@@ -606,22 +606,29 @@ impl RelayCore {
         };
         if let Some((name, size, file, status)) = entry {
             let item = SavedItem::File { name, size, file };
+            // The claim goes with the command, so it holds until the
+            // history is saved even if this call is dropped meanwhile. If
+            // the save fails, nothing saved names the file, so the claim is
+            // what keeps another delivery's cleanup from removing it: it is
+            // kept for as long as this core runs.
+            let unsaved = Arc::clone(&self.unsaved_claims);
             if let Err(err) = self
                 .rt
                 .command("code-receive", move |state| {
-                    state.change(|r| Ok(r.code_transfer(false, item, status, now_ms())))
+                    let saved =
+                        state.change(|r| Ok(r.code_transfer(false, item, status, now_ms())));
+                    if saved.is_err() {
+                        lock(&unsaved).extend(claim);
+                    }
+                    saved
                 })
                 .await
             {
                 forge_runtime::logging::warn!("relay couldn't save a code receive: {err}");
-                // Nothing saved names the file now, so the claim is what
-                // keeps another delivery's cleanup from removing it: it is
-                // kept for as long as this core runs.
-                lock(&self.unsaved_claims).extend(claim);
-                return result.map_err(|f| f.error);
             }
+        } else {
+            drop(claim);
         }
-        drop(claim);
         result.map_err(|f| f.error)
     }
 
@@ -804,12 +811,13 @@ impl RelayCore {
                 })?;
                 if let Some(name) = gone {
                     match received.code_received(&name) {
-                        // A file or folder received with a code.
-                        Some(path) if path.is_dir() => {
-                            let _ = std::fs::remove_dir_all(path);
-                        }
+                        // A file or folder received with a code: unless a
+                        // delivery still holds it or a saved record names
+                        // it (a group file with the same content, say).
                         Some(path) => {
-                            let _ = std::fs::remove_file(path);
+                            state.store.write(|c| {
+                                code::remove_unclaimed(&path, || store::file_in_use(c, &path))
+                            })?;
                         }
                         None => {
                             state.inbox.remove(&name);
