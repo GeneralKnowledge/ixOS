@@ -278,6 +278,12 @@ pub struct PeerLog {
 }
 
 impl PeerLog {
+    /// `devices/<endpoint id>`: where this conversation's copies of files
+    /// are kept.
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     fn store(&self) -> &Store {
         &self.logs.store
     }

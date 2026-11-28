@@ -22,7 +22,8 @@ struct ChatsTab: View {
 }
 
 /// The conversations, most recent first, with a preview of the last message
-/// and an unread dot. Swipe to mark read or unread, or to mute. Pull to
+/// and an unread dot. Swipe to mark read or unread, or to mute (or delete
+/// a group this device has left). Pull to
 /// refresh re-lists them. The search field finds messages in every
 /// conversation stored on this iPhone.
 struct ConversationListView: View {
@@ -31,6 +32,8 @@ struct ConversationListView: View {
     let open: (ChatRoute) -> Void
     @State private var creating = false
     @State private var creatingGroup = false
+    /// The left group whose Delete was swiped, while its confirmation shows.
+    @State private var deletingGroup: String?
     @State private var query = ""
     @State private var results: [ChatMessage] = []
     /// The query `results` answer: "No Results" waits for the search of
@@ -144,7 +147,10 @@ struct ConversationListView: View {
                 .listRowInsets(EdgeInsets(top: 10, leading: 4, bottom: 10, trailing: 16))
                 .accessibilityIdentifier("chats.conversation.\(conversation.id)")
                 .swipeActions(edge: .leading) { readAction(conversation) }
-                .swipeActions(edge: .trailing) { muteAction(conversation) }
+                .swipeActions(edge: .trailing) {
+                    deleteGroupAction(conversation)
+                    muteAction(conversation)
+                }
                 .contextMenu {
                     readAction(conversation)
                     muteAction(conversation)
@@ -165,6 +171,32 @@ struct ConversationListView: View {
             }
         }
         .refreshable { await model.refresh() }
+        .confirmationDialog(
+            "Delete this conversation?", isPresented: deletingGroupShown, titleVisibility: .visible,
+            presenting: deletingGroup
+        ) { conversationId in
+            Button("Delete", role: .destructive) {
+                Task { await model.deleteGroup(conversationId) }
+            }
+            .accessibilityIdentifier("chats.deleteGroupConfirm")
+        } message: { _ in
+            Text("Its messages are deleted from this device.")
+        }
+    }
+
+    private var deletingGroupShown: Binding<Bool> {
+        Binding(get: { deletingGroup != nil }, set: { if !$0 { deletingGroup = nil } })
+    }
+
+    /// Delete, only on a group this device has left (Rust refuses the
+    /// others).
+    @ViewBuilder private func deleteGroupAction(_ conversation: ChatConversation) -> some View {
+        if model.leftGroups.contains(conversation.id) {
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                deletingGroup = conversation.id
+            }
+            .accessibilityIdentifier("chats.deleteGroup")
+        }
     }
 
     @ViewBuilder private func readAction(_ conversation: ChatConversation) -> some View {

@@ -57,6 +57,12 @@ pub struct Record {
     /// Group chats this device is in or was in (`group`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<crate::group::SavedGroup>,
+    /// Ids of groups deleted here, newest last, at most
+    /// [`crate::group::MOST_DELETED`]: a late item for one (an update from
+    /// its admin that waited in a mailbox, say) is taken and dropped, so it
+    /// doesn't bring the group back. Kept here, never sent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_groups: Vec<String>,
     /// What this device has learned about group members it hasn't paired
     /// with, introduced by a group's admin (`group`, step 4): where they
     /// can be reached and their mailbox. Who counts as one is decided by

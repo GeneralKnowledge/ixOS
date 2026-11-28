@@ -470,6 +470,39 @@ pub(crate) fn take_held(
     Ok(held)
 }
 
+/// Drops every message held for `group`, unseen.
+pub(crate) fn drop_held(c: &Connection, group: &str) -> Result<(), RelayError> {
+    c.execute("DELETE FROM group_held WHERE grp = ?1", [group])?;
+    Ok(())
+}
+
+/// Deletes `conversation`: its messages, its stamp, where its attachments
+/// are, and what was kept about its group messages. Returns the files its
+/// attachments use that no other conversation's attachment uses, for the
+/// caller to remove once the transaction is committed.
+pub(crate) fn delete_conversation(
+    c: &Connection,
+    conversation: &str,
+) -> Result<Vec<PathBuf>, RelayError> {
+    let only: Vec<String> = {
+        let mut statement = c.prepare(
+            "SELECT DISTINCT path FROM attachments WHERE conversation = ?1
+             AND path NOT IN (SELECT path FROM attachments WHERE conversation <> ?1)
+             ORDER BY path",
+        )?;
+        let paths = statement.query_map([conversation], |r| r.get(0))?;
+        paths.collect::<Result<_, _>>()?
+    };
+    for table in ["messages", "attachments", "group_delivered", "group_sent"] {
+        c.execute(
+            &format!("DELETE FROM {table} WHERE conversation = ?1"),
+            [conversation],
+        )?;
+    }
+    c.execute("DELETE FROM conversations WHERE id = ?1", [conversation])?;
+    Ok(only.into_iter().map(PathBuf::from).collect())
+}
+
 /// The group members that have our message `message`.
 pub(crate) fn group_delivered(
     c: &Connection,

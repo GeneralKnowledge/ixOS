@@ -426,3 +426,72 @@ fn a_group_made_while_chats_is_open_is_listed() {
     assert!(listed(&cached));
     assert!(cached.iter().any(|c| c.id == second.conversation_id));
 }
+
+#[test]
+fn a_group_left_can_be_deleted_and_a_later_rename_doesnt_bring_it_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, laptop, tablet) = three(dir.path());
+    let id = block_on(phone.create_group("Trip".into(), vec![id_of(&laptop), id_of(&tablet)]))
+        .unwrap()
+        .id;
+    eventually("the group on the laptop", || in_group(&laptop, &id));
+    block_on(phone.send_group_message(&id, "packing list".into())).unwrap();
+    eventually("the message on the laptop", || {
+        bodies(&laptop, &id) == ["packing list"]
+    });
+
+    let folder = dir
+        .path()
+        .join("laptop-chat")
+        .to_string_lossy()
+        .into_owned();
+    let laptop_chat = ChatCore::with_memory_credentials(folder).unwrap();
+    Arc::clone(&laptop_chat).use_relay(Arc::clone(&laptop));
+    let conversation = format!("group:{id}");
+    let listed = |chat: &ChatCore| {
+        block_on(chat.list_conversations())
+            .unwrap()
+            .iter()
+            .any(|c| c.id == conversation)
+    };
+    assert!(listed(&laptop_chat));
+
+    // Still in it: refused.
+    let err = block_on(laptop.delete_group(id.clone())).unwrap_err();
+    assert!(err.to_string().contains("Leave the group first"), "{err}");
+
+    // The admin is away when the laptop leaves, so it hasn't heard.
+    drop(phone);
+    std::thread::sleep(Duration::from_millis(500));
+    block_on(laptop.leave_group(id.clone())).unwrap();
+    // Left, then deleted: gone from Chats with its messages.
+    block_on(laptop.delete_group(id.clone())).unwrap();
+    assert!(block_on(laptop.group(id.clone())).is_err());
+    assert!(block_on(laptop.groups()).unwrap().is_empty());
+    assert!(laptop.group_messages(&id).unwrap().is_empty());
+    assert!(!listed(&laptop_chat));
+    assert!(laptop_chat
+        .cached_conversations()
+        .iter()
+        .all(|c| c.id != conversation));
+    assert!(laptop_chat.cached_messages(conversation.clone()).is_empty());
+
+    // Back, the admin renames the group before the laptop's leave reaches
+    // it, so the update still lists the laptop: taken there and dropped,
+    // and the group doesn't come back.
+    let phone = device(dir.path(), "phone");
+    block_on(phone.rename_group(id.clone(), "Trip 2".into())).unwrap();
+    sees(&phone, &[&laptop, &tablet]);
+    sees(&laptop, &[&phone, &tablet]);
+    sees(&tablet, &[&phone, &laptop]);
+    eventually("the tablet has the rename", || {
+        block_on(tablet.group(id.clone())).unwrap().name == "Trip 2"
+    });
+    eventually("the laptop's leave on the phone", || {
+        block_on(phone.group(id.clone())).unwrap().members.len() == 2
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(block_on(laptop.groups()).unwrap().is_empty());
+    assert!(laptop.group_messages(&id).unwrap().is_empty());
+    assert!(!listed(&laptop_chat));
+}

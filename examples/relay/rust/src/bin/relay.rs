@@ -83,7 +83,7 @@ use relay_core::{
 const USAGE: &str = "usage: relay listen | devices | send PATH... | receive <code> | \
 send <device> (--text TEXT | PATH...) [--to host:port] | \
 messages <device> | groups | group create NAME <device>... | \
-group (add GROUP <device>... | remove GROUP <device> | rename GROUP NAME | leave GROUP | \
+group (add GROUP <device>... | remove GROUP <device> | rename GROUP NAME | leave GROUP | delete GROUP | \
 send GROUP TEXT | messages GROUP) | status [<device>] | revoke <device> | forget <device> | \
 trust <device> | asks <device> on|off | introduces <device> on|off | \
 sees-devices <device> on|off | grant <device> sites on|off | \
@@ -1039,7 +1039,7 @@ fn group_lines(g: &relay_core::group::RelayGroup) -> String {
     out
 }
 
-/// `relay group create|add|remove|rename|leave|send|messages ...`.
+/// `relay group create|add|remove|rename|leave|delete|send|messages ...`.
 fn group_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
     let device_id = |who: &String| {
         find_device(core, who)
@@ -1100,6 +1100,11 @@ fn group_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
             let g = find_group(core, which)?;
             block_on(core.leave_group(g.id)).map_err(err)?;
             Ok(format!("Left {}.\n", g.name))
+        }
+        [verb, which] if verb == "delete" => {
+            let g = find_group(core, which)?;
+            block_on(core.delete_group(g.id)).map_err(err)?;
+            Ok(format!("Deleted {}.\n", g.name))
         }
         [verb, which, text @ ..] if verb == "send" && !text.is_empty() => {
             let g = find_group(core, which)?;
