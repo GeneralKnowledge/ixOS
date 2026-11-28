@@ -353,8 +353,13 @@ impl PeerLog {
             return None;
         }
         let kept = self.dir.join("files").join(id);
+        // One kept before (the same file sent again) is used only if it is
+        // still what `id` names; otherwise it is copied again.
         if kept.exists() {
-            return Some(kept);
+            if is_content(&kept, id) {
+                return Some(kept);
+            }
+            let _ = std::fs::remove_file(&kept);
         }
         std::fs::create_dir_all(kept.parent()?).ok()?;
         let partial = kept.with_extension("partial");
@@ -368,6 +373,20 @@ impl PeerLog {
         }
         std::fs::rename(&partial, &kept).ok()?;
         Some(kept)
+    }
+
+    /// Where this device opens a file we send as attachment `id`: the
+    /// copy [`keep`](Self::keep) makes, or for a larger one the picked
+    /// file itself, but only if its bytes are what `id` names now (it may
+    /// have changed since it was imported). None when they aren't, or for
+    /// a folder, which isn't checked here: then it doesn't open here,
+    /// rather than open as other bytes than the ones that went.
+    pub(crate) fn sent_copy(&self, file: &Path, id: &str) -> Option<PathBuf> {
+        if !file.is_file() {
+            return None;
+        }
+        self.keep(file, id)
+            .or_else(|| is_content(file, id).then(|| file.to_path_buf()))
     }
 
     /// Where attachment `id` is on this device, if it is still there.
@@ -758,6 +777,63 @@ mod tests {
         // Nothing other was left under its id: the copy now is the one.
         let kept = log.keep(&file, &sent).unwrap();
         assert_eq!(std::fs::read(kept).unwrap(), b"as sent");
+    }
+
+    /// A copy kept before that isn't what its id names (changed on disk)
+    /// isn't trusted: it is copied again from the file, or not kept.
+    #[test]
+    fn a_kept_copy_with_other_bytes_isnt_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = logs(dir.path());
+        let log = logs.get("abc123").unwrap();
+        let file = dir.path().join("beach.jpg");
+        std::fs::write(&file, b"as sent").unwrap();
+        let sent = blake3::hash(b"as sent").to_hex().to_string();
+        let kept = log.keep(&file, &sent).unwrap();
+        std::fs::write(&kept, b"spoiled").unwrap();
+        // Copied again from the file, which is still what was sent.
+        let again = log.keep(&file, &sent).unwrap();
+        assert_eq!(std::fs::read(&again).unwrap(), b"as sent");
+        // Spoiled again, and the file changed too: nothing is kept.
+        std::fs::write(&kept, b"spoiled").unwrap();
+        std::fs::write(&file, b"changed since").unwrap();
+        assert_eq!(log.keep(&file, &sent), None);
+        assert!(!kept.exists());
+        assert_eq!(log.sent_copy(&file, &sent), None);
+    }
+
+    /// A file too large to keep opens where it was picked only while it
+    /// is still the bytes that went; a folder isn't checked, so it isn't
+    /// given at all.
+    #[test]
+    fn a_large_sent_file_opens_where_it_is_only_while_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let logs = logs(dir.path());
+        let log = logs.get("abc123").unwrap();
+        let file = dir.path().join("film.mov");
+        let large = std::fs::File::create(&file).unwrap();
+        large.set_len(KEEP_UP_TO + 1).unwrap();
+        drop(large);
+        let sent = {
+            let mut hasher = blake3::Hasher::new();
+            hasher
+                .update_reader(std::fs::File::open(&file).unwrap())
+                .unwrap();
+            hasher.finalize().to_hex().to_string()
+        };
+        assert_eq!(log.keep(&file, &sent), None);
+        assert_eq!(log.sent_copy(&file, &sent), Some(file.clone()));
+        // Changed after it was imported: not given under the id.
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_len(KEEP_UP_TO + 2)
+            .unwrap();
+        assert_eq!(log.sent_copy(&file, &sent), None);
+        let folder = dir.path().join("trip");
+        std::fs::create_dir(&folder).unwrap();
+        assert_eq!(log.sent_copy(&folder, &sent), None);
     }
 
     #[test]

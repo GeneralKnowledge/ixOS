@@ -294,6 +294,12 @@ pub(crate) trait DeviceInbound: Send + Sync + 'static {
     fn still_takes_group_file(&self, _from: &str, _group: &str) -> bool {
         false
     }
+    /// A group file this device placed wasn't taken: removed unless a
+    /// saved attachment or held message names it, or another delivery is
+    /// saving it.
+    fn drop_placed(&self, path: &std::path::Path) {
+        let _ = crate::code::remove_unclaimed(path, || Ok(false));
+    }
     /// A conversation message arrived; returns when it is in the log (a
     /// message whose id is there already is not added again).
     fn message(
@@ -873,11 +879,16 @@ impl DeviceHandler {
             });
         }
         let folder = self.host.folder();
+        // Held until the file is saved with its record below.
+        let mut claim = None;
         let saved = match fetched {
             Ok(()) => {
                 let out = crate::code::place(node, hash, collection, &folder, &name)
                     .await
-                    .map(|(path, _)| path);
+                    .map(|(path, _, held)| {
+                        claim = Some(held);
+                        path
+                    });
                 if out.is_ok() {
                     crate::code::release(node, hash).await;
                 }
@@ -901,6 +912,7 @@ impl DeviceHandler {
         })
         .await
         .map_err(connection)?;
+        drop(claim);
         Ok(reply)
     }
 }
@@ -1004,11 +1016,11 @@ impl DeviceHandler {
             Ok(true) => {}
             // A retry whose answer was lost: it is here already.
             Ok(false) => return Ok(DeviceMsg::Done),
-            Err(err) => {
-                return Ok(DeviceMsg::Refused {
-                    reason: err.saved_reason(),
-                })
-            }
+            // Not taken (this device left the group): final.
+            Err(RelayError::Declined { reason }) => return Ok(DeviceMsg::Refused { reason }),
+            // Not known this time (storage busy, say): the sender tries
+            // again.
+            Err(err) => return Err(connection(err)),
         }
         let collection = offered.collection;
         let name = clean_offered_name(&offered.name, if collection { "folder" } else { "file" });
@@ -1055,7 +1067,7 @@ impl DeviceHandler {
         let folder = self.host.folder();
         let placed = crate::code::place(node, hash, collection, &folder, &name).await;
         crate::code::release(node, hash).await;
-        let Ok((path, created)) = placed else {
+        let Ok((path, created, claim)) = placed else {
             return Ok(DeviceMsg::Refused {
                 reason: "It couldn't be received".into(),
             });
@@ -1080,24 +1092,27 @@ impl DeviceHandler {
         let taken = tokio::task::spawn_blocking(move || host.group(&from, item))
             .await
             .map_err(connection)?;
-        // What this attempt saved goes again; a file that was here already
-        // may be another attachment's.
-        let undo = || {
+        // What this attempt saved goes again, unless another delivery is
+        // saving it or a saved record names it; a file that was here
+        // already may be another attachment's.
+        let host = Arc::clone(&self.host);
+        let undo = || async move {
+            drop(claim);
             if created {
-                remove_placed(&path);
+                let _ = tokio::task::spawn_blocking(move || host.drop_placed(&path)).await;
             }
         };
         match taken {
             Ok(()) => Ok(DeviceMsg::Done),
             // Refused: final, the sender ends it.
             Err(RelayError::Declined { reason }) => {
-                undo();
+                undo().await;
                 Ok(DeviceMsg::Refused { reason })
             }
             // Not saved this time (storage busy, say): the sender tries
             // again.
             Err(err) => {
-                undo();
+                undo().await;
                 Err(connection(err))
             }
         }

@@ -402,7 +402,7 @@ async fn run(
         let saved = match downloaded {
             Ok(()) => place(node, hash, collection, inbox, &name)
                 .await
-                .map(|(path, _)| path),
+                .map(|(path, _, _)| path),
             Err(e) => Err(e),
         };
         let _ = stop_ticks.send(());
@@ -557,19 +557,70 @@ pub(crate) async fn let_go_of_old_receives(store: &iroh_blobs::store::fs::FsStor
     }
 }
 
-/// Saves what arrived as `name` in `inbox` and returns where, and whether
-/// this call made it. A file or folder already there with the same name
-/// and the same content (a retry, or the same thing sent again) is reused,
-/// not copied a second time (and not made here: something else may use
-/// it, so it is never removed for this one); different content with the
-/// same name gets the next free name, `name (2)` and so on.
+/// Placed files that a delivery is still saving a record for, with how
+/// many are: one is never removed while another delivery that reused it
+/// is saving it.
+static SAVING: std::sync::Mutex<std::collections::BTreeMap<PathBuf, usize>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn saving() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<PathBuf, usize>> {
+    SAVING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A delivery's hold on a file [`place`] gave it, until the record that
+/// names it is saved or the delivery gives up (dropped either way).
+#[derive(Debug)]
+pub(crate) struct Claim(PathBuf);
+
+impl Claim {
+    fn take(map: &mut std::collections::BTreeMap<PathBuf, usize>, path: &Path) -> Self {
+        *map.entry(path.to_path_buf()).or_default() += 1;
+        Self(path.to_path_buf())
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        let mut map = saving();
+        if let Some(n) = map.get_mut(&self.0) {
+            *n -= 1;
+            if *n == 0 {
+                map.remove(&self.0);
+            }
+        }
+    }
+}
+
+/// Removes a placed file that no delivery is saving and that `in_use`
+/// (a saved attachment or a held message names it) says nothing uses.
+/// Call it inside the store's write, so a record can't be saved between
+/// the check and the removal.
+pub(crate) fn remove_unclaimed(
+    path: &Path,
+    in_use: impl FnOnce() -> Result<bool, RelayError>,
+) -> Result<(), RelayError> {
+    let map = saving();
+    if map.contains_key(path) || in_use()? {
+        return Ok(());
+    }
+    crate::device::remove_placed(path);
+    Ok(())
+}
+
+/// Saves what arrived as `name` in `inbox` and returns where, whether this
+/// call made it, and a [`Claim`] on it to hold until its record is saved.
+/// A file or folder already there with the same name and the same content
+/// (a retry, or the same thing sent again) is reused, not copied a second
+/// time (and not made here: something else may use it, so it is never
+/// removed for this one); different content with the same name gets the
+/// next free name, `name (2)` and so on.
 pub(crate) async fn place(
     node: &Node,
     hash: Hash,
     collection: bool,
     inbox: &Path,
     name: &str,
-) -> Result<(PathBuf, bool), RelayError> {
+) -> Result<(PathBuf, bool, Claim), RelayError> {
     std::fs::create_dir_all(inbox).map_err(file_error)?;
     let files = if collection {
         let list = Collection::load(hash, &*node.store)
@@ -584,7 +635,8 @@ pub(crate) async fn place(
     for candidate in names(inbox, name) {
         if !candidate.exists() {
             save(node, hash, collection, inbox, &candidate).await?;
-            return Ok((candidate, true));
+            let claim = Claim::take(&mut saving(), &candidate);
+            return Ok((candidate, true, claim));
         }
         let same = {
             let (candidate, files) = (candidate.clone(), files.clone());
@@ -603,8 +655,21 @@ pub(crate) async fn place(
             .unwrap_or(false)
         };
         if same {
-            log::info!("relay: received again, already saved");
-            return Ok((candidate, false));
+            // Claimed only while it is still there: a delivery that made
+            // it and gave up may have just removed it.
+            let claim = {
+                let mut map = saving();
+                candidate
+                    .exists()
+                    .then(|| Claim::take(&mut map, &candidate))
+            };
+            if let Some(claim) = claim {
+                log::info!("relay: received again, already saved");
+                return Ok((candidate, false, claim));
+            }
+            save(node, hash, collection, inbox, &candidate).await?;
+            let claim = Claim::take(&mut saving(), &candidate);
+            return Ok((candidate, true, claim));
         }
     }
     unreachable!("names() never ends")
@@ -689,6 +754,34 @@ fn inside_folder(folder: &Path, inside: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two deliveries of the same file: one made it, the other reused it.
+    /// The one that made it gives up while the other is still saving, then
+    /// after the other saved: the file stays both times. Only once nothing
+    /// holds or names it does it go.
+    #[test]
+    fn a_placed_file_another_delivery_reused_isnt_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("beach.jpg");
+        std::fs::write(&path, b"photo").unwrap();
+        let made = Claim::take(&mut saving(), &path);
+        let reused = Claim::take(&mut saving(), &path);
+        // The maker gives up while the other is still saving.
+        drop(made);
+        remove_unclaimed(&path, || Ok(false)).unwrap();
+        assert!(path.exists(), "the other delivery is saving it");
+        // The other saved its record: a saved attachment names it.
+        drop(reused);
+        remove_unclaimed(&path, || Ok(true)).unwrap();
+        assert!(path.exists(), "a saved attachment names it");
+        // A check that fails keeps it.
+        assert!(remove_unclaimed(&path, || Err(connection("busy"))).is_err());
+        assert!(path.exists());
+        // Nothing holds or names it.
+        remove_unclaimed(&path, || Ok(false)).unwrap();
+        assert!(!path.exists());
+        assert!(!saving().contains_key(&path));
+    }
 
     #[test]
     fn a_code_is_a_number_and_three_list_words() {

@@ -1957,6 +1957,21 @@ impl device::DeviceInbound for CoreDevices {
         Ok(!here)
     }
 
+    fn drop_placed(&self, path: &Path) {
+        let Some(core) = self.core.upgrade() else {
+            return;
+        };
+        // In the store's write, so no record that names it is saved
+        // between the check and the removal.
+        let dropped = core
+            .peer_logs
+            .store()
+            .write(|c| code::remove_unclaimed(path, || store::file_in_use(c, path)));
+        if let Err(err) = dropped {
+            forge_runtime::logging::warn!("relay: a file that wasn't taken was kept: {err}");
+        }
+    }
+
     fn still_takes_group_file(&self, from: &str, group: &str) -> bool {
         let Some(core) = self.core.upgrade() else {
             return false;
@@ -2298,7 +2313,7 @@ impl RelayCore {
         );
         let me = self.identity();
         let log = self.peer_logs.get(&endpoint_id)?;
-        let kept = local.and_then(|file| log.keep(file, &attachment.id));
+        let kept = local.and_then(|file| log.sent_copy(file, &attachment.id));
         let message = chat_core::Message {
             id: device_chat::files_message_id(&delivery),
             author: me.name,
@@ -2308,13 +2323,12 @@ impl RelayCore {
             ..chat_core::Message::default()
         };
         // The message and its delivery are saved together (P3).
-        let path = kept.or_else(|| local.map(Path::to_path_buf));
         self.queue_with(
             id,
             endpoint_id,
             item,
             outbox::Payload::files(&offer),
-            Some((message, path)),
+            Some((message, kept)),
             Some(queued),
         )
         .await

@@ -267,13 +267,14 @@ impl Record {
     }
 
     /// Whether `payload` is a message or file in a group that `to` is no
-    /// longer in (removed after it was queued, or it left): its copy isn't
+    /// longer in (removed after it was queued, or it left), or that this
+    /// device has left since (it sends nothing more there): its copy isn't
     /// sent. An update or a leave still goes, to tell it.
     pub(crate) fn not_in_group(&self, payload: &Payload, to: &str) -> bool {
         match payload {
-            Payload::GroupMessage { group, .. } | Payload::GroupFile { group, .. } => {
-                self.group(group).is_none_or(|g| g.member(to).is_none())
-            }
+            Payload::GroupMessage { group, .. } | Payload::GroupFile { group, .. } => self
+                .group(group)
+                .is_none_or(|g| g.left || g.member(to).is_none()),
             _ => false,
         }
     }
@@ -567,9 +568,9 @@ impl Record {
         // Once all are settled: a file another attachment or held message
         // still names stays.
         for path in dropped {
-            if !crate::store::file_in_use(c.connection(), &path)? {
-                crate::device::remove_placed(&path);
-            }
+            crate::code::remove_unclaimed(&path, || {
+                crate::store::file_in_use(c.connection(), &path)
+            })?;
         }
         Ok(())
     }
@@ -1230,12 +1231,13 @@ impl RelayCore {
         );
         let conversation = group_conversation(id);
         // A copy kept with the conversation, so it still opens here once
-        // the picked file is gone; a larger one opens where it is.
-        let kept = path
-            .is_file()
-            .then(|| self.peer_logs.get(&conversation).ok())
-            .flatten()
-            .and_then(|log| log.keep(path, &attachment.id));
+        // the picked file is gone; a larger one opens where it is. Either
+        // only while its bytes are what the attachment id names.
+        let kept = self
+            .peer_logs
+            .get(&conversation)
+            .ok()
+            .and_then(|log| log.sent_copy(path, &attachment.id));
         let message = Message {
             id: hex(&new_id()),
             author: self.identity().name,
@@ -1245,7 +1247,7 @@ impl RelayCore {
         };
         let copies = FileCopies {
             ids: ids.clone(),
-            path: kept.or_else(|| Some(path.to_path_buf())),
+            path: kept,
             payload: Payload::group_file(id, &message.id, &offer),
         };
         match self.queue_group_copies(id, message, Some(copies)).await {
@@ -2248,6 +2250,36 @@ mod tests {
         assert!(r.not_in_group(&message, "b"));
         assert!(r.not_in_group(&file, "b"));
         assert!(!r.not_in_group(&Payload::GroupUpdate { group: g }, "b"));
+        assert!(!r.not_in_group(&Payload::GroupLeave { group: id }, "b"));
+    }
+
+    /// What was queued before this device left a group isn't sent after:
+    /// it sends nothing more there. Its leave still goes.
+    #[test]
+    fn a_copy_queued_before_this_device_left_isnt_sent() {
+        let mut r = paired_with_admin();
+        let g = group("a", &["a", "b", "me"], 1);
+        let id = g.id.clone();
+        take(&mut r, "me", "a", GroupItem::Update(g)).unwrap();
+        let message = Payload::GroupMessage {
+            group: id.clone(),
+            id: "m".into(),
+            body: "hi".into(),
+            reply_to: None,
+        };
+        let file = Payload::GroupFile {
+            group: id.clone(),
+            id: "p".into(),
+            hash: "02".repeat(32),
+            collection: false,
+            name: "beach.jpg".into(),
+            size: 18,
+            hashes: vec!["02".repeat(32)],
+        };
+        assert!(!r.not_in_group(&message, "b"));
+        r.groups[0].left = true;
+        assert!(r.not_in_group(&message, "b"));
+        assert!(r.not_in_group(&file, "b"));
         assert!(!r.not_in_group(&Payload::GroupLeave { group: id }, "b"));
     }
 
