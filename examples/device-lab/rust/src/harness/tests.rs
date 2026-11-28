@@ -3504,4 +3504,17 @@ fn python_cant_change_the_harnesss_own_records() {
     let moved = lab.execute(&call(r#"{"tool": "run_python", "path": "move.py"}"#));
     assert!(!moved.ok, "{}", moved.text);
     assert!(!root.join(".harness/settings.json").exists());
+    // Not through a descriptor for .harness or the project folder either.
+    for (name, body) in [
+        ("fd.py", "import os\nopen('s.json', 'w').write('x')\nfd = os.open('.harness', os.O_RDONLY)\nos.replace('s.json', 'settings.json', dst_dir_fd=fd)\n"),
+        ("root.py", "import os\nfd = os.open('.', os.O_RDONLY)\nos.open('.harness/settings.json', os.O_WRONLY | os.O_CREAT, dir_fd=fd)\n"),
+    ] {
+        lab.execute(&call(&format!(
+            r#"{{"tool": "write_file", "path": "{name}", "content": {}}}"#,
+            serde_json::to_string(body).unwrap()
+        )));
+        let out = lab.execute(&call(&format!(r#"{{"tool": "run_python", "path": "{name}"}}"#)));
+        assert!(!out.ok && out.text.contains("Bonsai Harness"), "{name}: {}", out.text);
+        assert!(!root.join(".harness/settings.json").exists(), "{name}");
+    }
 }

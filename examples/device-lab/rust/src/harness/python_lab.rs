@@ -1305,6 +1305,17 @@ if _guard is None:
         if any(full == h or full.startswith(h + os.sep) for h in _s.get('hidden', [])):
             return False
         return any(full == r or full.startswith(r + os.sep) for r in _s['roots'])
+    def _holds_records(path, _s=_guard.state):
+        # A folder that is .harness, inside it, or holds it (the project
+        # folder and its parents): a descriptor for it would let a
+        # descriptor-relative call reach .harness past the path checks.
+        try:
+            full = os.path.realpath(os.fsdecode(path))
+        except Exception:
+            return True
+        if not os.path.isdir(full):
+            return False
+        return any(full == h or full.startswith(h + os.sep) or h.startswith(full + os.sep) for h in _s.get('hidden', []))
     def _hook(event, args, _s=_guard.state):
         if not _s['active']:
             return
@@ -1313,12 +1324,16 @@ if _guard is None:
             writes = (mode is not None and any(c in mode for c in 'wax+')) or (mode is None and flags and flags & _WRITE_FLAGS)
             if writes and isinstance(path, (str, bytes, os.PathLike)) and not _inside(path):
                 raise PermissionError(f'Bonsai Harness: writing outside the project is not allowed ({path})')
+            if mode is None and isinstance(path, (str, bytes, os.PathLike)) and _holds_records(path):
+                raise PermissionError(f'Bonsai Harness: opening the project folder itself is not allowed ({path})')
         elif event in ('os.symlink', 'os.link'):
             raise PermissionError('Bonsai Harness: making links is not allowed')
         elif event in ('os.remove', 'os.rmdir', 'shutil.rmtree', 'os.rename', 'os.replace'):
             for path in args[:2]:
                 if isinstance(path, (str, bytes, os.PathLike)) and not _inside(path):
                     raise PermissionError(f'Bonsai Harness: changing files outside the project is not allowed ({path})')
+            if event in ('os.rename', 'os.replace') and any(fd is not None for fd in args[2:4]):
+                raise PermissionError('Bonsai Harness: renaming relative to a folder descriptor is not allowed')
         elif event in ('socket.connect', 'socket.getaddrinfo') and not _s['network']:
             raise PermissionError('Bonsai Harness: the network is off for this project')
         elif event in ('subprocess.Popen', 'os.system', 'os.exec', 'os.posix_spawn', 'os.fork', 'os.spawn'):
