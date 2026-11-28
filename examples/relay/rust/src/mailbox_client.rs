@@ -199,9 +199,13 @@ fn passes(core: &RelayCore, me: &SecretKey) -> (Vec<[u8; 32]>, Vec<[u8; 32]>) {
             gone.push(digest);
         }
     }
-    // Group contacts may leave group items while a group holds them.
+    // Group contacts may leave group items while a group holds them; a
+    // former one's pass is taken back (one paired since is counted above).
     let record = core.record.get();
     for d in &record.group_contacts.list {
+        if record.devices.get(&d.endpoint_id).is_some() {
+            continue;
+        }
         let Ok(peer) = d.endpoint_id.parse::<PublicKey>() else {
             continue;
         };

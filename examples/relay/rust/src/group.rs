@@ -241,7 +241,7 @@ impl Record {
     }
 
     /// A group contact was reached, or said where it can be reached and
-    /// gave its mailbox. Contacts no group holds any more are dropped.
+    /// gave its mailbox.
     pub(crate) fn group_contact_met(
         &mut self,
         endpoint_id: &str,
@@ -251,16 +251,8 @@ impl Record {
         mailbox: Option<crate::mailbox::PeerMailbox>,
         now_ms: i64,
     ) {
-        let stale: Vec<String> = self
-            .group_contacts
-            .list
-            .iter()
-            .map(|d| d.endpoint_id.clone())
-            .filter(|id| !self.is_group_contact(id))
-            .collect();
-        self.group_contacts
-            .list
-            .retain(|d| !stale.contains(&d.endpoint_id));
+        // Former contacts stay listed (a few at most): the mailbox
+        // collector takes their deposit passes back on every round.
         if self.group_contacts.get(endpoint_id).is_none() {
             let Some(fresh) = self.group_contact(endpoint_id) else {
                 return;
@@ -512,10 +504,13 @@ impl Record {
 }
 
 impl Record {
-    /// Whether a copy of group `group` waits for `to` in the outbox.
-    fn pending_group_update(&self, group: &str, to: &str) -> bool {
+    /// Whether a copy of version `version` of group `group` waits for
+    /// `to` in the outbox (an older one doesn't count).
+    fn pending_group_update(&self, group: &str, version: u64, to: &str) -> bool {
         self.deliveries.iter().any(|d| {
-            d.to == to && matches!(&d.payload, Payload::GroupUpdate { group: g } if g.id == group)
+            d.to == to
+                && matches!(&d.payload, Payload::GroupUpdate { group: g }
+                    if g.id == group && g.version == version)
         })
     }
 
@@ -885,7 +880,7 @@ impl RelayCore {
                     if g.admin == me {
                         let g = g.clone();
                         for to in recipients.iter().filter(|to| g.behind.contains(to)) {
-                            if r.pending_group_update(&g.id, to) {
+                            if r.pending_group_update(&g.id, g.version, to) {
                                 continue;
                             }
                             r.queue_message(
@@ -1566,7 +1561,8 @@ mod tests {
         )
         .unwrap();
         assert!(r.is_group_contact("b"));
-        let made_up = group("b", &["b", "me", "stranger"], 1);
+        let mut made_up = group("b", &["b", "me", "stranger"], 1);
+        made_up.id = "fedcba9876543210fedcba9876543210".into();
         assert!(take(&mut r, "me", "b", GroupItem::Update(made_up)).is_err());
         assert_eq!(r.groups.len(), 1);
         assert!(!r.is_group_contact("stranger"));
