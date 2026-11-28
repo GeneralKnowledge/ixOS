@@ -1098,8 +1098,16 @@ fn group_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
         }
         [verb, which] if verb == "leave" => {
             let g = find_group(core, which)?;
+            let next = g
+                .is_admin
+                .then(|| g.members.iter().find(|m| !m.is_me))
+                .flatten()
+                .map(|m| m.name.clone());
             block_on(core.leave_group(g.id)).map_err(err)?;
-            Ok(format!("Left {}.\n", g.name))
+            Ok(match next {
+                Some(next) => format!("Left {}; {next} is its admin now.\n", g.name),
+                None => format!("Left {}.\n", g.name),
+            })
         }
         [verb, which, text @ ..] if verb == "send" && !text.is_empty() => {
             let g = find_group(core, which)?;

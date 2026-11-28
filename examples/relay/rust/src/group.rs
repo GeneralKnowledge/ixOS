@@ -330,9 +330,6 @@ impl Record {
             }
             GroupItem::Update(update) => {
                 let update = update.checked()?;
-                if from != update.admin {
-                    return refuse("Only the group's admin changes it");
-                }
                 let mine = update.member(me).is_some();
                 let paired = self
                     .devices
@@ -341,14 +338,17 @@ impl Record {
                 let id = update.id.clone();
                 match self.group_mut(&update.id) {
                     Some(g) => {
-                        if g.admin != from {
-                            return refuse("Only the group's admin changes it");
-                        }
-                        if update.version < g.version {
+                        if update.version < g.version && from == update.admin {
                             // Older, arriving late (by mailbox, say): it
                             // may explain a message held before the
                             // version this device has left its sender out.
+                            // (Its admin may have handed over since.)
                             return self.release_held(c, &id, Some(&update.members));
+                        }
+                        // The admin as this device has it: an admin
+                        // leaving names the next one in the same update.
+                        if g.admin != from {
+                            return refuse("Only the group's admin changes it");
                         }
                         if update.version == g.version {
                             // Already here: a retry.
@@ -376,6 +376,10 @@ impl Record {
                     // Not added, or already removed before it arrived:
                     // nothing to keep.
                     None if !mine => {}
+                    // New here: it must come from the admin it names.
+                    None if from != update.admin => {
+                        return refuse("Only the group's admin changes it");
+                    }
                     // A group is new here only from a device paired here:
                     // a group contact can't make itself an admin and bring
                     // others in as contacts.
@@ -755,16 +759,25 @@ impl RelayCore {
 
     /// Leaves the group: every other member is told, and this device
     /// sends and takes nothing more in it. Its conversation stays.
+    ///
+    /// The admin leaving hands the group to the member after it in the
+    /// list (the longest in the group): one update, a version on, with
+    /// that member as admin and this device gone, so the group keeps
+    /// someone who can add, remove and rename.
     pub async fn leave_group(&self, id: String) -> Result<(), RelayError> {
         let me = self.me().await?;
-        let others: Vec<String> = {
+        let (others, handed) = {
             let record = self.record.get();
             let g = record.group(&id).ok_or_else(|| no_group(&id))?;
             if g.left {
                 return Ok(());
             }
-            reachable_members(&record, g, &me)
+            (reachable_members(&record, g, &me), handed_over(g, &me))
         };
+        if let Some(group) = handed {
+            self.change_group(group, Vec::new(), &me).await?;
+            return Ok(());
+        }
         let group = id.clone();
         self.rt
             .command("leave-group", move |state| {
@@ -1075,6 +1088,23 @@ impl RelayCore {
     }
 }
 
+/// The group as its admin `me` leaves it: the next member is admin, `me`
+/// is gone, one version on, and here it is left. `None` when `me` isn't
+/// the admin, or is its only member.
+fn handed_over(g: &SavedGroup, me: &str) -> Option<SavedGroup> {
+    if g.admin != me {
+        return None;
+    }
+    let next = g.others(me).next()?.endpoint_id.clone();
+    let mut group = g.clone();
+    group.members.retain(|m| m.endpoint_id != me);
+    group.admin = next;
+    group.version += 1;
+    group.left = true;
+    group.left_by_me = true;
+    Some(group)
+}
+
 fn no_group(id: &str) -> RelayError {
     RelayError::Declined {
         reason: format!("No group {id} on this device"),
@@ -1298,6 +1328,13 @@ mod tests {
         }
     }
 
+    impl SavedGroup {
+        fn renamed(mut self, name: &str) -> Self {
+            self.name = name.into();
+            self
+        }
+    }
+
     fn take(r: &mut Record, me: &str, from: &str, item: GroupItem) -> Result<(), RelayError> {
         let store = crate::store::Store::in_memory();
         store.write(|c| {
@@ -1351,6 +1388,58 @@ mod tests {
         )
         .unwrap();
         assert!(r.groups[0].left);
+    }
+
+    #[test]
+    fn an_admin_leaving_hands_the_group_to_the_next_member() {
+        let g = group("a", &["a", "b", "me"], 3);
+        // Only the admin hands over; a lone admin just leaves.
+        assert!(handed_over(&g, "b").is_none());
+        assert!(handed_over(&group("a", &["a"], 1), "a").is_none());
+        let handed = handed_over(&g, "a").unwrap();
+        assert_eq!(handed.admin, "b");
+        assert_eq!(handed.version, 4);
+        assert!(handed.member("a").is_none());
+        assert!(handed.left && handed.left_by_me);
+        assert!(!handed.shared().left);
+
+        let mut r = paired_with_admin();
+        take(&mut r, "me", "a", GroupItem::Update(g)).unwrap();
+        // The update comes from the old admin, naming the new one.
+        take(&mut r, "me", "a", GroupItem::Update(handed.shared())).unwrap();
+        assert_eq!(r.groups[0].admin, "b");
+        assert!(!r.groups[0].left);
+        assert!(r.groups[0].removed_at.contains_key("a"));
+        // From now on the new admin changes it, and the old one can't.
+        assert!(take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("a", &["a", "b", "me"], 5))
+        )
+        .is_err());
+        take(
+            &mut r,
+            "me",
+            "b",
+            GroupItem::Update(group("b", &["b", "me"], 5).renamed("Home")),
+        )
+        .unwrap();
+        assert_eq!(r.groups[0].name, "Home");
+    }
+
+    #[test]
+    fn a_new_group_comes_only_from_the_admin_it_names() {
+        let mut r = paired_with_admin();
+        r.devices.trust("b", "B", 1);
+        assert!(take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("b", &["b", "me"], 2))
+        )
+        .is_err());
+        assert!(r.groups.is_empty());
     }
 
     #[test]

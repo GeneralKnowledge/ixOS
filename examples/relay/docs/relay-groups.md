@@ -70,7 +70,7 @@ the same on every member's device:
 |---|---|
 | `id` | 16 random bytes, chosen by the creator; the conversation is `group:<hex>` |
 | `name` | Shown in Chats; the admin can rename it |
-| `admin` | The endpoint id of the device that created it |
+| `admin` | The endpoint id of the device that changes it: its creator, until that one leaves |
 | `members` | Endpoint id and display name of each member, the admin included |
 | `version` | Raised by one on every change; a member keeps the highest version it was sent |
 
@@ -79,6 +79,14 @@ Only the admin changes the group: it sends the whole record, as
 renames. A member accepts an update only from the admin, and only with a
 higher version than it has. A member can always leave: it tells everyone,
 and the admin's next update leaves it out.
+
+**The admin leaving.** So a group always has someone who can add, remove
+and rename, the admin's Leave Group hands it on: one update, a version
+on, naming the next member in the list (the one in the group longest) as
+admin and leaving the old admin out. Members take it because it comes
+from the admin they have; after it, only the new admin's updates count.
+A group new to a device must come from the admin it names. Leave Group
+on the iPhone says who becomes admin. A lone admin just leaves.
 
 **Who can be added.** The admin picks members from its own trusted people
 and devices, so every member was paired with the admin by word code.
