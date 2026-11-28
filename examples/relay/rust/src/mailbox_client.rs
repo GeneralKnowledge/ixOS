@@ -244,6 +244,9 @@ impl RelayCore {
         }
         let mailbox = {
             let record = self.record.get();
+            if record.not_in_group(&d.payload, &d.to) {
+                return Err("that device is no longer in the group".into());
+            }
             record
                 .devices
                 .get(&d.to)
@@ -558,7 +561,7 @@ impl RelayCore {
         let name =
             crate::device::clean_offered_name(name, if collection { "folder" } else { "file" });
         let path = match self.place_posted(hash, collection, &name, blobs).await {
-            Ok(path) => path,
+            Ok((path, _)) => path,
             Err(taken) => return taken,
         };
         let from = from.to_string();
@@ -620,8 +623,8 @@ impl RelayCore {
         }
         let name =
             crate::device::clean_offered_name(&name, if collection { "folder" } else { "file" });
-        let path = match self.place_posted(hash, collection, &name, blobs).await {
-            Ok(path) => path,
+        let (path, created) = match self.place_posted(hash, collection, &name, blobs).await {
+            Ok(placed) => placed,
             Err(taken) => return taken,
         };
         let size = crate::code_send::items_in(std::slice::from_ref(&path))
@@ -637,35 +640,44 @@ impl RelayCore {
                 size,
             ),
             path: path.clone(),
+            created,
         };
         let from = from.to_string();
         let taken = tokio::task::spawn_blocking(move || host.group(&from, item)).await;
+        // Only what this attempt saved goes: a file that was here already
+        // may be another attachment's.
+        let undo = || {
+            if created {
+                crate::device::remove_placed(&path);
+            }
+        };
         match taken {
             Ok(Ok(())) => Taken::Saved,
             Ok(Err(crate::model::RelayError::Declined { reason })) => {
-                crate::device::remove_placed(&path);
+                undo();
                 forge_runtime::logging::info!(
                     "relay: a group file from the mailbox wasn't taken: {reason}"
                 );
                 Taken::Dropped
             }
             _ => {
-                crate::device::remove_placed(&path);
+                undo();
                 Taken::Retry
             }
         }
     }
 
     /// Stores a mailbox item's blobs (each named by its own hash) and
-    /// places the content `hash` names in the received folder as `name`;
-    /// or what becomes of the item when that fails.
+    /// places the content `hash` names in the received folder as `name`
+    /// (where, and whether this placed it: see [`crate::code::place`]); or
+    /// what becomes of the item when that fails.
     async fn place_posted(
         &self,
         hash: [u8; 32],
         collection: bool,
         name: &str,
         blobs: Vec<serde_bytes::ByteBuf>,
-    ) -> Result<std::path::PathBuf, Taken> {
+    ) -> Result<(std::path::PathBuf, bool), Taken> {
         use crate::device::DeviceInbound as _;
         let host = crate::CoreDevices {
             core: self.me.clone(),
@@ -705,7 +717,7 @@ impl RelayCore {
         crate::code::release(&node, root).await;
         drop(added);
         match placed {
-            Ok(path) => Ok(path),
+            Ok(placed) => Ok(placed),
             // Not all of it came (a blob missing or not what it claimed):
             // never better on a later round.
             Err(e) if matches!(complete, Ok(false)) => {
