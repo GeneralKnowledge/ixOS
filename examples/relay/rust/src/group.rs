@@ -293,6 +293,22 @@ impl Record {
                     .then(|| self.group_contacts.get(to).cloned())
                     .flatten()
             }
+            // A handover still owed after the group was deleted here (queued
+            // as this device left, or passed on after): to a member the
+            // handover itself names.
+            Payload::GroupUpdate { group: sent }
+                if self.devices.get(to).is_none()
+                    && self.group(&sent.id).is_none()
+                    && self.deleted_groups.contains(&sent.id) =>
+            {
+                let name = sent.member(to)?.name.clone();
+                if let Some(known) = self.group_contacts.get(to) {
+                    return Some(known.clone());
+                }
+                let mut fresh = crate::trust::Devices::default();
+                fresh.trust(to, &name, 0);
+                fresh.list.pop()
+            }
             Payload::GroupLeave { group } if self.devices.get(to).is_none() => {
                 let name = self.group(group)?.member(to)?.name.clone();
                 if let Some(known) = self.group_contacts.get(to) {
@@ -400,6 +416,37 @@ impl Record {
             // Deleted here: taken, so the sender stops, and dropped, so a
             // late update (from a mailbox, say) doesn't bring it back. A
             // file saved for it goes, unless it was here already.
+            //
+            // But a handover to this device that crossed its leaving (from
+            // a device it knows) is passed on, as `hand_on_if_left` would
+            // have: the group must keep an admin that is in it.
+            if let GroupItem::Update(update) = &item {
+                let known = self
+                    .devices
+                    .get(from)
+                    .is_some_and(|d| d.trust == SavedTrust::Trusted)
+                    || self.group_contacts.get(from).is_some();
+                if known && update.member(me).is_some() {
+                    if let Some(handed) = handed_over(update, me) {
+                        for member in handed.others(me) {
+                            let trusted_or_unpaired = self
+                                .devices
+                                .get(&member.endpoint_id)
+                                .is_none_or(|d| d.trust == SavedTrust::Trusted);
+                            if trusted_or_unpaired {
+                                self.queue_message(
+                                    &new_id(),
+                                    &member.endpoint_id,
+                                    Payload::GroupUpdate {
+                                        group: handed.shared(),
+                                    },
+                                    now_ms(),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
             if let GroupItem::File {
                 path,
                 created: true,
@@ -1242,8 +1289,20 @@ impl RelayCore {
         // else names stays; so does what is left in the group's own folder.
         let mut left = Vec::new();
         let mut dirs = Vec::new();
+        // Checked resolved, so a path that names one of these folders but
+        // leads out of it (`..`, a link) is left alone; the path itself is
+        // kept as saved, to match what still names it.
+        let resolved: Vec<PathBuf> = ours
+            .iter()
+            .map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone()))
+            .collect();
         for path in files {
-            if !ours.iter().any(|root| path.starts_with(root)) || !path.exists() {
+            let Ok(real) = std::fs::canonicalize(&path) else {
+                continue;
+            };
+            if !ours.iter().any(|root| path.starts_with(root))
+                || !resolved.iter().any(|root| real.starts_with(root))
+            {
                 continue;
             }
             if path.is_dir() {
@@ -2353,6 +2412,52 @@ mod tests {
         let g = &r.groups[0];
         assert_eq!(g.version, 3);
         assert!(!g.left && !g.left_by_me);
+    }
+
+    #[test]
+    fn a_handover_that_crosses_a_delete_is_still_handed_on() {
+        // This device left and deleted the group; a's handover to it
+        // crossed that. It is passed on to c (unpaired, routed by the
+        // handover itself), and the group stays deleted.
+        let mut r = paired_with_admin();
+        r.deleted_groups.push(group("a", &[], 1).id);
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("me", &["me", "c"], 2)),
+        )
+        .unwrap();
+        assert!(r.groups.is_empty());
+        let sent: Vec<_> = r
+            .deliveries
+            .iter()
+            .filter_map(|d| match &d.payload {
+                Payload::GroupUpdate { group } => Some((d.to.clone(), group.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sent.len(), 1);
+        let (to, handed) = &sent[0];
+        assert_eq!(
+            (to.as_str(), handed.admin.as_str(), handed.version),
+            ("c", "c", 3)
+        );
+        let payload = Payload::GroupUpdate {
+            group: handed.clone(),
+        };
+        assert!(r.group_recipient(&payload, "c").is_some());
+        // Not to a device the handover doesn't name.
+        assert!(r.group_recipient(&payload, "x").is_none());
+        // A rename (not a handover) is dropped as before.
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("a", &["a", "c"], 4).renamed("New")),
+        )
+        .unwrap();
+        assert_eq!(r.deliveries.len(), 1);
     }
 
     #[test]
