@@ -1090,6 +1090,82 @@ impl RelayCore {
     ) -> Result<crate::device_chat::PeerRepo, RelayError> {
         crate::device_chat::PeerRepo::new(self, endpoint_id)
     }
+
+    /// Stores the content of `attachment`, one of ours in conversation
+    /// `key` (a device's endpoint id or a group's conversation id), for a
+    /// retry, held by the tag of each delivery id in `ids`. Its tags went
+    /// when its last copy ended, so the store may have cleaned it up: one
+    /// file is taken from the store while it still holds it whole, and
+    /// otherwise imported again from where the conversation keeps it (the
+    /// copy kept when it was sent, or the file or folder that was sent).
+    /// Its BLAKE3 hash must still be the attachment's id, so what goes is
+    /// what the conversation shows.
+    pub(crate) async fn restore_attachment(
+        &self,
+        key: &str,
+        attachment: &chat_core::Attachment,
+        ids: &[[u8; 16]],
+    ) -> Result<Offer, RelayError> {
+        let gone = || RelayError::File {
+            reason: format!("{} is no longer on this device", attachment.name),
+        };
+        let expected = parse_hash(&attachment.id).ok_or_else(gone)?;
+        let folder = attachment.mime == crate::device_chat::FOLDER_MIME;
+        let local = self.peer_logs.get(key)?.file(&attachment.id);
+        let name = attachment.name.clone();
+        let names: Vec<String> = ids.iter().map(|id| tag_name(&hex(id))).collect();
+        let node = self.node().await?;
+        let offer = code::TOKIO
+            .spawn(async move {
+                let tags = node.store.tags();
+                let content = if folder {
+                    HashAndFormat::hash_seq(expected)
+                } else {
+                    HashAndFormat::raw(expected)
+                };
+                let tag_all = || async {
+                    for name in &names {
+                        tags.set(name.clone(), content)
+                            .await
+                            .map_err(crate::node::file_error)?;
+                    }
+                    Ok::<_, RelayError>(())
+                };
+                if !folder {
+                    // Tagged before it is looked at, so the store can't
+                    // clean it up in between.
+                    tag_all().await?;
+                    if let Ok(iroh_blobs::api::blobs::BlobStatus::Complete { size }) =
+                        node.store.blobs().status(expected).await
+                    {
+                        return Ok(Some(Offer {
+                            hash: expected,
+                            collection: false,
+                            size,
+                            name,
+                            hashes: HashSet::from([expected]),
+                        }));
+                    }
+                }
+                if let Some(path) = local {
+                    // The temporary tags hold it until the named ones do.
+                    let prepared = crate::code_send::prepare(&[path], name, &node, true).await;
+                    if let Ok((offer, _temporary)) = prepared {
+                        if offer.hash == expected && offer.collection == folder {
+                            tag_all().await?;
+                            return Ok(Some(offer));
+                        }
+                    }
+                }
+                for name in &names {
+                    let _ = tags.delete(name.clone()).await;
+                }
+                Ok::<_, RelayError>(None)
+            })
+            .await
+            .unwrap_or_else(|e| Err(code::connection(e)))?;
+        offer.ok_or_else(gone)
+    }
 }
 
 #[doc(hidden)]

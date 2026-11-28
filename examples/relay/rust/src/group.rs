@@ -1225,8 +1225,9 @@ impl RelayCore {
         }
     }
 
-    /// Lets go of the tags of delivery ids that weren't used.
-    async fn let_go_tags(&self, ids: &[[u8; 16]]) {
+    /// Lets go of the tags of delivery ids that weren't used (a group
+    /// file's copies, or a retried file's).
+    pub(crate) async fn let_go_tags(&self, ids: &[[u8; 16]]) {
         if ids.is_empty() {
             return;
         }
@@ -1240,12 +1241,69 @@ impl RelayCore {
                 if let Ok(node) = node.get().await {
                     for name in names {
                         if let Err(err) = node.store.tags().delete(name).await {
-                            log::warn!("relay couldn't let go of a group file's copy: {err}");
+                            log::warn!("relay couldn't let go of a file's copy: {err}");
                         }
                     }
                 }
             })
             .await;
+    }
+
+    /// Sends our photo or file `message_id` in group `id` again after it
+    /// failed, to the members that don't have it, as a failed text
+    /// message is sent again ([`queue_group_message`](Self::queue_group_message)):
+    /// its content back in the blob store
+    /// ([`restore_attachment`](RelayCore::restore_attachment)), one tag
+    /// for each copy. A member keeps it once, by its message id. One that
+    /// isn't Failed comes back as it is.
+    pub(crate) async fn retry_group_files(
+        &self,
+        id: &str,
+        message_id: &str,
+    ) -> Result<Message, RelayError> {
+        let conversation = group_conversation(id);
+        let message = self
+            .peer_logs
+            .get(&conversation)?
+            .get(message_id)?
+            .ok_or_else(|| RelayError::File {
+                reason: "that message is no longer here".into(),
+            })?;
+        let ([attachment], true) = (message.attachments.as_slice(), message.author_id == ME) else {
+            return Err(RelayError::File {
+                reason: "only our own files can be sent again".into(),
+            });
+        };
+        let attachment = attachment.clone();
+        if message.status != MessageStatus::Failed {
+            return Ok(message);
+        }
+        let members = self
+            .record
+            .get()
+            .group(id)
+            .ok_or_else(|| no_group(id))?
+            .members
+            .len();
+        let ids: Vec<[u8; 16]> = (0..members).map(|_| new_id()).collect();
+        let offer = self
+            .restore_attachment(&conversation, &attachment, &ids)
+            .await?;
+        let copies = FileCopies {
+            ids: ids.clone(),
+            path: None,
+            payload: Payload::group_file(id, message_id, &offer),
+        };
+        match self.queue_group_copies(id, message, Some(copies)).await {
+            Ok((message, _, unused)) => {
+                self.let_go_tags(&unused).await;
+                Ok(message)
+            }
+            Err(err) => {
+                self.let_go_tags(&ids).await;
+                Err(err)
+            }
+        }
     }
 
     /// The group `id` and this device's endpoint id, when this device is
