@@ -1315,7 +1315,8 @@ if _guard is None:
             return True
         if not os.path.isdir(full):
             return False
-        return any(full == h or full.startswith(h + os.sep) or h.startswith(full + os.sep) for h in _s.get('hidden', []))
+        prefix = full.rstrip(os.sep) + os.sep
+        return any(full == h or full.startswith(h + os.sep) or h.startswith(prefix) for h in _s.get('hidden', []))
     def _hook(event, args, _s=_guard.state):
         if not _s['active']:
             return
@@ -1332,7 +1333,7 @@ if _guard is None:
             for path in args[:2]:
                 if isinstance(path, (str, bytes, os.PathLike)) and not _inside(path):
                     raise PermissionError(f'Bonsai Harness: changing files outside the project is not allowed ({path})')
-            if event in ('os.rename', 'os.replace') and any(fd is not None for fd in args[2:4]):
+            if event in ('os.rename', 'os.replace') and any(fd not in (None, -1) for fd in args[2:4]):
                 raise PermissionError('Bonsai Harness: renaming relative to a folder descriptor is not allowed')
         elif event in ('socket.connect', 'socket.getaddrinfo') and not _s['network']:
             raise PermissionError('Bonsai Harness: the network is off for this project')
