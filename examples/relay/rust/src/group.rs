@@ -252,9 +252,14 @@ impl Record {
             }
             // The admin's handover as it leaves: to the members it hands
             // the group to, though leaving made them no longer contacts.
+            // Only the handover itself (the version this device left at)
+            // and only to a member it hands the group to: not an older
+            // update still queued for someone removed before.
             Payload::GroupUpdate { group: sent }
                 if self.devices.get(to).is_none()
-                    && self.group(&sent.id).is_some_and(|g| g.left_by_me) =>
+                    && self.group(&sent.id).is_some_and(|g| {
+                        g.left_by_me && g.version == sent.version && g.member(to).is_some()
+                    }) =>
             {
                 let name = sent.member(to)?.name.clone();
                 if let Some(known) = self.group_contacts.get(to) {
@@ -1221,8 +1226,9 @@ fn handed_over(g: &SavedGroup, me: &str) -> Option<SavedGroup> {
 }
 
 /// Keeps `update` from `from` waiting for a handover, at most
-/// `MOST_WAITING`: when full, the lowest version goes, so a newer
-/// handover is never pushed out by older updates that came after it.
+/// `MOST_WAITING`. An update is the whole group, so skipping one in
+/// between loses nothing, except a handover, which the chain needs: when
+/// full, the lowest ordinary update goes first, then the lowest handover.
 fn wait_for_handover(waiting: &mut Vec<(String, SavedGroup)>, from: &str, update: SavedGroup) {
     if waiting
         .iter()
@@ -1235,7 +1241,7 @@ fn wait_for_handover(waiting: &mut Vec<(String, SavedGroup)>, from: &str, update
         if let Some(lowest) = waiting
             .iter()
             .enumerate()
-            .min_by_key(|(_, (_, u))| u.version)
+            .min_by_key(|(_, (f, u))| (u.admin != *f, u.version))
             .map(|(i, _)| i)
         {
             waiting.remove(lowest);
@@ -1630,6 +1636,43 @@ mod tests {
     }
 
     #[test]
+    fn a_long_run_of_updates_before_the_handover_still_ends_on_the_newest() {
+        let mut r = paired_with_admin();
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("a", &["a", "b", "me"], 1)),
+        )
+        .unwrap();
+        // b's own updates v3..v11 (renames, say) and its handover to this
+        // device at v12 all come before a's handover to b at v2.
+        for v in 3..=11 {
+            let mut u = group("b", &["b", "me"], v);
+            u.name = format!("v{v}");
+            take(&mut r, "me", "b", GroupItem::Update(u)).unwrap();
+        }
+        take(
+            &mut r,
+            "me",
+            "b",
+            GroupItem::Update(group("me", &["me"], 12)),
+        )
+        .unwrap();
+        assert!(r.groups[0].waiting.len() <= MOST_WAITING);
+        take(
+            &mut r,
+            "me",
+            "a",
+            GroupItem::Update(group("b", &["b", "me"], 2)),
+        )
+        .unwrap();
+        let g = &r.groups[0];
+        assert_eq!((g.admin.as_str(), g.version), ("me", 12));
+        assert!(g.waiting.is_empty());
+    }
+
+    #[test]
     fn a_full_wait_list_keeps_the_newest_handover() {
         let mut waiting = Vec::new();
         wait_for_handover(&mut waiting, "b", group("c", &["c", "me"], 11));
@@ -1935,6 +1978,12 @@ mod tests {
         };
         assert!(r.group_recipient(&update, "c").is_some());
         assert!(r.group_recipient(&update, "stranger").is_none());
+        // An older update still queued, to someone removed before: no.
+        let older = Payload::GroupUpdate {
+            group: group("me", &["me", "b", "c", "d"], 1),
+        };
+        assert!(r.group_recipient(&older, "d").is_none());
+        assert!(r.group_recipient(&older, "c").is_none());
         // Not for a group it was removed from rather than left.
         r.groups[0].left_by_me = false;
         assert!(r.group_recipient(&update, "c").is_none());
