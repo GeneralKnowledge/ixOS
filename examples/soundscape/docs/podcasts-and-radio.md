@@ -279,6 +279,8 @@ next radio step, before P0.
    Rotate and tilt the map: pins still never sit on top of each other (grouping uses a flat projection).
 
 Phone, Reuben, 28 November (Device Lab with #471): "The radio map is looking good" (checks 1-4 in general).
+Phone, Reuben, 28 November 19:21 (Device Lab 1.29931554, with #473's screen-point grouping): "The map is looking
+good" (general; check 5's steps, including rotate and tilt, not reported one by one).
 
 ## Milestones
 
