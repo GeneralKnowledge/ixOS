@@ -448,9 +448,10 @@ fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
         ]
     );
     assert!(numnah
-        .prices_as_of
+        .price_note
         .as_deref()
-        .is_some_and(|t| t.starts_with("Prices as of ")));
+        .is_some_and(|t| t.starts_with("Prices last checked on ")
+            && t.ends_with("Confirm the current price on the store.")));
     // One typed product and one without a type: two groups, "More" last.
     let groups: Vec<_> = shown
         .product_groups
@@ -470,6 +471,6 @@ fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
     );
     assert_eq!(pick.price, None);
     assert!(!pick.sold_out && pick.image_paths.is_empty());
-    assert_eq!(pick.prices_as_of, None);
+    assert_eq!(pick.price_note, None);
     assert!(shown.hidden_prices >= 1);
 }

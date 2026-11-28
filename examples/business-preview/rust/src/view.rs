@@ -187,8 +187,9 @@ pub struct ProductView {
     /// The store's own grouping, such as "Saddle pads".
     pub product_type: Option<String>,
     pub variants: Vec<VariantView>,
-    /// "Prices as of 28 November 2026": when the shown prices were read.
-    pub prices_as_of: Option<String>,
+    /// "Prices last checked on 28 November 2026. Confirm the current price
+    /// on the store.": the preview is a snapshot, never a live catalogue.
+    pub price_note: Option<String>,
 }
 
 /// One option of a product: a size or colour.
@@ -752,13 +753,15 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
                 Some(p) if variant_prices.len() > 1 => Some(format!("from {p}")),
                 other => other,
             };
-            let prices_as_of = p
+            let price_note = p
                 .price
                 .as_ref()
                 .filter(|f| f.verified)
                 .and_then(|f| profile.sources.get(&f.source))
                 .and_then(|s| day_text(&s.fetched))
-                .map(|day| format!("Prices as of {day}"));
+                .map(|day| {
+                    format!("Prices last checked on {day}. Confirm the current price on the store.")
+                });
             ProductView {
                 name: p.name.value.clone(),
                 price,
@@ -772,7 +775,7 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
                 sold_out: p.available.as_ref().is_some_and(|a| !a.value),
                 product_type: p.product_type.as_ref().map(|t| t.value.clone()),
                 variants,
-                prices_as_of,
+                price_note,
             }
         })
         .collect::<Vec<_>>();

@@ -1716,9 +1716,10 @@ public struct ProductView: Equatable, Hashable {
     public var productType: String?
     public var variants: [VariantView]
     /**
-     * "Prices as of 28 November 2026": when the shown prices were read.
+     * "Prices last checked on 28 November 2026. Confirm the current price
+     * on the store.": the preview is a snapshot, never a live catalogue.
      */
-    public var pricesAsOf: String?
+    public var priceNote: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1740,8 +1741,9 @@ public struct ProductView: Equatable, Hashable {
          * The store's own grouping, such as "Saddle pads".
          */productType: String?, variants: [VariantView], 
         /**
-         * "Prices as of 28 November 2026": when the shown prices were read.
-         */pricesAsOf: String?) {
+         * "Prices last checked on 28 November 2026. Confirm the current price
+         * on the store.": the preview is a snapshot, never a live catalogue.
+         */priceNote: String?) {
         self.name = name
         self.price = price
         self.imagePaths = imagePaths
@@ -1750,7 +1752,7 @@ public struct ProductView: Equatable, Hashable {
         self.soldOut = soldOut
         self.productType = productType
         self.variants = variants
-        self.pricesAsOf = pricesAsOf
+        self.priceNote = priceNote
     }
 
     
@@ -1777,7 +1779,7 @@ public struct FfiConverterTypeProductView: FfiConverterRustBuffer {
                 soldOut: FfiConverterBool.read(from: &buf), 
                 productType: FfiConverterOptionString.read(from: &buf), 
                 variants: FfiConverterSequenceTypeVariantView.read(from: &buf), 
-                pricesAsOf: FfiConverterOptionString.read(from: &buf)
+                priceNote: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -1790,7 +1792,7 @@ public struct FfiConverterTypeProductView: FfiConverterRustBuffer {
         FfiConverterBool.write(value.soldOut, into: &buf)
         FfiConverterOptionString.write(value.productType, into: &buf)
         FfiConverterSequenceTypeVariantView.write(value.variants, into: &buf)
-        FfiConverterOptionString.write(value.pricesAsOf, into: &buf)
+        FfiConverterOptionString.write(value.priceNote, into: &buf)
     }
 }
 
