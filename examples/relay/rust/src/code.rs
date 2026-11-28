@@ -253,7 +253,7 @@ pub async fn receive(
     my_name: String,
     progress: Arc<CodeProgress>,
     stop: Arc<AtomicBool>,
-) -> Result<CodeReceipt, Failed> {
+) -> Result<(CodeReceipt, Claim), Failed> {
     let code = WordCode::parse(code)?;
     let sender: EndpointId = endpoint_id.parse().map_err(|_| RelayError::Unreachable {
         reason: "the sender's id is malformed".into(),
@@ -306,7 +306,7 @@ async fn run(
     my_name: &str,
     progress: &CodeProgress,
     offered: &std::sync::Mutex<Option<Offered>>,
-) -> Result<CodeReceipt, RelayError> {
+) -> Result<(CodeReceipt, Claim), RelayError> {
     let sender = target.id;
     let endpoint = &node.endpoint;
     let me = endpoint.id();
@@ -402,12 +402,14 @@ async fn run(
         let saved = match downloaded {
             Ok(()) => place(node, hash, collection, inbox, &name)
                 .await
-                .map(|(path, _, _)| path),
+                .map(|(path, _, claim)| (path, claim)),
             Err(e) => Err(e),
         };
         let _ = stop_ticks.send(());
         let mut send = ticker.await.map_err(connection)?;
-        let out = saved?;
+        // The claim goes back with the receipt, held until the history
+        // entry that names the file is saved.
+        let (out, claim) = saved?;
         release(node, hash).await;
         put(&mut send, b"done").await?;
         // Names last, once the transfer is safe: each side learns what the
@@ -418,7 +420,7 @@ async fn run(
         let _ = send.finish();
         let _ = tokio::time::timeout(Duration::from_secs(3), conn.closed()).await;
         let fetched = size.saturating_sub(already);
-        Ok(CodeReceipt {
+        let receipt = CodeReceipt {
             name,
             path: out.to_string_lossy().into_owned(),
             size,
@@ -431,7 +433,8 @@ async fn run(
             },
             sender_id: sender.to_string(),
             sender_name,
-        })
+        };
+        Ok((receipt, claim))
     }
     .await
 }
@@ -633,9 +636,15 @@ pub(crate) async fn place(
         Vec::new()
     };
     for candidate in names(inbox, name) {
-        if !candidate.exists() {
+        // Claimed before it is looked at, under the lock removal takes: a
+        // claimed file is never removed while its content is checked.
+        let (claim, there) = {
+            let mut map = saving();
+            let there = candidate.exists();
+            (Claim::take(&mut map, &candidate), there)
+        };
+        if !there {
             save(node, hash, collection, inbox, &candidate).await?;
-            let claim = Claim::take(&mut saving(), &candidate);
             return Ok((candidate, true, claim));
         }
         let same = {
@@ -655,22 +664,11 @@ pub(crate) async fn place(
             .unwrap_or(false)
         };
         if same {
-            // Claimed only while it is still there: a delivery that made
-            // it and gave up may have just removed it.
-            let claim = {
-                let mut map = saving();
-                candidate
-                    .exists()
-                    .then(|| Claim::take(&mut map, &candidate))
-            };
-            if let Some(claim) = claim {
-                log::info!("relay: received again, already saved");
-                return Ok((candidate, false, claim));
-            }
-            save(node, hash, collection, inbox, &candidate).await?;
-            let claim = Claim::take(&mut saving(), &candidate);
-            return Ok((candidate, true, claim));
+            log::info!("relay: received again, already saved");
+            return Ok((candidate, false, claim));
         }
+        // Other content: let go of it and try the next name.
+        drop(claim);
     }
     unreachable!("names() never ends")
 }

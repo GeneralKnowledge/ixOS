@@ -571,6 +571,13 @@ impl RelayCore {
             stop,
         )
         .await;
+        // The placed file's claim is held until its history entry is
+        // saved, so a group delivery that gives up meanwhile can't remove
+        // it.
+        let (result, claim) = match result {
+            Ok((receipt, claim)) => (Ok(receipt), Some(claim)),
+            Err(failed) => (Err(failed), None),
+        };
         if let Ok(receipt) = &result {
             self.after_code(receipt.sender_id.clone(), receipt.sender_name.clone())
                 .await;
@@ -605,6 +612,7 @@ impl RelayCore {
                 forge_runtime::logging::warn!("relay couldn't save a code receive: {err}");
             }
         }
+        drop(claim);
         result.map_err(|f| f.error)
     }
 

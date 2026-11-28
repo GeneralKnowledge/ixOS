@@ -867,8 +867,9 @@ pub(crate) fn file(c: &Connection, conversation: &str, id: &str) -> Option<PathB
     .map(PathBuf::from)
 }
 
-/// Whether a saved attachment, or a group message held here, names the
-/// file at `path`: a received file reused for another is removed only
+/// Whether a saved attachment, a group message held here, or a transfer in
+/// the history (a file received with a word code or from a device) names
+/// the file at `path`: a received file reused for another is removed only
 /// when none does.
 pub(crate) fn file_in_use(c: &Connection, path: &Path) -> Result<bool, RelayError> {
     let path = path.to_string_lossy();
@@ -880,14 +881,23 @@ pub(crate) fn file_in_use(c: &Connection, path: &Path) -> Result<bool, RelayErro
     if saved > 0 {
         return Ok(true);
     }
-    let mut statement = c.prepare("SELECT body FROM group_held")?;
-    let held = statement
-        .query_map([], |r| r.get::<_, String>(0))?
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(held.iter().any(|body| {
+    let bodies = |table: &str| -> Result<Vec<String>, RelayError> {
+        let mut statement = c.prepare(&format!("SELECT body FROM {table}"))?;
+        let bodies = statement
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(bodies)
+    };
+    let names = |body: &String, at: &dyn Fn(&serde_json::Value) -> Option<String>| {
         serde_json::from_str::<serde_json::Value>(body)
-            .is_ok_and(|v| v["path"].as_str() == Some(&*path))
-    }))
+            .is_ok_and(|v| at(&v).as_deref() == Some(&*path))
+    };
+    let held = |v: &serde_json::Value| v["path"].as_str().map(String::from);
+    if bodies("group_held")?.iter().any(|b| names(b, &held)) {
+        return Ok(true);
+    }
+    let history = |v: &serde_json::Value| v["item"]["File"]["file"].as_str().map(String::from);
+    Ok(bodies("history")?.iter().any(|b| names(b, &history)))
 }
 
 #[cfg(test)]
@@ -951,6 +961,32 @@ mod tests {
                 .unwrap()
         });
         assert_eq!(rows, 3);
+    }
+
+    /// A file a word-code receive saved in the history is in use: a
+    /// group delivery that placed the same file and gave up leaves it.
+    #[test]
+    fn a_file_the_history_names_is_in_use() {
+        let store = Store::in_memory();
+        let path = Path::new("/inbox/beach.jpg");
+        let other = Path::new("/inbox/other.jpg");
+        assert!(!store.read(|c| file_in_use(c, path)).unwrap());
+        let mut record = Record::default();
+        record.code_transfer(
+            false,
+            SavedItem::File {
+                name: "beach.jpg".into(),
+                size: 5,
+                file: Some(path.to_string_lossy().into_owned()),
+            },
+            SavedStatus::Done,
+            1,
+        );
+        store
+            .write(|c| save(c, &Record::default(), &record))
+            .unwrap();
+        assert!(store.read(|c| file_in_use(c, path)).unwrap());
+        assert!(!store.read(|c| file_in_use(c, other)).unwrap());
     }
 
     #[test]
