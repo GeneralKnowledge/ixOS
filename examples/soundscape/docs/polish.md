@@ -96,7 +96,8 @@ The base everything after builds on. Small, and visible on every screen.
 When the song changes, artwork, colour and words move together, so the screen changes rather than being
 replaced.
 
-- `SoundscapeMotion.songChange` (ForgeMotion `standard`; nil under Reduce Motion) drives all three.
+- `SoundscapeMotion.songChange` (ForgeMotion `standard`) drives all three. It stays on under Reduce Motion,
+  where the transition is opacity only, since a cross-fade isn't movement.
 - Now Playing: title and artist get `.id(current.id)` with `.transition(.opacity.combined(with:
   .offset(y: 6)))`, animated by `songChange`; the artwork keeps its cross-fade, now on the same animation;
   the palette keeps its slower 0.6 s ease (colour should trail slightly).

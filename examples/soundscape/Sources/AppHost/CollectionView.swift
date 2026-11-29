@@ -26,6 +26,7 @@ struct FavouriteButton: View {
             }
         }
         .tint(on ? .pink : nil)
+        .heartBounce(on: on)
         .accessibilityIdentifier(identifier)
     }
 }

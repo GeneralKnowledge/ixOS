@@ -683,8 +683,10 @@ public final class ListenModel {
     /// A song, album or artist (by library id) becomes a favourite, or stops being one.
     public func toggleFavourite(_ id: String) async {
         do {
-            collection = try await core.setFavourite(id: id, on: !isFavourite(id))
-            feedback.play(.success)
+            let on = !isFavourite(id)
+            collection = try await core.setFavourite(id: id, on: on)
+            // Something kept is a success; losing one isn't a reward.
+            if on { feedback.play(.success) }
         } catch {
             report(error)
         }

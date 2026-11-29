@@ -173,7 +173,7 @@ struct GenreGrid: View {
                 ForgeSurfaceLink(ListenRoute.jamendoGenre(genre)) {
                     GenreTile(name: genre.name)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.soundscapeTile)
                 .accessibilityIdentifier("search.genre")
             }
         }

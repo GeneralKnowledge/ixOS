@@ -137,7 +137,7 @@ struct AlbumGrid: View {
                                 download: model.map { $0.downloadState(of: $0.tracks(of: album)) } ?? .notDownloaded)
                         .forgeSurfaceSource(ListenRoute.album(album))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.soundscapeTile)
                 .accessibilityIdentifier(identifier)
             }
         }

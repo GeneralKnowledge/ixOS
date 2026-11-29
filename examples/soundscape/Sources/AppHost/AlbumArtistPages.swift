@@ -158,7 +158,7 @@ struct AlbumView: View {
                                     download: model.downloadState(of: model.tracks(of: other)))
                             .forgeSurfaceSource(ListenRoute.album(other))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("album.otherAlbum")
                 }
                 .shelfRow()
@@ -311,7 +311,7 @@ struct ArtistView: View {
                                     download: model.downloadState(of: model.tracks(of: album)))
                             .forgeSurfaceSource(ListenRoute.album(album))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("artist.album")
                 }
                 .shelfRow()
