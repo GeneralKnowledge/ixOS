@@ -36,7 +36,9 @@ final class PhoneVoice: NSObject, VoiceIO {
     private(set) var heardStartedAt: Date?
     private(set) var heardChangedAt: Date?
     private(set) var level: Float = 0
-    private(set) var recognitionOnDevice = false
+    /// Known before Start, so the screen can say up front when what you say
+    /// goes to Apple's servers.
+    var recognitionOnDevice: Bool { recognizer?.supportsOnDeviceRecognition ?? false }
     /// Set when listening has broken down for good (recognition keeps
     /// failing, or the audio engine can't restart); Talk then ends.
     private(set) var problem: String?
@@ -64,6 +66,7 @@ final class PhoneVoice: NSObject, VoiceIO {
     /// Recognition failures in a row, for a bounded retry.
     private var recognitionFailures = 0
     private var configurationObserver: NSObjectProtocol?
+    private var interruptionObserver: NSObjectProtocol?
 
     private var queue: [String] = []
     private var synthesizing = false
@@ -74,6 +77,7 @@ final class PhoneVoice: NSObject, VoiceIO {
 
     override init() {
         output = SpeechOutput(player: player, format: playFormat)
+        recognizer = SFSpeechRecognizer()
         super.init()
         synthesizer.delegate = self
     }
@@ -84,11 +88,10 @@ final class PhoneVoice: NSObject, VoiceIO {
             throw Failure.microphoneDenied
         }
         guard await Self.speechAuthorization() == .authorized else { throw Failure.speechDenied }
-        guard let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else {
+        if recognizer == nil { recognizer = SFSpeechRecognizer() }
+        guard let recognizer, recognizer.isAvailable else {
             throw Failure.noRecognizer
         }
-        self.recognizer = recognizer
-        recognitionOnDevice = recognizer.supportsOnDeviceRecognition
         problem = nil
         recognitionFailures = 0
 
@@ -128,6 +131,18 @@ final class PhoneVoice: NSObject, VoiceIO {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.engineChanged() }
         }
+        // A call, Siri or an alarm takes the audio: end Talk and say why,
+        // rather than look as if it were still listening.
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .began else { return }
+            MainActor.assumeIsolated {
+                guard let self, self.running else { return }
+                self.problem = "Talk stopped because a call or another app took the audio. Start Talking again."
+            }
+        }
         startRecognition()
     }
 
@@ -137,10 +152,10 @@ final class PhoneVoice: NSObject, VoiceIO {
     nonisolated private static func tapBlock(
         input: RecognitionInput, voice: PhoneVoice
     ) -> AVAudioNodeTapBlock {
-        { [weak voice] buffer, _ in
+        { [ref = WeakVoice(voice)] buffer, _ in
             input.append(buffer)
             let level = Self.level(of: buffer)
-            Task { @MainActor in voice?.level = level }
+            Task { @MainActor in ref.voice?.level = level }
         }
     }
 
@@ -164,6 +179,10 @@ final class PhoneVoice: NSObject, VoiceIO {
             NotificationCenter.default.removeObserver(configurationObserver)
         }
         configurationObserver = nil
+        if let interruptionObserver {
+            NotificationCenter.default.removeObserver(interruptionObserver)
+        }
+        interruptionObserver = nil
         stopSpeaking()
         task?.cancel()
         task = nil
@@ -226,15 +245,23 @@ final class PhoneVoice: NSObject, VoiceIO {
     nonisolated private static func resultHandler(
         voice: PhoneVoice, task id: Int
     ) -> (SFSpeechRecognitionResult?, Error?) -> Void {
-        { [weak voice] result, error in
+        { [ref = WeakVoice(voice)] result, error in
             let text = result?.bestTranscription.formattedString
             let final = result?.isFinal ?? false
             let failure = error.map { $0.localizedDescription }
-            Task { @MainActor in voice?.recognized(text, final: final, failure: failure, task: id) }
+            // "No speech detected" after a quiet spell is not a fault.
+            let quiet = (error as NSError?).map {
+                $0.domain == "kAFAssistantErrorDomain" && $0.code == 1110
+            } ?? false
+            Task { @MainActor in
+                ref.voice?.recognized(text, final: final, failure: failure, quiet: quiet, task: id)
+            }
         }
     }
 
-    private func recognized(_ text: String?, final: Bool, failure: String?, task id: Int) {
+    private func recognized(
+        _ text: String?, final: Bool, failure: String?, quiet: Bool, task id: Int
+    ) {
         guard id == recognition, running else { return }
         if let text, !text.isEmpty {
             recognitionFailures = 0
@@ -245,7 +272,12 @@ final class PhoneVoice: NSObject, VoiceIO {
                 heardChangedAt = Date()
             }
         }
-        if let failure {
+        if failure != nil, quiet {
+            // Nobody spoke for a while: listen on, without counting it as a
+            // failure (Talk is meant to sit quietly and speak up).
+            carried = heard
+            startRecognition()
+        } else if let failure {
             // Keep what was heard and try again a few times, a little later
             // each time; then give up and say why rather than loop.
             carried = heard
@@ -309,11 +341,11 @@ final class PhoneVoice: NSObject, VoiceIO {
     nonisolated private static func bufferCallback(
         voice: PhoneVoice, output: SpeechOutput, speech id: Int, piece: ObjectIdentifier
     ) -> AVSpeechSynthesizer.BufferCallback {
-        { [weak voice] buffer in
+        { [ref = WeakVoice(voice)] buffer in
             guard let pcm = buffer as? AVAudioPCMBuffer else { return }
             if pcm.frameLength == 0 {
                 // The last, empty buffer: this piece is synthesised.
-                Task { @MainActor in voice?.synthesized(piece) }
+                Task { @MainActor in ref.voice?.synthesized(piece) }
                 return
             }
             output.play(pcm, speech: id)
@@ -485,4 +517,12 @@ extension VoiceChatModel {
 /// converter's input block doesn't capture a mutable local).
 private final class Given: @unchecked Sendable {
     var done = false
+}
+
+/// A weak reference to PhoneVoice that audio and Speech threads can hold and
+/// hand to the main actor (a captured `weak var` can't cross that boundary
+/// under Swift 6). PhoneVoice itself is only touched on the main actor.
+private final class WeakVoice: @unchecked Sendable {
+    weak var voice: PhoneVoice?
+    init(_ voice: PhoneVoice) { self.voice = voice }
 }
