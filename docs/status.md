@@ -18,7 +18,7 @@ A person ran an app that uses it on a physical iPhone and recorded the result.
 | Data and files | JSON snapshot storage with migration hook | Chat, 2026-11-05 |
 | Networking | HTTPS requests with typed errors | 2026-11-05 and 2026-11-06 |
 | Networking | Long-lived streams (SSE) with reconnect | Chat |
-| Media, sensors and rendering | Metal rendering | Flow drew and moved with the sound on an iPhone 15 Pro Max, iOS 26.3.1, reported by Reuben 2026-11-29 (Device Lab 1.29932253); Bloom and Tunnel not yet run; the 30-minute battery and heat benchmark not yet run |
+| Media, sensors and rendering | Metal rendering | the first Flow world drew and moved with the sound on an iPhone 15 Pro Max, iOS 26.3.1, reported by Reuben 2026-11-29 (Device Lab 1.29932253); the reworked Flow, Bloom and Tunnel (#500) not yet run; the 30-minute battery and heat benchmark not yet run |
 | Extensions and restricted frameworks | Core ML | Qwen3.5 0.8B (copied in over USB) compiled on the phone and run, iPhone 15 Pro Max, iOS 26.3.1, 2026-11-07 |
 | Extensions and restricted frameworks | GGUF models with llama.cpp (Metal) | Ternary-Bonsai-2 4B Q2_0 at ~29 tok/s and 9B Q2_0 at ~19 tok/s on the GPU, app memory ~400–470 MB, answers coherent, iPhone 15 Pro Max, free team, reported by Reuben 2026-11-21 |
 | Extensions and restricted frameworks | CPython in the app | Device Lab 1.29922692 on an iPhone 15 Pro Max, 2026-11-22: Python Lab ran the numpy check (import, array sum, linalg.solve, random, fft), reported by Reuben; Device Lab 1.29922914, 2026-11-22: the Pillow (PNG, JPEG, WebP, FreeType) and matplotlib (Agg plot and contourf to PNG) checks, reported by Reuben |

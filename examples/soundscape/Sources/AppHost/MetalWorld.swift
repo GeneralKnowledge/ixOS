@@ -40,9 +40,9 @@ final class WorldStats {
     var scale = 1.0
     var gpuMilliseconds = 0.0
     var thermal = "Nominal"
-    /// Set when the shader couldn't be built; the Experience then draws a
-    /// Canvas scene instead.
-    var failure: String?
+    /// Why a world couldn't be built, by scene; the Experience then draws
+    /// Garden on Canvas for that scene, and the others still try Metal.
+    var failures: [ExperienceScene: String] = [:]
 
     var summary: String {
         String(format: "%d fps · %d%% · %.1f ms GPU · %@",
@@ -92,7 +92,8 @@ struct MetalWorldView: UIViewRepresentable {
     /// After this update, so the view isn't changed while it is drawn.
     private func report(_ failure: String) {
         let stats = stats
-        Task { @MainActor in stats.failure = failure }
+        let scene = scene
+        Task { @MainActor in stats.failures[scene] = failure }
     }
 
     func updateUIView(_ view: MTKView, context: Context) {

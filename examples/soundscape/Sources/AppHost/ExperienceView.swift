@@ -41,7 +41,7 @@ struct ExperienceView: View {
     @State private var worldStats = WorldStats()
     @AppStorage("soundscape.experience.performance") private var showingPerformance = false
 
-    private var drawsWorld: Bool { worldStats.failure == nil }
+    private var drawsWorld: Bool { worldStats.failures[scene] == nil }
 
     var body: some View {
         ZStack {
@@ -213,7 +213,7 @@ struct ExperienceView: View {
                     .accessibilityIdentifier("experience.playPause")
                 }
             }
-            if let failure = worldStats.failure {
+            if let failure = worldStats.failures[scene] {
                 Text(failure)
                     .font(.caption)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,15 +227,13 @@ struct ExperienceView: View {
                     .accessibilityIdentifier("experience.performanceSummary")
             }
             Spacer()
-            if drawsWorld {
-                Picker("Scene", selection: $scene) {
-                    ForEach(ExperienceScene.allCases, id: \.self) { scene in
-                        Text(scene.title).tag(scene)
-                    }
+            Picker("Scene", selection: $scene) {
+                ForEach(ExperienceScene.allCases, id: \.self) { scene in
+                    Text(scene.title).tag(scene)
                 }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("experience.scene")
             }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("experience.scene")
             Picker("Palette", selection: $palette) {
                 ForEach(ExperiencePalette.allCases, id: \.self) { palette in
                     Text(palette.title).tag(palette)
@@ -289,7 +287,7 @@ struct Mood {
     }
 
     func colour(_ t: Double, brightness: Double = 1, opacity: Double) -> Color {
-        let rgb = palette.colour(t + frame.hue)
+        let rgb = palette.colour(t, hue: frame.hue)
         return Color(red: rgb.x * brightness, green: rgb.y * brightness, blue: rgb.z * brightness, opacity: opacity)
     }
 }
@@ -351,12 +349,13 @@ enum ExperiencePalette: String, CaseIterable {
         }
     }
 
-    /// The colour at `t`, each channel 0...1, as the shaders' `tint`.
-    func colour(_ t: Double) -> SIMD3<Double> {
+    /// The colour at `t`, each channel 0...1, as the shaders' `tint`: the
+    /// hue moves every channel's phase on by the same amount.
+    func colour(_ t: Double, hue: Double = 0) -> SIMD3<Double> {
         let k = terms
         func channel(_ i: Int) -> Double {
             let value = Double(k.offset[i]) + Double(k.amount[i])
-                * cos(2 * .pi * (Double(k.frequency[i]) * t + Double(k.phase[i])))
+                * cos(2 * .pi * (Double(k.frequency[i]) * t + Double(k.phase[i]) + hue))
             return min(max(value, 0), 1)
         }
         return SIMD3(channel(0), channel(1), channel(2))

@@ -44,9 +44,10 @@ features into a scene frame once a frame, so a world only decides how things loo
 | Glow | A moment of light on a hit, fading in a quarter second, back at most three times a second |
 | Hue | The palette moves on by a sixth when the loudness strays 0.18 from the last ten seconds' (a new section), at most every 8 seconds, easing over 3 seconds, plus a slow drift |
 
-Nine Rust tests pin these: drift with nothing heard, strong hits send waves that fade, quiet ticks only glow,
+Ten Rust tests pin these: drift with nothing heard, strong hits send waves that fade, quiet ticks only glow,
 fast hits are spaced out, louder travels faster, Dim Flashing Lights keeps glow under 0.15 and waves under
-0.25, a new section moves the palette and a steady one barely does, and nonsense input is harmless.
+0.25 (also for those already on screen when it is turned on), a new section moves the palette and a steady
+one barely does, the first hit of each source counts, and nonsense input is harmless.
 
 **Palettes** (Spectrum, Ember, Ocean, Dusk) are cosine palettes that every world reads, picked under the
 scenes: the first piece of keeping presets apart from scenes. A full preset (a scene's own mappings and
@@ -57,7 +58,8 @@ palette as data, crossfades between presets) is still to come.
 (`MTLDevice.makeLibrary(source:)`, the route Ollin uses). The source keeps to what Metal and GLSL share, so on
 Linux it is turned into GLSL and rendered in headless Chromium for preview stills; that checks the maths, not
 Metal's compiler. A shader error only shows on the phone: the Experience then says so and draws **Garden** on
-Canvas, the old Mandala, Flower of Life and seed spiral together, moved by the same scene frame.
+Canvas for that scene, the old Mandala, Flower of Life and seed spiral together, moved by the same scene
+frame; the scene picker stays, so the other worlds can still be tried.
 
 **Adaptive quality.** Rust's `VisualGovernor` (`rust/src/visuals.rs`) decides frames a second and resolution;
 Swift reports each frame's GPU time and the phone's conditions about once a second.

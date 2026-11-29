@@ -32,6 +32,9 @@ const SHOCK_ACCENT: f64 = 0.35;
 /// often, which keeps it under three flashes a second.
 const GLOW_FADE: f64 = 0.25;
 const GLOW_GAP: f64 = 0.34;
+/// With Dim Flashing Lights, the most the glow and a shockwave may be.
+const CALM_GLOW: f64 = 0.15;
+const CALM_SHOCK: f64 = 0.25;
 /// How far a level may move in a second, and how quickly it follows.
 const LEVEL_RATE: f64 = 2.5;
 const LEVEL_RATE_CALM: f64 = 0.4;
@@ -95,7 +98,12 @@ impl SceneDirector {
     #[uniffi::constructor]
     pub fn new() -> Self {
         Self {
-            inner: Mutex::new(Director::default()),
+            inner: Mutex::new(Director {
+                // The first hit glows and sends a wave at once.
+                since_glow: GLOW_GAP,
+                since_shock: SHOCK_GAP,
+                ..Director::default()
+            }),
         }
     }
 
@@ -138,8 +146,10 @@ struct Director {
     since_glow: f64,
     since_shock: f64,
     shocks: Vec<Shock>,
-    /// The analyser's onset count last frame; `None` until one is heard.
-    onsets: Option<u64>,
+    /// The analyser's onset count and clock last frame; its clock going
+    /// back means a new source, whose count starts again from nothing.
+    onsets: u64,
+    heard_seconds: f64,
     section: f64,
     section_known: bool,
     since_section: f64,
@@ -227,17 +237,31 @@ impl Director {
             shock.age += dt;
         }
         self.shocks.retain(|s| s.age < SHOCK_LIFE);
-        let count = heard.map(|f| f.onsets);
-        let new_hit = matches!((self.onsets, count), (Some(before), Some(now)) if now > before);
-        if count.is_some() {
-            self.onsets = count;
+        if comfort.calm {
+            // Dim Flashing Lights turned on mid-effect dims what is
+            // already on screen too.
+            self.glow = self.glow.min(CALM_GLOW);
+            for shock in &mut self.shocks {
+                shock.power = shock.power.min(CALM_SHOCK);
+            }
+        }
+        let mut new_hit = false;
+        if let Some(f) = heard {
+            if f.seconds.is_finite() {
+                if f.seconds < self.heard_seconds {
+                    self.onsets = 0;
+                }
+                self.heard_seconds = f.seconds;
+            }
+            new_hit = f.onsets > self.onsets;
+            self.onsets = f.onsets;
         }
         if new_hit {
             let accent = heard.map_or(0.0, |f| clean(f.accent));
-            let gentle = if comfort.calm { 0.25 } else { 1.0 };
+            let gentle = if comfort.calm { CALM_SHOCK } else { 1.0 };
             if self.since_glow >= GLOW_GAP {
                 let flash = if comfort.calm {
-                    0.15
+                    CALM_GLOW
                 } else {
                     0.5 + 0.5 * accent
                 };
@@ -331,6 +355,10 @@ mod tests {
     const FRAME: f64 = 1.0 / 60.0;
 
     fn heard(level: f64, onsets: u64, accent: f64) -> SoundFeatures {
+        heard_at(level, onsets, accent, 0.0)
+    }
+
+    fn heard_at(level: f64, onsets: u64, accent: f64, seconds: f64) -> SoundFeatures {
         SoundFeatures {
             bands: vec![level; BAND_COUNT],
             bass: level,
@@ -345,7 +373,7 @@ mod tests {
             pulse_hz: 0.0,
             pulse_phase: 0.0,
             silent: false,
-            seconds: 0.0,
+            seconds,
         }
     }
 
@@ -371,7 +399,7 @@ mod tests {
                     onsets += 1;
                 }
             }
-            frames.push(d.frame(Some(heard(level, onsets, accent)), FRAME, comfort));
+            frames.push(d.frame(Some(heard_at(level, onsets, accent, t)), FRAME, comfort));
             t += FRAME;
         }
         frames
@@ -485,23 +513,45 @@ mod tests {
     }
 
     #[test]
-    fn a_reset_analyser_sends_no_hit() {
+    fn the_first_hit_of_each_source_counts() {
         let d = SceneDirector::new();
-        play(&d, 1.0, 0.5, Some(0.3), 1.0, SceneComfort::default());
-        let settled = play(
-            &d,
-            SHOCK_LIFE + 0.1,
-            0.5,
-            None,
-            1.0,
+        let calm = SceneComfort::default();
+        // Nothing heard, then a first snapshot that already holds a hit.
+        d.frame(None, FRAME, calm);
+        let f = d.frame(Some(heard_at(0.5, 1, 1.0, 0.2)), FRAME, calm);
+        assert_eq!(live(&f), 1);
+        assert!(f.glow > 0.9, "{f:?}");
+        // The same snapshot again is not a new hit.
+        for _ in 0..20 {
+            let f = d.frame(Some(heard_at(0.5, 1, 1.0, 0.2)), FRAME, calm);
+            assert_eq!(live(&f), 1);
+        }
+        // A new source: its clock and count start again, and its first hit
+        // counts even though the count is 1 again.
+        let f = d.frame(Some(heard_at(0.5, 0, 1.0, 0.0)), FRAME, calm);
+        assert_eq!(live(&f), 1);
+        let f = d.frame(Some(heard_at(0.5, 1, 1.0, 0.1)), FRAME, calm);
+        assert_eq!(live(&f), 2);
+    }
+
+    #[test]
+    fn dim_flashing_lights_dims_what_is_already_on_screen() {
+        let d = SceneDirector::new();
+        let f = d.frame(
+            Some(heard_at(0.5, 1, 1.0, 0.1)),
+            FRAME,
             SceneComfort::default(),
         );
-        assert_eq!(live(settled.last().unwrap()), 0);
-        // A new source starts its count again from nothing.
-        let f = d.frame(Some(heard(0.5, 0, 1.0)), FRAME, SceneComfort::default());
-        assert_eq!(live(&f), 0);
-        let f = d.frame(Some(heard(0.5, 1, 1.0)), FRAME, SceneComfort::default());
-        assert_eq!(live(&f), 1);
+        assert!(f.glow > 0.9 && f.shock_powers[0] > 0.9, "{f:?}");
+        let calm = SceneComfort {
+            calm: true,
+            reduce_motion: false,
+        };
+        let g = d.frame(Some(heard_at(0.5, 1, 1.0, 0.1)), FRAME, calm);
+        assert!(g.glow <= CALM_GLOW + 1e-9, "{g:?}");
+        assert!(g.shock_powers[0] <= CALM_SHOCK + 1e-9, "{g:?}");
+        // The wave carries on where it was rather than starting again.
+        assert!(g.shock_ages[0] > f.shock_ages[0]);
     }
 
     #[test]

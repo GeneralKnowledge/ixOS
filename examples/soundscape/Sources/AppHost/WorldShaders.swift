@@ -220,7 +220,7 @@ enum WorldShader {
         float side = mix(s, 1.0 - s, odd);
         float level = band(r * 0.9, k.lo, k.hi);
         float petal = length(float2((f - 0.5) / 0.48, side / 0.95));
-        float fill = smoothstep(1.0, 0.55, petal);
+        float fill = 1.0 - smoothstep(0.55, 1.0, petal);
         float outline = bell((petal - 1.0) * 12.0);
         float vein = bell(side * 18.0) * fill;
         float t = ring * 0.11 + side * 0.15 + r * 0.2;
