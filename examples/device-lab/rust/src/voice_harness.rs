@@ -15,7 +15,7 @@ use forge_runtime::lock;
 
 use crate::harness::journal::TaskStatus;
 use crate::harness::plan::PlanState;
-use crate::harness::HarnessPlan;
+use crate::harness::{HarnessPlan, HarnessPlanTask};
 
 /// What Talk should do with something you said.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq, Eq)]
@@ -120,9 +120,12 @@ enum Phase {
     Working,
     ConfirmingAnswer {
         answer: String,
-        /// The question it answers, so a different question that came up
-        /// meanwhile never gets this answer.
+        /// The question it answers and the tasks as they stood when it was
+        /// asked, so a later question, even one worded the same, never gets
+        /// this answer: being asked again means Recovery mode took a task up
+        /// again, which changes the tasks.
         question: Option<String>,
+        tasks: Vec<HarnessPlanTask>,
     },
 }
 
@@ -252,7 +255,11 @@ impl VoiceJob {
                     VoiceJobAction::PassToChat
                 }
             }
-            Phase::ConfirmingAnswer { answer, question } => {
+            Phase::ConfirmingAnswer {
+                answer,
+                question,
+                tasks,
+            } => {
                 // "Stop Bonsai" always wins, even over a waiting answer.
                 if is_stop(&heard) {
                     state.phase = Phase::Working;
@@ -268,9 +275,9 @@ impl VoiceJob {
                     if plan.as_ref().is_some_and(|p| !state.owns(p)) {
                         return state.moved_away();
                     }
-                    let still_asked = plan
-                        .as_ref()
-                        .is_some_and(|p| p.status == PlanState::Blocked && p.question == question);
+                    let still_asked = plan.as_ref().is_some_and(|p| {
+                        p.status == PlanState::Blocked && p.question == question && p.tasks == tasks
+                    });
                     if !still_asked {
                         // Answered on the Bonsai screen, or a new question
                         // came up: this answer was for the old one.
@@ -334,7 +341,12 @@ impl VoiceJob {
                     let text =
                         format!("I'll tell Bonsai: {}. Okay?", trim_end_punctuation(&answer));
                     let question = plan.as_ref().and_then(|p| p.question.clone());
-                    state.phase = Phase::ConfirmingAnswer { answer, question };
+                    let tasks = plan.as_ref().map(|p| p.tasks.clone()).unwrap_or_default();
+                    state.phase = Phase::ConfirmingAnswer {
+                        answer,
+                        question,
+                        tasks,
+                    };
                     return VoiceJobAction::Say { text };
                 }
                 if is_status_question(&heard) {
@@ -1174,6 +1186,15 @@ mod tests {
             }
         );
         assert_eq!(job.phase(), VoiceJobPhase::Working);
+        // Answered on screen, then asked again in the same words on a later
+        // try: still not this answer's question.
+        job.hear("Up".into(), Some(blocked.clone()), false);
+        let mut again = blocked.clone();
+        again.tasks[0].recoveries += 1;
+        assert!(matches!(
+            job.hear("yes".into(), Some(again), false),
+            VoiceJobAction::Say { .. }
+        ));
         // The same question still waiting: the answer goes.
         job.hear("Up".into(), Some(blocked.clone()), false);
         assert!(matches!(
