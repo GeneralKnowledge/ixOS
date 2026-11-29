@@ -1,6 +1,11 @@
 # Moving Relay into its own repository
 
-Status: **plan, awaiting Reuben's go.** No code moves until he says so.
+Status (2026-11-29): **preparing, ixOS untouched.** Reuben created
+`GeneralKnowledge/relay` (public) and chose "prepare now, switch after
+merges": the imported history and the "Stand alone" commit live on the
+preview branch `claude/project-thread-9265a1` there. At the switch, the
+filter runs again on ixOS main (with the Workshop stack merged), the
+"Stand alone" commit is replayed on top, and that becomes `main`.
 Requested 2026-11-29: Relay leaves `examples/relay` for a new
 `GeneralKnowledge/relay` repository, and ixOS becomes one of its clients.
 
@@ -128,9 +133,23 @@ Relay finds the framework:
   Apache-2.0, as now), `rust-toolchain.toml` (1.91, iroh's minimum),
   CI workflows copied from ixOS's Relay jobs.
 
-No Relay source file changes. Bindings in `apps/relay-iphone/Generated` stay
-as they are; `forge bindings generate` is run once against the pinned ixOS
-to prove they match.
+Paths the new home forces, found while making the preview build (each a
+one-line edit; nothing else in `crates/` or `apps/` changes):
+
+- `crates/messaging/chat-server/src/room.rs`: the word list's
+  `include_str!` path (`../../../rust/src/` becomes `../../../core/src/`).
+- `apps/relay-iphone/Xcode/Relay.xcodeproj`: the build phase's
+  `REPO_ROOT` (ixOS's scripts) is `$FORGE_WORKSPACE` instead of three
+  folders up.
+- `apps/relay-iphone/Package.swift`: ForgeKit from `$FORGE_WORKSPACE/forgekit`
+  when that is set, else the ForgeKit release.
+- Markdown links into ixOS (57 of them) become GitHub links to ixOS
+  `main`; links between moved files become their new relative paths.
+  `scripts/check-doc-links.sh` runs in CI.
+
+Bindings in `apps/relay-iphone/Generated` stay as they are;
+`forge bindings generate` is run once against the pinned ixOS to prove they
+match.
 
 ## 4. How ixOS consumes Relay
 
@@ -212,10 +231,9 @@ two-device compute milestone starts.**
 
 ## 7. Steps
 
-0. **Reuben:** say go; create an **empty** `GeneralKnowledge/relay` on
-   GitHub (no README, licence or .gitignore, so the imported history is the
-   first commit); choose its visibility (see risks); add it to this
-   project's repositories. An agent cannot create the repository.
+0. ~~**Reuben:** create an empty `GeneralKnowledge/relay`, choose its
+   visibility, add it to the project.~~ Done 2026-11-29 (public). Still
+   his: the go for the switch (steps 2 to 5).
 1. Cut ForgeKit 0.8.0 from ixOS main and update `forge-release.toml` (ixOS
    PR, CI, merge).
 2. Land or mark for carrying each open Relay PR (section 5). Announce the
