@@ -60,7 +60,10 @@ pub enum TaskState {
     Draft,
     /// In the requester's outbox; the worker hasn't said it has it.
     Submitted,
-    /// Recorded on the worker; its person hasn't approved.
+    /// A receipt on the worker: the submission arrived and its inputs
+    /// are being fetched. Never answered as "not known".
+    Receiving,
+    /// Recorded on the worker, inputs here; its person hasn't approved.
     AwaitingApproval,
     /// Approved (or automatic), waiting its turn.
     Queued,
@@ -82,6 +85,10 @@ pub enum TaskState {
     OutcomeUnknown,
     /// Was running when the worker stopped. Never run again by itself.
     Interrupted,
+    /// A worker's tombstone for a task it told the requester it never
+    /// had: a late submission of that attempt is refused, and only the
+    /// next attempt is accepted.
+    NotKnown,
 }
 
 impl TaskState {
@@ -94,6 +101,7 @@ impl TaskState {
                 | TaskState::Cancelled
                 | TaskState::Expired
                 | TaskState::Interrupted
+                | TaskState::NotKnown
         )
     }
 
@@ -101,7 +109,11 @@ impl TaskState {
     pub fn can_retry(self) -> bool {
         matches!(
             self,
-            TaskState::Failed | TaskState::Cancelled | TaskState::Interrupted | TaskState::Expired
+            TaskState::Failed
+                | TaskState::Cancelled
+                | TaskState::Interrupted
+                | TaskState::Expired
+                | TaskState::NotKnown
         )
     }
 
@@ -111,7 +123,7 @@ impl TaskState {
         match self {
             TaskState::Draft => 0,
             TaskState::Submitted | TaskState::OutcomeUnknown => 1,
-            TaskState::AwaitingApproval => 2,
+            TaskState::Receiving | TaskState::AwaitingApproval => 2,
             TaskState::Queued => 3,
             TaskState::Running => 4,
             _ => 5,
@@ -122,6 +134,7 @@ impl TaskState {
         match self {
             TaskState::Draft => "draft",
             TaskState::Submitted => "submitted",
+            TaskState::Receiving => "receiving",
             TaskState::AwaitingApproval => "awaiting_approval",
             TaskState::Queued => "queued",
             TaskState::Running => "running",
@@ -132,6 +145,7 @@ impl TaskState {
             TaskState::Expired => "expired",
             TaskState::Interrupted => "interrupted",
             TaskState::OutcomeUnknown => "outcome_unknown",
+            TaskState::NotKnown => "not_known",
         }
     }
 }
@@ -283,7 +297,10 @@ pub enum Event {
     },
     /// Its person said yes.
     Approved,
+    /// Inputs fetched and verified: the receipt becomes the task.
     InputsReady,
+    /// The inputs couldn't be had: the receipt ends Failed.
+    InputsUnavailable,
     /// Waiting its turn without needing approval (an automatic grant).
     Queued,
     /// Committed before the worker is called.
@@ -332,6 +349,7 @@ impl Event {
             Event::Declined { .. } => "declined",
             Event::Approved => "approved",
             Event::InputsReady => "inputs_ready",
+            Event::InputsUnavailable => "inputs_unavailable",
             Event::Queued => "queued",
             Event::Started => "started",
             Event::Progress { .. } => "progress",
@@ -411,8 +429,9 @@ impl Task {
         }
     }
 
-    /// A task `origin` asked this device for, recorded on arrival (its
-    /// inputs fetched and verified), before anyone approves it.
+    /// A task `origin` asked this device for, as its receipt: recorded on
+    /// arrival from the submission's own fields, before any input is
+    /// fetched, so the worker never says it doesn't know it.
     pub fn received(
         origin: &str,
         id: &str,
@@ -430,7 +449,7 @@ impl Task {
             capability: capability.to_string(),
             version,
             attempt,
-            state: TaskState::AwaitingApproval,
+            state: TaskState::Receiving,
             created_ms: now_ms,
             changed_ms: now_ms,
             body,
@@ -504,6 +523,7 @@ impl Task {
             | E::Declined { .. }
             | E::Approved
             | E::InputsReady
+            | E::InputsUnavailable
             | E::Queued
             | E::Started
             | E::Progress { .. }
@@ -514,8 +534,16 @@ impl Task {
             {
                 return Err(wrong_side())
             }
-            E::Received | E::InputsReady => match state {
-                S::AwaitingApproval => state,
+            E::Received => match state {
+                S::Receiving => state,
+                _ => return Err(not_now()),
+            },
+            E::InputsReady => match state {
+                S::Receiving => S::AwaitingApproval,
+                _ => return Err(not_now()),
+            },
+            E::InputsUnavailable => match state {
+                S::Receiving => S::Failed,
                 _ => return Err(not_now()),
             },
             E::Declined { .. } => match state {
@@ -551,7 +579,7 @@ impl Task {
                 _ => return Err(not_now()),
             },
             E::Cancelled { .. } => match state {
-                S::AwaitingApproval | S::Queued if worker => S::Cancelled,
+                S::Receiving | S::AwaitingApproval | S::Queued if worker => S::Cancelled,
                 S::Draft | S::Submitted if !worker => S::Cancelled,
                 _ => return Err(not_now()),
             },
@@ -582,15 +610,17 @@ impl Task {
                 self.body.outputs.clear();
                 self.body.failure = None;
                 self.body.cancelled = None;
-                // Approval applies again on the worker.
+                // On the worker, the inputs are fetched (or found kept) and
+                // verified again, and approval applies again.
                 if worker {
-                    S::AwaitingApproval
+                    S::Receiving
                 } else {
                     S::Submitted
                 }
             }
         };
         match event {
+            E::InputsUnavailable => self.body.failure = Some(Failure::InputUnavailable),
             E::Finished {
                 outcome: Outcome::Failed { failure },
             }
@@ -821,6 +851,145 @@ pub(crate) fn interrupt_unfinished(c: &Connection, now_ms: i64) -> Result<Vec<Ta
         .collect()
 }
 
+/// What became of a submission that arrived (journal rule 1).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Arrival {
+    /// New: its receipt is written; fetch its inputs.
+    New(Task),
+    /// An earlier delivery was cut off before Done: carry on fetching.
+    Resume(Task),
+    /// Already recorded: answer from the record, fetch nothing, never
+    /// start it again (rule 2).
+    Known(Task),
+    /// This attempt was answered "not known" already: a late copy of it
+    /// is refused, so it can never run beside a retry.
+    Refused,
+}
+
+/// Rule 1 and 2 on the worker: looks the submission up before anything
+/// is fetched, and writes its receipt if it is new.
+pub(crate) fn arrive(c: &Connection, t: &Task) -> Result<Arrival, RelayError> {
+    match task(c, &t.origin, &t.id)? {
+        None => {
+            create(c, t)?;
+            Ok(Arrival::New(t.clone()))
+        }
+        Some(known) if known.state == TaskState::NotKnown => {
+            if t.attempt > known.attempt {
+                // A retry of a task this worker never had travels as a
+                // fresh submission of the next attempt.
+                put(c, t)?;
+                log(c, t, &Event::Received, t.created_ms)?;
+                Ok(Arrival::New(t.clone()))
+            } else {
+                Ok(Arrival::Refused)
+            }
+        }
+        Some(known) if known.state == TaskState::Receiving => Ok(Arrival::Resume(known)),
+        Some(known) => Ok(Arrival::Known(known)),
+    }
+}
+
+/// The receipts this worker was fetching inputs for when it stopped:
+/// startup carries on with each, or ends it with `InputsUnavailable`.
+pub(crate) fn receipts(c: &Connection) -> Result<Vec<Task>, RelayError> {
+    Ok(tasks(c, Role::Worker)?
+        .into_iter()
+        .filter(|t| t.state == TaskState::Receiving)
+        .collect())
+}
+
+/// The worker's answer to a status ask for one task (Reconciling).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    /// Its state and attempt; a tombstone answers too.
+    Known { state: TaskState, attempt: u32 },
+    /// Never had it. A `not_known` tombstone is written as this is said.
+    NotKnown,
+    /// It may have, but its history for this requester was cleared.
+    NoHistory,
+}
+
+fn cleared_key(origin: &str) -> String {
+    format!("work_history_cleared:{origin}")
+}
+
+/// Answers a status ask from `origin` about its task `id`, attempt
+/// `attempt`.
+pub(crate) fn status(
+    c: &Connection,
+    origin: &str,
+    id: &str,
+    attempt: u32,
+    now_ms: i64,
+) -> Result<Status, RelayError> {
+    if let Some(t) = task(c, origin, id)? {
+        return Ok(Status::Known {
+            state: t.state,
+            attempt: t.attempt,
+        });
+    }
+    let cleared: Option<String> = c
+        .query_row(
+            "SELECT value FROM meta WHERE key = ?1",
+            params![cleared_key(origin)],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if cleared.is_some() {
+        return Ok(Status::NoHistory);
+    }
+    let tombstone = Task {
+        origin: origin.to_string(),
+        id: id.to_string(),
+        role: Role::Worker,
+        peer: origin.to_string(),
+        capability: String::new(),
+        version: 0,
+        attempt,
+        state: TaskState::NotKnown,
+        created_ms: now_ms,
+        changed_ms: now_ms,
+        body: TaskBody::default(),
+    };
+    put(c, &tombstone)?;
+    Ok(Status::NotKnown)
+}
+
+/// Lets a finished task's contents go, keeping its tombstone (key,
+/// attempt, final state), so "not known" stays a true answer.
+pub(crate) fn purge(
+    c: &Connection,
+    origin: &str,
+    id: &str,
+    now_ms: i64,
+) -> Result<Task, RelayError> {
+    let mut t = record(c, origin, id, &Event::Purged, now_ms)?;
+    t.body = TaskBody::default();
+    put(c, &t)?;
+    Ok(t)
+}
+
+/// The worker's person clears Workshop history for `origin`: its tasks,
+/// tombstones and journals go, and from then on the worker answers
+/// `NoHistory`, never `NotKnown`, about anything from it it doesn't hold.
+pub(crate) fn clear_history(c: &Connection, origin: &str, now_ms: i64) -> Result<(), RelayError> {
+    c.execute(
+        "DELETE FROM work_events WHERE origin = ?1 AND id IN \
+         (SELECT id FROM work_tasks WHERE origin = ?1 AND role = 'worker')",
+        params![origin],
+    )?;
+    c.execute(
+        "DELETE FROM work_tasks WHERE origin = ?1 AND role = 'worker'",
+        params![origin],
+    )?;
+    c.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+        params![cleared_key(origin), now_ms.to_string()],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -830,8 +999,22 @@ mod tests {
     const LAPTOP: &str = "laptop";
     const ID: &str = "00112233445566778899aabbccddeeff";
 
+    /// A task past its receipt: inputs here, awaiting approval.
+    fn ready(mut t: Task) -> Task {
+        t.apply(&Event::InputsReady, t.created_ms).unwrap();
+        t
+    }
+
     fn worker_task() -> Task {
-        Task::received(PHONE, ID, "file.inspect", 1, 1, TaskBody::default(), 100)
+        ready(Task::received(
+            PHONE,
+            ID,
+            "file.inspect",
+            1,
+            1,
+            TaskBody::default(),
+            100,
+        ))
     }
 
     fn run(t: &mut Task, events: &[Event]) {
@@ -861,10 +1044,7 @@ mod tests {
     fn a_worker_task_goes_through_approval_to_its_end() {
         let mut t = worker_task();
         assert_eq!(t.state, TaskState::AwaitingApproval);
-        run(
-            &mut t,
-            &[Event::InputsReady, Event::Approved, Event::Started],
-        );
+        run(&mut t, &[Event::Approved, Event::Started]);
         assert_eq!(t.state, TaskState::Running);
         run(
             &mut t,
@@ -1081,7 +1261,10 @@ mod tests {
             );
         }
         run(&mut t, &[Event::Retry { attempt: 2 }]);
-        assert_eq!((t.state, t.attempt), (TaskState::AwaitingApproval, 2));
+        // The inputs are checked again, then approval applies again.
+        assert_eq!((t.state, t.attempt), (TaskState::Receiving, 2));
+        assert!(t.apply(&Event::Approved, 1).is_err());
+        run(&mut t, &[Event::InputsReady, Event::Approved]);
         // Not again until this attempt ends.
         assert!(t.apply(&Event::Retry { attempt: 3 }, 1).is_err());
     }
@@ -1151,7 +1334,7 @@ mod tests {
             kind: "text".into(),
         });
         body.deadline_ms = Some(9_000);
-        let t = Task::received(PHONE, ID, "file.inspect", 1, 1, body, 100);
+        let t = ready(Task::received(PHONE, ID, "file.inspect", 1, 1, body, 100));
         store.write(|c| create(c, &t)).unwrap();
         // A duplicate submission records nothing.
         assert!(store.write(|c| create(c, &t)).is_err());
@@ -1241,7 +1424,15 @@ mod tests {
                 record(c, PHONE, ID, &Event::Started, 110)?;
                 create(
                     c,
-                    &Task::received(PHONE, other, "file.inspect", 1, 1, TaskBody::default(), 105),
+                    &ready(Task::received(
+                        PHONE,
+                        other,
+                        "file.inspect",
+                        1,
+                        1,
+                        TaskBody::default(),
+                        105,
+                    )),
                 )?;
                 record(c, PHONE, other, &Event::Queued, 106)
             })
@@ -1271,6 +1462,7 @@ mod tests {
                 record(c, PHONE, ID, &Event::Started, 110)?;
                 record(c, PHONE, ID, &Event::Interrupted, 120)?;
                 record(c, PHONE, ID, &Event::Retry { attempt: 2 }, 130)?;
+                record(c, PHONE, ID, &Event::InputsReady, 135)?;
                 record(c, PHONE, ID, &Event::Approved, 140)
             })
             .unwrap();
@@ -1280,7 +1472,216 @@ mod tests {
             .iter()
             .map(|e| e.attempt)
             .collect();
-        assert_eq!(attempts, [1, 1, 1, 1, 2, 2]);
+        assert_eq!(attempts, [1, 1, 1, 1, 2, 2, 2]);
+    }
+
+    fn receipt(attempt: u32) -> Task {
+        Task::received(
+            PHONE,
+            ID,
+            "file.inspect",
+            1,
+            attempt,
+            TaskBody::default(),
+            100,
+        )
+    }
+
+    fn events(store: &Store) -> Vec<Event> {
+        store
+            .read(|c| journal(c, PHONE, ID))
+            .unwrap()
+            .into_iter()
+            .map(|e| e.event)
+            .collect()
+    }
+
+    #[test]
+    fn a_worker_killed_between_receipt_and_inputs_carries_on_or_fails_cleanly() {
+        let store = Store::in_memory();
+        let first = store.write(|c| arrive(c, &receipt(1))).unwrap();
+        assert!(matches!(first, Arrival::New(_)));
+        // The worker stops here. On startup the receipt is still there,
+        // and a task that was running is unaffected by it.
+        assert_eq!(store.read(receipts).unwrap().len(), 1);
+        assert!(store
+            .write(|c| interrupt_unfinished(c, 200))
+            .unwrap()
+            .is_empty());
+        // The requester's outbox sends the submission again: carry on.
+        let again = store.write(|c| arrive(c, &receipt(1))).unwrap();
+        assert!(matches!(again, Arrival::Resume(_)));
+        // Asked meanwhile, it is never "not known".
+        assert_eq!(
+            store.write(|c| status(c, PHONE, ID, 1, 210)).unwrap(),
+            Status::Known {
+                state: TaskState::Receiving,
+                attempt: 1
+            }
+        );
+        // The inputs can't be had: it ends Failed, which can be retried.
+        let t = store
+            .write(|c| record(c, PHONE, ID, &Event::InputsUnavailable, 220))
+            .unwrap();
+        assert_eq!(t.state, TaskState::Failed);
+        assert_eq!(t.body.failure, Some(Failure::InputUnavailable));
+        assert!(t.state.can_retry());
+        assert!(store.read(receipts).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_lost_done_never_records_or_runs_a_task_twice() {
+        let store = Store::in_memory();
+        store
+            .write(|c| {
+                arrive(c, &receipt(1))?;
+                record(c, PHONE, ID, &Event::InputsReady, 110)?;
+                record(c, PHONE, ID, &Event::Queued, 110)?;
+                record(c, PHONE, ID, &Event::Started, 120)
+            })
+            .unwrap();
+        let before = events(&store);
+        // Done was lost: the same submission arrives again.
+        let again = store.write(|c| arrive(c, &receipt(1))).unwrap();
+        let Arrival::Known(t) = again else {
+            panic!("{again:?}")
+        };
+        assert_eq!(t.state, TaskState::Running);
+        assert_eq!(events(&store), before, "nothing written, nothing started");
+        assert_eq!(before.iter().filter(|e| **e == Event::Started).count(), 1);
+    }
+
+    #[test]
+    fn not_known_is_true_and_fences_a_late_submission() {
+        let store = Store::in_memory();
+        assert_eq!(
+            store.write(|c| status(c, PHONE, ID, 1, 100)).unwrap(),
+            Status::NotKnown
+        );
+        // The original arrives late: refused, so it can't run beside a
+        // retry.
+        assert_eq!(
+            store.write(|c| arrive(c, &receipt(1))).unwrap(),
+            Arrival::Refused
+        );
+        // Asked again, the tombstone answers.
+        assert_eq!(
+            store.write(|c| status(c, PHONE, ID, 1, 110)).unwrap(),
+            Status::Known {
+                state: TaskState::NotKnown,
+                attempt: 1
+            }
+        );
+        // The retry is the next attempt, a fresh submission: accepted.
+        let retry = store.write(|c| arrive(c, &receipt(2))).unwrap();
+        assert!(matches!(retry, Arrival::New(ref t) if t.attempt == 2));
+        assert_eq!(
+            store.read(|c| task(c, PHONE, ID)).unwrap().unwrap().state,
+            TaskState::Receiving
+        );
+    }
+
+    #[test]
+    fn tombstones_outlive_purging_and_only_clearing_history_ends_them() {
+        let store = Store::in_memory();
+        let mut body = TaskBody::default();
+        body.outputs.push(Artifact {
+            hash: "cd".repeat(32),
+            name: "report.json".into(),
+            size: 9,
+            kind: "report".into(),
+        });
+        store
+            .write(|c| {
+                arrive(
+                    c,
+                    &Task::received(PHONE, ID, "file.inspect", 1, 1, body.clone(), 100),
+                )?;
+                record(c, PHONE, ID, &Event::InputsReady, 101)?;
+                record(c, PHONE, ID, &Event::Queued, 102)?;
+                record(c, PHONE, ID, &Event::Started, 103)?;
+                record(
+                    c,
+                    PHONE,
+                    ID,
+                    &Event::Finished {
+                        outcome: Outcome::Completed,
+                    },
+                    104,
+                )?;
+                record(c, PHONE, ID, &Event::ResultDelivered, 105)?;
+                purge(c, PHONE, ID, 106)
+            })
+            .unwrap();
+        let kept = store.read(|c| task(c, PHONE, ID)).unwrap().unwrap();
+        assert_eq!(kept.state, TaskState::Completed);
+        assert_eq!(kept.body, TaskBody::default(), "contents gone");
+        // Whatever happened to trust since, it still says Completed: a
+        // device trusted again can't be told "not known" and retry it.
+        assert_eq!(
+            store.write(|c| status(c, PHONE, ID, 1, 200)).unwrap(),
+            Status::Known {
+                state: TaskState::Completed,
+                attempt: 1
+            }
+        );
+        assert_eq!(
+            store.write(|c| arrive(c, &receipt(1))).unwrap(),
+            Arrival::Known(kept)
+        );
+
+        // The person clears history for the phone: from then on the
+        // answer is "no history", never "not known".
+        store.write(|c| clear_history(c, PHONE, 300)).unwrap();
+        assert_eq!(store.read(|c| task(c, PHONE, ID)).unwrap(), None);
+        assert!(events(&store).is_empty());
+        for id in [ID, "ffeeddccbbaa99887766554433221100"] {
+            assert_eq!(
+                store.write(|c| status(c, PHONE, id, 1, 310)).unwrap(),
+                Status::NoHistory
+            );
+        }
+        // Another requester's answers are unaffected.
+        assert_eq!(
+            store.write(|c| status(c, LAPTOP, ID, 1, 320)).unwrap(),
+            Status::NotKnown
+        );
+    }
+
+    #[test]
+    fn a_retry_after_the_inputs_went_fails_at_once() {
+        let store = Store::in_memory();
+        store
+            .write(|c| {
+                arrive(c, &receipt(1))?;
+                record(c, PHONE, ID, &Event::InputsReady, 101)?;
+                record(c, PHONE, ID, &Event::Queued, 102)?;
+                record(c, PHONE, ID, &Event::Started, 103)?;
+                record(
+                    c,
+                    PHONE,
+                    ID,
+                    &Event::Finished {
+                        outcome: Outcome::Failed {
+                            failure: Failure::TimedOut,
+                        },
+                    },
+                    104,
+                )?;
+                record(c, PHONE, ID, &Event::ResultDelivered, 105)?;
+                // Seven days on: the kept inputs go.
+                record(c, PHONE, ID, &Event::InputsReleased, 700)?;
+                record(c, PHONE, ID, &Event::Retry { attempt: 2 }, 800)
+            })
+            .unwrap();
+        // Neither side has the inputs now: attempt 2 fails before
+        // approval, and nothing is left waiting.
+        let t = store
+            .write(|c| record(c, PHONE, ID, &Event::InputsUnavailable, 810))
+            .unwrap();
+        assert_eq!((t.state, t.attempt), (TaskState::Failed, 2));
+        assert_eq!(t.body.failure, Some(Failure::InputUnavailable));
+        assert!(!events(&store).contains(&Event::Approved));
     }
 
     #[test]
