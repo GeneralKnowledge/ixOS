@@ -372,7 +372,7 @@ struct CatalogueRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(track.title), \(subtitle), \(facts)")
+            .accessibilityLabel("\(track.title), \(subtitle), \(facts)" + (isCurrent ? (player.isPlaying ? ", Playing" : ", Paused") : ""))
             .accessibilityHint("Plays it")
             .accessibilityIdentifier("discover.track")
             if added {

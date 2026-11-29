@@ -327,7 +327,12 @@ struct TrackRow: View {
     let showDetails: () -> Void
     let play: () -> Void
 
-    private var isCurrent: Bool { player.current?.id == track.preferred?.id && !player.isComparing }
+    /// The song playing is this one (never true for a track with nothing
+    /// to play while nothing plays: nil isn't a match).
+    private var isCurrent: Bool {
+        guard let current = player.current?.id else { return false }
+        return current == track.preferred?.id && !player.isComparing
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -369,7 +374,7 @@ struct TrackRow: View {
             }
             .buttonStyle(.plain)
             .disabled(track.preferred == nil)
-            .accessibilityLabel("\(track.title), \(subtitle)")
+            .accessibilityLabel("\(track.title), \(subtitle)" + (isCurrent ? (player.isPlaying ? ", Playing" : ", Paused") : ""))
             .accessibilityHint("Plays it")
             .accessibilityIdentifier("library.song")
             Button(action: showDetails) {
