@@ -1,0 +1,251 @@
+# Moving Relay into its own repository
+
+Status: **plan, awaiting Reuben's go.** No code moves until he says so.
+Requested 2026-11-29: Relay leaves `examples/relay` for a new
+`GeneralKnowledge/relay` repository, and ixOS becomes one of its clients.
+
+The rule for the whole move: **move, don't redesign.** Every file arrives
+byte-for-byte; the only edits are the paths and dependency lines that a new
+home forces. The crate layout Reuben proposed (`relay-core`,
+`relay-identity`, `relay-network`, ...) is the destination, not part of this
+move: `relay-core` stays one crate until there is a reason to split it.
+
+## 1. What moves, what stays
+
+Relay's code has no ixOS-specific parts. The framework has no Relay code in
+it (only comments that name Relay as the app a fix came from). So the split
+is by directory:
+
+| Today in ixOS | In `GeneralKnowledge/relay` | Notes |
+|---|---|---|
+| `examples/relay/rust` | `crates/relay-core` | The crate is already called `relay-core`; it keeps the `relay` and `relay-mailbox` binaries (features `cli`, `server`) |
+| `examples/relay/messaging` | `crates/messaging` | chat-core, chat-server, chat-cli; stays its own Cargo workspace, so `relay-core`'s `../messaging/chat-core` path still works |
+| `examples/relay/{Package.swift, Sources, Tests, Generated, Xcode, forge.toml, Info.plist, App.entitlements, xtool.yml, uitests, requirements.toml, ACCEPTANCE.md, README.md}` | `apps/mobile/ios` | The SwiftUI app |
+| `examples/relay-android` | `apps/mobile/android` | Relay on Android (and open PR #435) |
+| `examples/relay/docs` (30 pages) | `docs/` | Flat at first; a `docs/README.md` groups them under architecture / protocol / security / roadmap. Subfolders when a page is next touched |
+| `examples/relay/deploy` | `deploy/` | `relay-mailbox.service` |
+| `examples/relay/spike` | `research/stage0-spike` | The M0 iroh spike, its own workspace |
+| `verification/relay` | `verification/` | The Lean model of a code session |
+| `docs/design/RELAY_DESIGN_SPEC.md` | `docs/design/RELAY_DESIGN_SPEC.md` | Relay-only design page |
+| Relay jobs in `.github/workflows/rust.yml`, `android.yml` (`relay-emulator`), `lean.yml` (`relay`) | `.github/workflows/` | Copied, then removed from ixOS |
+
+Not created yet (Reuben's layout, later): `apps/desktop`, `apps/cli` (the
+`relay` command stays a binary of `relay-core`), `examples/`, `tests/`, a
+root Cargo workspace (see the lockfile note in step 3).
+
+**Stays in ixOS:**
+
+- The framework Relay is built on, unchanged: `forge-app`, `forge-runtime`
+  (logging, `block_on`, `app_shell!`), `forge-storage` (SQLite, hashing,
+  atomic writes), `forge-net`, `forge-services` (`ai`, `http`, notify,
+  native services) and the Swift package `forgekit` (ForgeKit, ForgeApp,
+  ForgeAppKit, ForgeUI). Relay consumes them; it never owned them.
+- The `forge` CLI. Relay's builds keep using it, with `FORGE_WORKSPACE`
+  pointing at an ixOS checkout, as forge-lab already does.
+- Device Lab, including its Apps screen entry for Relay
+  (`examples/device-lab/Sources/AppHost/AppsView.swift`), which keeps
+  hosting Relay.
+- The capability ledger. Records whose evidence came from Relay
+  (peer-to-peer transfer, Bonjour, device identity, ...) stay true; their
+  links change to the relay repository.
+
+## 2. How history is kept
+
+`git filter-repo` on a fresh full clone of ixOS keeps every commit that
+touched Relay, including where it came from: Chat (`examples/chat`,
+`examples/chat-core`, `-server`, `-cli`, `scripts/mock-chat-server`) and the
+four plan pages that started in `docs/`. Each current path is renamed to its
+new home in every commit, so `git log --follow` and `git blame` run back to
+the first Chat commit (2026-11-04) and Relay's first (2026-11-14).
+
+**Dry run, done 2026-11-29 on ixOS main `c230eae7`, nothing pushed:**
+582 commits, 21 MB pack, about one second to run. The resulting trees are
+byte-identical to ixOS's (same git tree hashes for `rust`, `messaging`,
+`docs`, `relay-android` and `verification/relay`). The Workshop stack
+(#514's branch, 44 commits) and #435's branch (7 commits) rewritten in the
+same run merge cleanly onto the new main.
+
+The filter, for the record:
+
+```bash
+# paths kept (history of the current files and where they came from)
+examples/relay/  examples/relay-android/  verification/relay/
+examples/chat/  examples/chat-core/  examples/chat-server/  examples/chat-cli/
+scripts/mock-chat-server/  docs/design/RELAY_DESIGN_SPEC.md
+docs/relay-platform-plan.md  docs/relay-transfer-plan.md
+docs/research/relay-rooms-protocols.md  docs/research/relay-stage0-spike.md
+
+# renames, first match wins
+examples/relay/rust/        -> crates/relay-core/
+examples/relay/messaging/   -> crates/messaging/
+examples/relay/spike/       -> research/stage0-spike/
+examples/relay/docs/        -> docs/
+examples/relay/deploy/      -> deploy/
+examples/relay/             -> apps/mobile/ios/
+examples/relay-android/     -> apps/mobile/android/
+verification/relay/         -> verification/
+```
+
+ixOS keeps its own history untouched: the move there is an ordinary
+deletion commit, and the old PRs and discussions stay where they are,
+linked from the relay repository's README.
+
+## 3. How the new repository builds on its own
+
+One commit after the imported history, "Stand alone", changes only how
+Relay finds the framework:
+
+- **Rust:** the `path = "../../../crates/forge-*"` lines become
+  `git = "https://github.com/GeneralKnowledge/ixOS", rev = "<pin>"`, as
+  forge-lab does and as `forge init` pins apps (`forge-release.toml`).
+  `relay-android`'s `path = "../../relay/rust"` becomes the new relative
+  path to `crates/relay-core`.
+- **Swift:** `.package(path: "../../forgekit")` becomes the ForgeKit
+  release, `GeneralKnowledge/ForgeKit`. SwiftPM cannot depend on a
+  subfolder of the ixOS repository, so this needs a ForgeKit release that
+  has everything Relay uses: the last one, 0.7.0, is from 2026-11-21 and 31
+  framework commits behind main. **Step 0 cuts ForgeKit 0.8.0** and sets
+  `forge-release.toml`'s `ixos_rev`, and the relay repository pins exactly
+  that pair.
+- `apps/mobile/ios/forge.toml`: `[rust] path = "../../../crates/relay-core"`
+  (relative paths outside the app are allowed).
+- **Lockfiles kept.** `relay-core` and `messaging` keep their own Cargo
+  workspaces and `Cargo.lock` files, so no third-party version moves (the
+  `libc = 0.2.189` and `iroh-blobs = 0.104.1` holds for iOS stay exactly as
+  they are). Switching the forge crates from path to git changes only their
+  own lock entries; the commit is checked with a `cargo tree` diff showing
+  no other change. One root workspace is a later, separate PR.
+- New files: root `README.md` (product page, links to the old ixOS PRs),
+  `AGENTS.md` (the Relay-relevant rules from ixOS's, plus "framework
+  changes go to ixOS first, then bump the pin"), licence files (MIT OR
+  Apache-2.0, as now), `rust-toolchain.toml` (1.91, iroh's minimum),
+  CI workflows copied from ixOS's Relay jobs.
+
+No Relay source file changes. Bindings in `apps/mobile/ios/Generated` stay
+as they are; `forge bindings generate` is run once against the pinned ixOS
+to prove they match.
+
+## 4. How ixOS consumes Relay
+
+Device Lab needs Relay's files on disk: its `forge.toml` reads each hosted
+app's `forge.toml` (`[host] apps`), its Rust library links `relay-core`,
+and its Swift package imports `RelayApp`. So ixOS gets Relay as a **git
+submodule at `examples/relay`**, pinned to a relay commit. That keeps every
+consumer local and almost every path the same:
+
+| Where | Change |
+|---|---|
+| `.gitmodules` | `examples/relay` -> `https://github.com/GeneralKnowledge/relay` |
+| `examples/device-lab/rust/Cargo.toml` | `relay-core = { path = "../../relay/crates/relay-core" }`, plus `[patch."https://github.com/GeneralKnowledge/ixOS"]` mapping each forge crate back to `../../../crates/...`, so Device Lab builds Relay against ixOS's own framework (one copy of each crate, no duplicate UniFFI symbols) |
+| `examples/device-lab/Package.swift` | `.package(path: "../relay/apps/mobile/ios")`; Device Lab's own `../../forgekit` path wins over Relay's ForgeKit URL (both are the package `forgekit`) |
+| `examples/device-lab/forge.toml` | `"../relay"` -> `"../relay/apps/mobile/ios"` in `[host] apps` |
+| `Makefile` | chat-server / chat-cli / relay-android targets point into the submodule, or move to the relay repo |
+| CI (`rust.yml`, `android.yml`, `lean.yml`, `ci-macos.sh`, `test-swift-host.sh`, `forge check`) | Relay's own jobs removed (they run in the relay repo); `actions/checkout` gets `submodules: true` where Device Lab builds |
+| `scripts/check-app-parity.sh`, `docs/app-parity.toml` | Keep checking `examples/relay` when it is checked out (see risks) |
+| `docs/areas.md`, `docs/boundaries.toml`, `examples/README.md`, `README.md`, ledger records, links in docs | Point at the relay repository |
+| `examples/relay`, `examples/relay-android`, `verification/relay`, `docs/design/RELAY_DESIGN_SPEC.md` | Deleted (now in the relay repo) |
+
+Day to day after the move:
+
+- A Relay change: PR in the relay repository. To reach the phone, a
+  one-line ixOS PR bumps the submodule, and the merge thread's combined
+  Device Lab build picks it up. For a sitting before that merges, the
+  combined checkout can check the submodule out at a relay branch
+  (`git -C examples/relay checkout <branch>`).
+- A framework change Relay needs: ixOS PR first, then the relay repo bumps
+  its pin (the forge-lab rule). Device Lab always builds Relay against
+  ixOS's current framework through the `[patch]`, so a framework change
+  that breaks Relay shows up in the next Device Lab build, not months later.
+- Laptop: `~/ixOS-combined` needs `git submodule update --init` once. The
+  laptop's `relay` command (device "create") is rebuilt from the relay
+  repository at the same commit; it is the same code, so its identity,
+  trust list and `relay.db` are untouched. Hetzner's `relay-mailbox` and
+  `chat-server` keep running their current binaries; nothing to redeploy.
+- Phone: Device Lab's bundle id, container and data do not change, so
+  Relay's identity, trusted devices and history stay as they are.
+
+## 5. Open Relay PRs
+
+| PR | What | Plan |
+|---|---|---|
+| #505 Workshop W0 spec | docs | Merge in ixOS before the move if reviewed; otherwise carry |
+| #506, #507 W1 grants + discovery | code, CI green | Same |
+| #510 W2 part 1 journal | code, CI green | Same |
+| #513 W0.5 pool spec | docs, review fixes in | Same |
+| #514 P1 part 1 pool authority | code, being finished | Same |
+| #508 C0 privacy tiers | docs, parked direction | Carry to the relay repo |
+| #509 Private AI | docs, parked | Carry to the relay repo |
+| #435 Android stage 4 (app lock, background catch-up) | Android only, 360 commits behind main | Carry to the relay repo |
+| #339, #340 and the rest of that lineage | merged | Nothing to do |
+
+**Carrying a PR** = run the same filter on its branch (the dry run shows the
+rewritten commits line up with the new main and merge cleanly), push the
+branch to the relay repository, open the PR there with the same title, body
+and a link back, and close the ixOS PR with a link forward. Stacks stay
+stacked. Review comments stay on the ixOS PR, linked.
+
+Every Workshop PR touches only `examples/relay`, so merging or carrying is
+equally safe; merging first is simply less bookkeeping.
+
+## 6. When: before or after the Workshop work
+
+**Recommendation: move after the current Workshop PRs settle, before the
+two-device compute milestone starts.**
+
+- The Workshop thread is finishing #513/#514 and writing the narrow plan
+  for the two-device milestone (two Relay computers, one donates ~5% CPU, a
+  small task, the result back, the contributor can stop). That milestone's
+  code has not started, so it can begin in the new repository without
+  anything to port.
+- Its plan document can be written now; if it is ready before the move it
+  goes in as an ixOS PR and is carried like the others.
+- The freeze is short: from step 3 to step 4 below (about two hours of
+  agent work plus one Device Lab build). During it, nobody pushes to
+  `examples/relay`; anything pushed anyway is carried with the same filter.
+
+## 7. Steps
+
+0. **Reuben:** say go; create an **empty** `GeneralKnowledge/relay` on
+   GitHub (no README, licence or .gitignore, so the imported history is the
+   first commit); choose its visibility (see risks); add it to this
+   project's repositories. An agent cannot create the repository.
+1. Cut ForgeKit 0.8.0 from ixOS main and update `forge-release.toml` (ixOS
+   PR, CI, merge).
+2. Land or mark for carrying each open Relay PR (section 5). Announce the
+   freeze to the Workshop thread.
+3. Run the filter on a fresh clone at ixOS main, push `main` to the relay
+   repository, then the "Stand alone" PR there. Its CI (fmt, clippy, tests
+   for `relay-core` and `messaging`, Lean, Android emulator, Xcode project
+   check) must pass with no source change.
+4. The ixOS switch PR (section 4). Linux CI passes; the laptop builds
+   Device Lab from that branch with `scripts/check-ios-xtool.sh --ref`
+   (Swift compiled for an iPhone, unsigned, no phone needed).
+5. Merge both. Carry the remaining PRs (section 5). End the freeze.
+6. Next combined Device Lab build and install, as usual, with Reuben's
+   words in the merge thread. **iPhone check (about 5 minutes):** open
+   Apps, then Relay; the Devices list and Chats history are still there; a
+   note to "create" arrives. This proves the moved build is the same app
+   with the same data.
+7. Project memory and ixOS docs updated: Relay work now happens in
+   `GeneralKnowledge/relay`.
+
+## 8. Risks and how each is handled
+
+| Risk | Handling |
+|---|---|
+| Two copies of a forge crate in Device Lab (path and git) give duplicate symbols | The `[patch]` in Device Lab maps the git crates to the local paths; checked by the step 4 build |
+| SwiftPM rejects `forgekit` by path (Device Lab) and by URL (Relay) | A root package's path dependency overrides the same package by URL; checked by the step 4 build. Fallback: Relay's `Package.swift` takes the path from `FORGE_WORKSPACE` when it is set |
+| Relay's `Generated/` drifts from ixOS's framework adapters | Device Lab builds catch it; fix by regenerating in the relay repo and bumping the submodule |
+| Rule 12 (a framework change moves every app in the same PR) can't reach another repository | `check-app-parity.sh` keeps checking `examples/relay`; a framework PR lists Relay in `docs/app-parity.toml` as lag until the relay repo bumps its pin, as the rule already allows |
+| A private relay repository can't be fetched by public ixOS's CI | Make it public like ixOS (recommended, it fits "others can build on Relay"), or give ixOS CI a read-only deploy key |
+| Forgetting `--recurse-submodules` gives an empty `examples/relay` | `forge doctor` / the Device Lab build already fails loudly on a missing hosted app; README and AGENTS.md say to run `git submodule update --init` |
+| The move turns into a redesign | The "Stand alone" PR is reviewed against one rule: no file under `crates/` or `apps/` changes except dependency and path lines |
+| Standalone Relay shares the bundle id `org.forgemobile.agentlab` with the VPN app | Unchanged by the move; phone testing stays in Device Lab |
+
+## 9. What Reuben decides
+
+1. Go, and the timing in section 6.
+2. Create `GeneralKnowledge/relay` (empty) and add it to the project.
+3. Public or private.
+4. Carry or merge for each PR in section 5 (default: merge the reviewed
+   Workshop stack first, carry #508, #509, #435).
