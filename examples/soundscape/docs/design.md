@@ -108,6 +108,9 @@ item gap 12, section gap 24, Now Playing edges 28.
 | Playing mark | Three bars bounce at 20 fps while playing, rest low while paused | Still bars |
 | Ambient light | The playing song's glow and edge follow its palette (`AmbientLighting`) | Instant colour; solid under Reduce Transparency |
 | Time flip | The right-hand time changes with a numeric text transition | Same (text, not movement) |
+| Background drift (S8) | The blurred cover drifts very slowly while music plays; rests when paused | Still (also in Low Power Mode) |
+| Lyrics hand-off (S8) | Cover, title, heart and More move into the lyrics header; lyrics rise 24 pt | Instant |
+| Long title (S8) | Glides to its end and back, every 15 s or so, while playing (Now Playing only) | Truncated |
 | Pause | Artwork eases to 86% size with a spring (`response 0.45, damping 0.8`); play brings it back | No scaling |
 | Scrubbing | The bar thickens from 6 to 12 pt while dragging; times brighten | Same, no animation |
 | Transport taps | SF Symbol bounce on next / previous | No bounce |
@@ -400,6 +403,24 @@ Phone checks (about 5 minutes, Device Lab, dark mode):
    bounce, no tap.
 5. Settings > Accessibility > Motion > Reduce Motion on: a song change only cross-fades, tiles only dim, the
    heart doesn't bounce.
+
+## Polish S8: Now Playing refinement (Reuben, 2026-11-29)
+
+See [polish.md](polish.md#s8-now-playing-refinement): the background breathes, the lyrics hand-off is
+finished, long titles glide, and tapping a timed lyric jumps to it.
+
+Phone checks (about 5 minutes, Device Lab, dark mode):
+
+1. Play a song with colourful artwork and watch Now Playing for 30 seconds: the colours behind move, so slowly
+   it reads as light rather than motion; no edge of the picture ever shows. Pause: it stops where it is; play:
+   it carries on without a jump. Next: the background changes with the song.
+2. A song with lyrics: tap the lyrics button and back a few times. Cover, title, heart and More all travel into
+   the header and back; the lyrics rise in; nothing jumps or flickers.
+3. A song with a long title: after a few seconds it glides to the end and back; pause: it stops, truncated.
+   With a short title nothing moves.
+4. Timed lyrics: tap a line further down: the song jumps there and the line lights up.
+5. Live radio: the station's colours drift while it plays.
+6. Reduce Motion on: the background is still, the lyrics change at once, the title is truncated.
 
 ## Milestones
 
