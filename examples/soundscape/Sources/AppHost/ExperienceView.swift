@@ -15,6 +15,10 @@ import UIKit
 /// slowed further and the pulse drops to a slow breath. Reduce Motion
 /// slows the picture and draws it 15 times a second; with nothing playing
 /// it draws 10 times a second (iOS stops drawing it in the background).
+///
+/// Flow is the first GPU world (docs/visual-engine.md): Metal, touch to
+/// swirl it, and Rust's `VisualGovernor` choosing frame rate and resolution
+/// as the phone warms. If its shader can't be built, Spiral is drawn.
 struct ExperienceView: View {
     @Environment(StretchPlayer.self) private var stretch
     @Environment(BeatsPlayer.self) private var beats
@@ -25,21 +29,19 @@ struct ExperienceView: View {
     @State private var showingControls = true
     /// Levels eased towards the latest, so the picture glides.
     @State private var smooth = SmoothLevels()
+    @State private var smoothSignals = SmoothLevels()
+    @State private var worldTouch = WorldTouch()
+    @State private var worldStats = WorldStats()
+    @AppStorage("soundscape.experience.performance") private var showingPerformance = false
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            TimelineView(.animation(minimumInterval: 1.0 / framesPerSecond)) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                let levels = smooth.update(stretch.bandLevels, at: t,
-                                           maxChangePerSecond: dimFlashingLights ? 0.4 : 2.5)
-                Canvas { context, size in
-                    let mood = Mood(
-                        time: reduceMotion ? t * 0.2 : t,
-                        levels: levels,
-                        pulse: pulse(at: t)
-                    )
-                    scene.draw(in: &context, size: size, mood: mood)
+            Group {
+                if scene.usesMetal && worldStats.failure == nil {
+                    world
+                } else {
+                    canvas
                 }
             }
             .ignoresSafeArea()
@@ -57,6 +59,63 @@ struct ExperienceView: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
+    private var canvas: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / framesPerSecond)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let levels = smooth.update(stretch.bandLevels, at: t,
+                                       maxChangePerSecond: dimFlashingLights ? 0.4 : 2.5)
+            Canvas { context, size in
+                let mood = Mood(
+                    time: reduceMotion ? t * 0.2 : t,
+                    levels: levels,
+                    pulse: pulse(at: t)
+                )
+                scene.draw(in: &context, size: size, mood: mood)
+            }
+        }
+    }
+
+    /// The Metal world; a finger swirls it.
+    private var world: some View {
+        GeometryReader { geometry in
+            MetalWorldView(sample: worldSample, touch: worldTouch, stats: worldStats)
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 8)
+                        .onChanged { drag in
+                            worldTouch.point = CGPoint(
+                                x: drag.location.x / max(geometry.size.width, 1),
+                                y: drag.location.y / max(geometry.size.height, 1))
+                            worldTouch.isDown = true
+                        }
+                        .onEnded { _ in worldTouch.isDown = false }
+                )
+        }
+    }
+
+    /// What the world reads each frame: the sound's signals from Rust,
+    /// eased (and slowed with Dim Flashing Lights), and the pulse.
+    private var worldSample: @MainActor () -> WorldSample {
+        let calm = dimFlashingLights
+        let reduce = reduceMotion
+        let stretch = stretch
+        let beats = beats
+        let smoothSignals = smoothSignals
+        return {
+            let t = Date().timeIntervalSinceReferenceDate
+            let raw = visualSignals(bandLevels: stretch.bandLevels)
+            let eased = smoothSignals.ease([raw.bass, raw.mid, raw.treble, raw.energy], at: t,
+                                           maxChangePerSecond: calm ? 0.4 : 2.5)
+            return WorldSample(
+                bass: eased[0], mid: eased[1], treble: eased[2], energy: eased[3],
+                pulse: Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil, calm: calm),
+                calm: calm,
+                reduceMotion: reduce,
+                soundPlaying: stretch.isPlaying || beats.isOn
+            )
+        }
+    }
+
     /// Fewer frames with Reduce Motion or nothing playing, to save power.
     private var framesPerSecond: Double {
         if reduceMotion { return 15 }
@@ -65,8 +124,13 @@ struct ExperienceView: View {
 
     /// 0...1, in time with Beats when they're on, a slow breath otherwise.
     private func pulse(at t: Double) -> Double {
-        let hz = beats.isOn && !dimFlashingLights ? Self.visibleBeat(beats.settings.beatHz) : 0.1
-        let depth = dimFlashingLights ? 0.3 : 1.0
+        Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil, calm: dimFlashingLights)
+    }
+
+    static func pulse(at t: Double, beatHz: Double?, calm: Bool) -> Double {
+        var hz = 0.1
+        if let beatHz, !calm { hz = visibleBeat(beatHz) }
+        let depth = calm ? 0.3 : 1.0
         return 0.5 + 0.5 * depth * sin(2 * .pi * hz * t)
     }
 
@@ -94,6 +158,17 @@ struct ExperienceView: View {
                 .accessibilityLabel("Close")
                 .accessibilityIdentifier("experience.close")
                 Spacer()
+                if scene.usesMetal && worldStats.failure == nil {
+                    Button {
+                        showingPerformance.toggle()
+                    } label: {
+                        Image(systemName: "gauge.with.dots.needle.33percent")
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    .accessibilityLabel(showingPerformance ? "Hide Performance" : "Show Performance")
+                    .accessibilityIdentifier("experience.performance")
+                }
                 if stretch.isActive {
                     Button {
                         stretch.toggle()
@@ -106,6 +181,21 @@ struct ExperienceView: View {
                     .accessibilityIdentifier("experience.playPause")
                 }
             }
+            if scene.usesMetal {
+                if let failure = worldStats.failure {
+                    Text(failure)
+                        .font(.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("experience.worldFailure")
+                } else if showingPerformance {
+                    Text(worldStats.summary)
+                        .font(.caption.monospacedDigit())
+                        .padding(8)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("experience.performanceSummary")
+                }
+            }
             Spacer()
             Picker("Scene", selection: $scene) {
                 ForEach(ExperienceScene.allCases, id: \.self) { scene in
@@ -114,7 +204,7 @@ struct ExperienceView: View {
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("experience.scene")
-            Text("Tap anywhere to hide the controls")
+            Text(scene.usesMetal ? "Drag to swirl · tap to hide the controls" : "Tap anywhere to hide the controls")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
         }
@@ -134,14 +224,19 @@ final class SmoothLevels {
     /// than `maxChangePerSecond` a second, which caps how fast the picture
     /// can brighten or darken.
     func update(_ levels: [Float], at t: Double, maxChangePerSecond: Double) -> [Double] {
+        // Levels are RMS around 0.01-0.2; lift them into 0...1.
+        ease(levels.map { min(sqrt(Double($0)) * 2.2, 1) }, at: t, maxChangePerSecond: maxChangePerSecond)
+    }
+
+    /// Eases values already in 0...1 the same way.
+    func ease(_ targets: [Double], at t: Double, maxChangePerSecond: Double) -> [Double] {
         let elapsed = last == 0 ? 0 : min(max(t - last, 0), 0.25)
         // The first frame starts from nothing, so the picture fades in.
         let step = min(elapsed * 4, 1)
         last = t
-        if values.count != levels.count { values = Array(repeating: 0, count: levels.count) }
-        for i in levels.indices {
-            // Levels are RMS around 0.01-0.2; lift them into 0...1.
-            let target = min(sqrt(Double(levels[i])) * 2.2, 1)
+        if values.count != targets.count { values = Array(repeating: 0, count: targets.count) }
+        for i in targets.indices {
+            let target = targets[i]
             let most = maxChangePerSecond * elapsed
             values[i] += min(max((target - values[i]) * step, -most), most)
         }
@@ -174,7 +269,7 @@ struct Mood {
 }
 
 enum ExperienceScene: String, CaseIterable {
-    case spiral, flower, mandala, tree
+    case spiral, flower, mandala, tree, flow
 
     var title: String {
         switch self {
@@ -182,15 +277,19 @@ enum ExperienceScene: String, CaseIterable {
         case .flower: "Flower"
         case .mandala: "Mandala"
         case .tree: "Tree"
+        case .flow: "Flow"
         }
     }
+
+    /// Drawn by Metal (`MetalWorld.swift`) rather than Canvas.
+    var usesMetal: Bool { self == .flow }
 
     func draw(in context: inout GraphicsContext, size: CGSize, mood: Mood) {
         context.blendMode = .plusLighter
         let centre = CGPoint(x: size.width / 2, y: size.height / 2)
         let radius = min(size.width, size.height) / 2
         switch self {
-        case .spiral: Self.spiral(&context, centre, radius, mood)
+        case .spiral, .flow: Self.spiral(&context, centre, radius, mood)
         case .flower: Self.flower(&context, centre, radius, mood)
         case .mandala: Self.mandala(&context, centre, radius, mood)
         case .tree: Self.tree(&context, centre, radius, mood)

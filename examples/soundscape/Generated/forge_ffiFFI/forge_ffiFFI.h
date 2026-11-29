@@ -1227,6 +1227,36 @@ RustBuffer uniffi_soundscape_core_fn_method_stretcher_settings(uint64_t ptr, Rus
 double uniffi_soundscape_core_fn_method_stretcher_song_seconds(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CLONE_VISUALGOVERNOR
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CLONE_VISUALGOVERNOR
+uint64_t uniffi_soundscape_core_fn_clone_visualgovernor(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FREE_VISUALGOVERNOR
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FREE_VISUALGOVERNOR
+void uniffi_soundscape_core_fn_free_visualgovernor(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CONSTRUCTOR_VISUALGOVERNOR_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CONSTRUCTOR_VISUALGOVERNOR_NEW
+uint64_t uniffi_soundscape_core_fn_constructor_visualgovernor_new(RustBuffer conditions, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_VISUALGOVERNOR_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_VISUALGOVERNOR_FRAME
+RustBuffer uniffi_soundscape_core_fn_method_visualgovernor_frame(uint64_t ptr, double gpu_seconds, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_VISUALGOVERNOR_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_VISUALGOVERNOR_PLAN
+RustBuffer uniffi_soundscape_core_fn_method_visualgovernor_plan(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_VISUALGOVERNOR_SET_CONDITIONS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_VISUALGOVERNOR_SET_CONDITIONS
+RustBuffer uniffi_soundscape_core_fn_method_visualgovernor_set_conditions(uint64_t ptr, RustBuffer conditions, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_FORGE_LOG
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_FORGE_LOG
 void uniffi_soundscape_core_fn_func_forge_log(RustBuffer level, RustBuffer category, RustBuffer message, RustCallStatus *_Nonnull out_status
@@ -1436,6 +1466,11 @@ RustBuffer uniffi_soundscape_core_fn_func_stretch_textures(RustCallStatus *_Nonn
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_STRETCHED_LENGTH
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_STRETCHED_LENGTH
 RustBuffer uniffi_soundscape_core_fn_func_stretched_length(double song_seconds, double factor, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_VISUAL_SIGNALS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_VISUAL_SIGNALS
+RustBuffer uniffi_soundscape_core_fn_func_visual_signals(RustBuffer band_levels, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_SOUNDSCAPE_CORE_RUSTBUFFER_ALLOC
@@ -1935,6 +1970,12 @@ uint16_t uniffi_soundscape_core_checksum_func_stretch_textures(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_STRETCHED_LENGTH
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_STRETCHED_LENGTH
 uint16_t uniffi_soundscape_core_checksum_func_stretched_length(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_VISUAL_SIGNALS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_VISUAL_SIGNALS
+uint16_t uniffi_soundscape_core_checksum_func_visual_signals(void
     
 );
 #endif
@@ -2826,6 +2867,24 @@ uint16_t uniffi_soundscape_core_checksum_method_stretcher_song_seconds(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_VISUALGOVERNOR_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_VISUALGOVERNOR_FRAME
+uint16_t uniffi_soundscape_core_checksum_method_visualgovernor_frame(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_VISUALGOVERNOR_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_VISUALGOVERNOR_PLAN
+uint16_t uniffi_soundscape_core_checksum_method_visualgovernor_plan(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_VISUALGOVERNOR_SET_CONDITIONS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_VISUALGOVERNOR_SET_CONDITIONS
+uint16_t uniffi_soundscape_core_checksum_method_visualgovernor_set_conditions(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_SOUNDSCAPECORE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_SOUNDSCAPECORE_NEW
 uint16_t uniffi_soundscape_core_checksum_constructor_soundscapecore_new(void
@@ -2847,6 +2906,12 @@ uint16_t uniffi_soundscape_core_checksum_constructor_beatgenerator_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_STRETCHER_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_STRETCHER_NEW
 uint16_t uniffi_soundscape_core_checksum_constructor_stretcher_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_VISUALGOVERNOR_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_VISUALGOVERNOR_NEW
+uint16_t uniffi_soundscape_core_checksum_constructor_visualgovernor_new(void
     
 );
 #endif
