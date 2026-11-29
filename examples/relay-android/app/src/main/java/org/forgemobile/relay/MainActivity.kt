@@ -33,8 +33,9 @@ class MainActivity : FragmentActivity() {
                 answer = done
                 permission.launch(name)
             }
-            ForgeServices.biometrics.attach(this)
         }
+        // The lock's prompt, with or without the platform services.
+        app.biometrics.attach(this)
         setContent { RelayApp(app) }
     }
 
@@ -45,10 +46,8 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
-        if (ForgeServices.isInstalled) {
-            ForgeServices.permissions.attach(null)
-            ForgeServices.biometrics.attach(null)
-        }
+        if (ForgeServices.isInstalled) ForgeServices.permissions.attach(null)
+        (application as RelayApplication).biometrics.attach(null)
         super.onDestroy()
     }
 

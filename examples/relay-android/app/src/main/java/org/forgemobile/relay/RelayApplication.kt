@@ -24,6 +24,7 @@ import org.forgemobile.relay.host.ForgeBackgroundWorker
 import org.forgemobile.relay.host.ForgeEnvironment
 import org.forgemobile.relay.host.AndroidNotifier
 import org.forgemobile.relay.host.ForgeHost
+import org.forgemobile.relay.host.AndroidBiometrics
 import org.forgemobile.relay.host.ForgeServices
 import org.forgemobile.relay.host.NotificationReceiver
 import org.forgemobile.relay.kit.ForgeAppLockState
@@ -67,15 +68,21 @@ class RelayApplication : Application() {
     var appLock = ForgeAppLockState()
         @VisibleForTesting set
 
+    /**
+     * The prompt the lock uses: the platform services' own, or one of the app's if they couldn't
+     * be installed, so a phone with a screen lock never counts as having none.
+     */
+    val biometrics: AndroidBiometrics by lazy {
+        if (ForgeServices.isInstalled) ForgeServices.biometrics else AndroidBiometrics(this)
+    }
+
     /** Whether this phone could unlock at all. Tests swap it: no emulator has a fingerprint. */
     @VisibleForTesting
-    var lockCanLock: () -> Boolean = { ForgeServices.isInstalled && ForgeServices.biometrics.canLock }
+    var lockCanLock: () -> Boolean = { biometrics.canLock }
 
     /** How the lock asks. Tests swap it for an answer they control. */
     @VisibleForTesting
-    var lockAuthenticate: suspend () -> AuthenticationResult = {
-        if (ForgeServices.isInstalled) ForgeServices.biometrics.authenticate("Unlock Relay") else AuthenticationResult.UNAVAILABLE
-    }
+    var lockAuthenticate: suspend () -> AuthenticationResult = { biometrics.authenticate("Unlock Relay") }
 
     /** Whether the app is on screen: the Devices screen advertises and looks only then. */
     private val _onScreen = MutableStateFlow(false)
@@ -183,7 +190,11 @@ class RelayApplication : Application() {
      */
     private suspend fun openForChats(): Boolean = withContext(Dispatchers.Main.immediate) {
         if (host.core == null) host.start()
-        val opened = host.status.first { it is ForgeHost.Status.Ready || it is ForgeHost.Status.Failed }
+        // Closed too: another open (a notification answer that ran out of time) was cancelled.
+        // Chats didn't open, so the work says so and is tried again later.
+        val opened = host.status.first {
+            it is ForgeHost.Status.Ready || it is ForgeHost.Status.Failed || it is ForgeHost.Status.Closed
+        }
         opened is ForgeHost.Status.Ready && host.core?.chat != null
     }
 
