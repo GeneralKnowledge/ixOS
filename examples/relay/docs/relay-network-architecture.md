@@ -214,10 +214,12 @@ messages over 5G, was run. N2's acceptance run covers them. The stages after the
 | N5 | Capabilities and permissions | Devices offer services safely, each behind its own right. Started 2026-11-22 with N6; plan: [relay-capabilities.md](relay-capabilities.md) |
 | N6 | The first capability | Sites: proof that new functions come from the layer. Plan: [relay-web.md](relay-web.md) |
 | N7 | Groups and people | Rooms and Spaces, people beyond your own devices. Started 2026-11-25 with group chats (fan-out over device connections, MLS when a group outgrows it): [relay-groups.md](relay-groups.md) |
-| N8 | Continuity and cooperation | Sync, handover, tasks (Workshop) |
+| N8 | Continuity and cooperation | Sync, handover, tasks (Workshop). Workshop started 2026-11-29 as an experimental track: [relay-workshop.md](relay-workshop.md) |
 | N9 | Federation and other participants | Nostr interoperability; AI agents with restricted rights, last |
 
-Not started yet, on purpose: Social, Computing and Workshop.
+Not started yet, on purpose: Social and Computing. Workshop's W0
+specification ([relay-workshop.md](relay-workshop.md)) takes the first
+proof from Computing, on the person's own devices only.
 
 ## How the earlier plans map onto this
 
@@ -255,6 +257,8 @@ Design explorations that refer back here:
 - [relay-social.md](relay-social.md): people and communities.
 - [relay-computing.md](relay-computing.md): structured requests and
   execution.
+- [relay-workshop.md](relay-workshop.md): Workshop, moving work between
+  your devices (N8, experimental).
 - [relay-rooms-protocols.md](relay-rooms-protocols.md): group
   communication.
 - [relay-foundations-study.md](relay-foundations-study.md): research and
