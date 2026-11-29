@@ -502,15 +502,20 @@ pub enum ListenDecision {
 }
 
 /// A pause this long always ends what you said.
-pub const LONG_PAUSE_MS: u32 = 1_600;
+pub const LONG_PAUSE_MS: u32 = 2_200;
 /// A pause this long ends it when the words so far sound finished (they
-/// don't end on "and", "so", "um" and the like).
-pub const SHORT_PAUSE_MS: u32 = 750;
+/// don't end on "and", "so", "um" and the like). People pause for most of
+/// a second between sentences while still going, so this is longer than
+/// that (on the phone, 0.75 s cut a stretch of talking into several turns).
+pub const SHORT_PAUSE_MS: u32 = 1_300;
+/// A pause this long ends it after a question (speech recognition adds the
+/// "?"): you're waiting for the answer.
+pub const QUESTION_PAUSE_MS: u32 = 700;
 /// After this much talking the model may cut in at a short breath.
 pub const CUT_IN_AFTER_MS: u32 = 30_000;
 pub const CUT_IN_AFTER_WORDS: u32 = 75;
 /// The breath it cuts in at.
-pub const CUT_IN_PAUSE_MS: u32 = 350;
+pub const CUT_IN_PAUSE_MS: u32 = 500;
 
 /// Words that leave a sentence open: a pause after one is you thinking,
 /// not finishing.
@@ -535,7 +540,8 @@ pub fn voice_turn_decision(heard: String, silence_ms: u32, speaking_ms: u32) -> 
     let open = words
         .last()
         .is_some_and(|w| OPEN_ENDINGS.contains(&w.as_str()));
-    if silence_ms >= SHORT_PAUSE_MS && !open {
+    let question = heard.trim_end().ends_with('?');
+    if !open && (silence_ms >= SHORT_PAUSE_MS || (question && silence_ms >= QUESTION_PAUSE_MS)) {
         return ListenDecision::Answer;
     }
     let long = speaking_ms >= CUT_IN_AFTER_MS || words.len() as u32 >= CUT_IN_AFTER_WORDS;
@@ -1141,25 +1147,35 @@ mod tests {
     fn a_pause_ends_a_finished_thought() {
         use ListenDecision::*;
         assert_eq!(voice_turn_decision("".into(), 5_000, 0), Wait);
+        // A pause between sentences while you're still going isn't the end.
         assert_eq!(
-            voice_turn_decision("what time is it".into(), 400, 2_000),
+            voice_turn_decision("I had a long day.".into(), 800, 2_000),
             Wait
         );
         assert_eq!(
-            voice_turn_decision("what time is it".into(), 800, 2_000),
+            voice_turn_decision("I had a long day.".into(), 1_400, 2_000),
+            Answer
+        );
+        // A question is answered sooner.
+        assert_eq!(
+            voice_turn_decision("What time is it?".into(), 400, 2_000),
+            Wait
+        );
+        assert_eq!(
+            voice_turn_decision("What time is it?".into(), 800, 2_000),
             Answer
         );
         // Thinking mid-sentence: a short pause isn't the end.
         assert_eq!(
-            voice_turn_decision("I went to the".into(), 900, 2_000),
+            voice_turn_decision("I went to the".into(), 1_400, 2_000),
             Wait
         );
         assert_eq!(
-            voice_turn_decision("I went to the um".into(), 1_000, 2_000),
+            voice_turn_decision("Is it the um?".into(), 1_000, 2_000),
             Wait
         );
         assert_eq!(
-            voice_turn_decision("I went to the".into(), 1_700, 2_000),
+            voice_turn_decision("I went to the".into(), 2_300, 2_000),
             Answer
         );
     }
@@ -1169,9 +1185,9 @@ mod tests {
         use ListenDecision::*;
         let long = "and then we walked down the road ".repeat(12);
         let long = format!("{long}and it was raining");
-        assert_eq!(voice_turn_decision(long.clone(), 200, 40_000), Wait);
-        assert_eq!(voice_turn_decision(long.clone(), 400, 40_000), CutIn);
-        assert_eq!(voice_turn_decision("short one".into(), 400, 4_000), Wait);
+        assert_eq!(voice_turn_decision(long.clone(), 300, 40_000), Wait);
+        assert_eq!(voice_turn_decision(long.clone(), 600, 40_000), CutIn);
+        assert_eq!(voice_turn_decision("short one".into(), 600, 4_000), Wait);
     }
 
     #[test]
