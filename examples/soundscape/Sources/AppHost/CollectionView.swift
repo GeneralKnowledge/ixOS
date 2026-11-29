@@ -156,6 +156,7 @@ struct PlaylistRow: View {
     var body: some View {
         HStack(spacing: 12) {
             PlaylistArtwork(list: list, size: 56)
+                .forgeSurfaceSource(ListenRoute.playlist(list.id))
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.name).font(.headline).lineLimit(1)
                 Text(TakeFormat.playlistSummary(list))

@@ -73,6 +73,7 @@ struct ListenHome: View {
                     ForgeSurfaceLink(ListenRoute.playlist(list.id)) {
                         VStack(alignment: .leading, spacing: 6) {
                             PlaylistArtwork(list: list, size: SoundscapeMetrics.shelfArtwork)
+                                .forgeSurfaceSource(ListenRoute.playlist(list.id))
                             Text(list.name)
                                 .font(.subheadline.weight(.medium))
                                 .lineLimit(1)
@@ -83,7 +84,6 @@ struct ListenHome: View {
                         }
                         .frame(width: SoundscapeMetrics.shelfArtwork, alignment: .leading)
                         .accessibilityElement(children: .combine)
-                        .forgeSurfaceSource(ListenRoute.playlist(list.id))
                     }
                     .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("listen.playlist")
@@ -92,8 +92,8 @@ struct ListenHome: View {
                       identifier: "listen.albums") { album in
                     ForgeSurfaceLink(ListenRoute.album(album)) {
                         ArtworkTile(title: album.title, subtitle: album.artist, url: album.artworkUrl,
-                                    download: model.downloadState(of: model.tracks(of: album)))
-                            .forgeSurfaceSource(ListenRoute.album(album))
+                                    download: model.downloadState(of: model.tracks(of: album)),
+                                    opens: .album(album))
                     }
                     .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("listen.album")

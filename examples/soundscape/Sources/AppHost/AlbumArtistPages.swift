@@ -155,8 +155,8 @@ struct AlbumView: View {
                 Shelf(title: "More by \(artist.name)", items: others, identifier: "album.moreByArtist") { other in
                     ForgeSurfaceLink(ListenRoute.album(other)) {
                         ArtworkTile(title: other.title, subtitle: nil, url: other.artworkUrl,
-                                    download: model.downloadState(of: model.tracks(of: other)))
-                            .forgeSurfaceSource(ListenRoute.album(other))
+                                    download: model.downloadState(of: model.tracks(of: other)),
+                                    opens: .album(other))
                     }
                     .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("album.otherAlbum")
@@ -211,7 +211,9 @@ struct AlbumView: View {
                 .accessibilityAddTraits(.isHeader)
             if let artist {
                 ForgeSurfaceLink(ListenRoute.artist(artist)) {
+                    // No artwork here: the artist grows out of their name.
                     Text(artist.name).font(.title3).foregroundStyle(.tint)
+                        .forgeSurfaceSource(ListenRoute.artist(artist))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the artist")
@@ -308,8 +310,8 @@ struct ArtistView: View {
                     ForgeSurfaceLink(ListenRoute.album(album)) {
                         ArtworkTile(title: album.title, subtitle: "\(album.trackCount) \(album.trackCount == 1 ? "song" : "songs")",
                                     url: album.artworkUrl,
-                                    download: model.downloadState(of: model.tracks(of: album)))
-                            .forgeSurfaceSource(ListenRoute.album(album))
+                                    download: model.downloadState(of: model.tracks(of: album)),
+                                    opens: .album(album))
                     }
                     .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("artist.album")

@@ -101,6 +101,7 @@ item gap 12, section gap 24, Now Playing edges 28.
 | Moment | Motion | Reduce Motion |
 |---|---|---|
 | Mini-player opens Now Playing | Zoom transition from the mini-player's artwork (iOS 18+); a cover slide before | Plain cover |
+| An album, artist, playlist or release opens (S10) | Zooms out of the artwork, row thumbnail or name tapped, and back into it (iOS 18+) | Ordinary push |
 | Song changes (S7.1) | Artwork cross-fades; the title and artist fade, the old line rising away and the new one rising 6 pt into place, on the same `standard` timing (`songChange`), in Now Playing, the mini-player and Listen's card; the palette follows over 0.6 s, trailing slightly | Words and artwork cross-fade, no movement; palette instant |
 | Swipe to skip | The cover (or the mini-player's song) follows the finger, springs back | Follows the finger, no spring |
 | Tile press (S7.2) | Artwork tiles, shelf cells, grid cells and Listen's cards dim to 75% and give to 97% (0.12 s, touch feedback) | Dim only |
@@ -287,6 +288,24 @@ applies one rule to its path (ForgeAppKit's `ForgeLayeredPath.settle`, tested on
 The rule sits on the stack's path, so it holds however a push happens: a link, a song menu's Go to Artist,
 or Now Playing's Go to Album. A screen that is new each time (a Discover search) has no identity and
 always stacks.
+
+**Where a surface grows from (S10, Reuben 2026-11-29).** One rule everywhere (Listen, Library, Discover,
+Search, the album, artist and Jamendo pages): a stacked surface zooms out of exactly what was tapped.
+
+| Tapped | Grows from |
+|---|---|
+| A tile in a shelf or grid | Its artwork, not the words under it (`ArtworkTile(opens:)`) |
+| A list row (album, artist, playlist, smart playlist, Archive item) | The row's thumbnail: rows zoom too, never a plain push, so one album opens the same way from a row and a tile |
+| A name with no picture (the artist under an album, "Artist · Album" on a song's page, the artist under a Jamendo release) | The name |
+| A menu or Now Playing's Go to Album / Go to Artist | Nothing on screen yet (ForgeAppKit can't ask for a plain push for one opening) |
+
+Lists and areas (Songs, Albums, genres, See All) are ordinary pushes, as above. Each tab has its own zoom
+namespace, because every tab stays alive behind the one shown. Under Reduce Motion everything is the
+ordinary push.
+
+**Places kept.** Each tab keeps its stack and its scroll places while the app runs, and the last tab comes
+back on the next launch (`soundscape.tab`). Going back shows the screen as it was left: a screen doesn't
+empty and reload something it already has when it reappears, and a shelf keeps its sideways place.
 
 **Depth, on purpose.** Translucency is a depth cue, used for overlays only, never the content itself.
 Overlays share a corner radius (`SoundscapeSurface.overlayRadius`) and a thin material. With Reduce
