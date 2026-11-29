@@ -89,6 +89,9 @@ pub struct SceneShape {
     /// 1 draws the world as the iris of an eye (lids, a white, a pupil
     /// that opens with the bass, a blink); 0 draws it as it is.
     pub eye: f64,
+    /// 1 draws a face made of the world: lit at the rim, with eyes that
+    /// blink and look around and a mouth that opens with the music.
+    pub face: f64,
 }
 
 /// One look: a world, its palette, its shape and how the music moves it.
@@ -115,7 +118,7 @@ pub fn scene_presets() -> Vec<ScenePreset> {
                   name: &str,
                   world,
                   palette,
-                  (symmetry, density, detail, haze, streaks, eye),
+                  (symmetry, density, detail, haze, streaks, eye, face),
                   motion,
                   punch| ScenePreset {
         id: id.into(),
@@ -129,25 +132,28 @@ pub fn scene_presets() -> Vec<ScenePreset> {
             haze,
             streaks,
             eye,
+            face,
         },
         motion,
         punch,
     };
     #[rustfmt::skip]
     let presets = vec![
-        preset("lotus", "Lotus", Bloom, Spectrum, (12.0, 1.0, 0.4, 0.5, 0.0, 0.0), 1.0, 1.0),
-        preset("hyperspace", "Hyperspace", Tunnel, Spectrum, (0.0, 1.0, 0.4, 0.6, 0.8, 0.0), 1.4, 1.2),
-        preset("kaleidoscope", "Kaleidoscope", Bloom, Psychedelic, (8.0, 1.3, 1.0, 0.7, 0.0, 0.0), 0.8, 1.0),
-        preset("nebula", "Nebula", Flow, Cosmos, (0.0, 0.8, 0.5, 1.0, 0.3, 0.0), 0.6, 0.8),
-        preset("hex-corridor", "Hex Corridor", Tunnel, Aurora, (6.0, 1.2, 0.6, 0.5, 0.2, 0.0), 1.0, 1.0),
-        preset("rose-window", "Rose Window", Bloom, Dusk, (16.0, 1.4, 0.8, 0.4, 0.0, 0.0), 0.9, 1.0),
-        preset("lava-tube", "Lava Tube", Tunnel, Ember, (0.0, 0.8, 0.2, 0.8, 0.0, 0.0), 0.8, 1.0),
-        preset("starburst", "Starburst", Bloom, Cosmos, (10.0, 0.9, 0.3, 0.8, 1.0, 0.0), 1.1, 1.1),
-        preset("prism", "Prism", Flow, Psychedelic, (6.0, 1.0, 0.7, 0.6, 0.0, 0.0), 0.8, 1.0),
-        preset("frost", "Frost", Bloom, Ocean, (6.0, 0.9, 0.6, 0.5, 0.3, 0.0), 0.7, 0.8),
-        preset("deep-dive", "Deep Dive", Tunnel, Ocean, (8.0, 0.7, 0.9, 0.7, 0.4, 0.0), 0.6, 0.8),
-        preset("mandala-eye", "Mandala Eye", Bloom, Psychedelic, (12.0, 1.3, 1.0, 0.6, 0.0, 1.0), 0.7, 0.9),
-        preset("void-eye", "Void Eye", Tunnel, Cosmos, (0.0, 1.0, 0.5, 0.8, 0.5, 1.0), 0.9, 0.9),
+        preset("lotus", "Lotus", Bloom, Spectrum, (12.0, 1.0, 0.4, 0.5, 0.0, 0.0, 0.0), 1.0, 1.0),
+        preset("hyperspace", "Hyperspace", Tunnel, Spectrum, (0.0, 1.0, 0.4, 0.6, 0.8, 0.0, 0.0), 1.4, 1.2),
+        preset("kaleidoscope", "Kaleidoscope", Bloom, Psychedelic, (8.0, 1.3, 1.0, 0.7, 0.0, 0.0, 0.0), 0.8, 1.0),
+        preset("nebula", "Nebula", Flow, Cosmos, (0.0, 0.8, 0.5, 1.0, 0.3, 0.0, 0.0), 0.6, 0.8),
+        preset("hex-corridor", "Hex Corridor", Tunnel, Aurora, (6.0, 1.2, 0.6, 0.5, 0.2, 0.0, 0.0), 1.0, 1.0),
+        preset("rose-window", "Rose Window", Bloom, Dusk, (16.0, 1.4, 0.8, 0.4, 0.0, 0.0, 0.0), 0.9, 1.0),
+        preset("lava-tube", "Lava Tube", Tunnel, Ember, (0.0, 0.8, 0.2, 0.8, 0.0, 0.0, 0.0), 0.8, 1.0),
+        preset("starburst", "Starburst", Bloom, Cosmos, (10.0, 0.9, 0.3, 0.8, 1.0, 0.0, 0.0), 1.1, 1.1),
+        preset("prism", "Prism", Flow, Psychedelic, (6.0, 1.0, 0.7, 0.6, 0.0, 0.0, 0.0), 0.8, 1.0),
+        preset("frost", "Frost", Bloom, Ocean, (6.0, 0.9, 0.6, 0.5, 0.3, 0.0, 0.0), 0.7, 0.8),
+        preset("deep-dive", "Deep Dive", Tunnel, Ocean, (8.0, 0.7, 0.9, 0.7, 0.4, 0.0, 0.0), 0.6, 0.8),
+        preset("mandala-eye", "Mandala Eye", Bloom, Psychedelic, (12.0, 1.3, 1.0, 0.6, 0.0, 1.0, 0.0), 0.7, 0.9),
+        preset("void-eye", "Void Eye", Tunnel, Cosmos, (0.0, 1.0, 0.5, 0.8, 0.5, 1.0, 0.0), 0.9, 0.9),
+        preset("star-face", "Star Face", Flow, Cosmos, (0.0, 0.8, 0.5, 1.0, 0.4, 0.0, 1.0), 0.6, 0.8),
+        preset("kaleido-face", "Kaleido Face", Bloom, Psychedelic, (8.0, 1.2, 1.0, 0.6, 0.0, 0.0, 1.0), 0.7, 0.9),
     ];
     presets
 }
@@ -186,7 +192,7 @@ mod tests {
             let s = p.shape;
             assert!((0.0..=16.0).contains(&s.symmetry), "{}", p.id);
             assert!((0.5..=2.0).contains(&s.density), "{}", p.id);
-            for v in [s.detail, s.haze, s.streaks, s.eye] {
+            for v in [s.detail, s.haze, s.streaks, s.eye, s.face] {
                 assert!((0.0..=1.0).contains(&v), "{}", p.id);
             }
             assert!((0.5..=1.5).contains(&p.motion) && (0.5..=1.5).contains(&p.punch));

@@ -32,7 +32,8 @@ enum WorldShader {
     // lo, hi: the eight bands. age, power: four shockwaves.
     // pa, pb, pc, pd: the palette (offset, amount, frequency, phase).
     // e: the preset's shape (symmetry, density, detail, haze). f: streaks,
-    // eye (1 draws the world as the iris of an eye).
+    // eye (1 draws the world as the iris of an eye), face (1 draws a face
+    // made of the world).
     struct Inputs {
         float4 a;
         float4 b;
@@ -266,6 +267,108 @@ enum WorldShader {
         return mix(outside, colour, inside);
     }
 
+    // The face (`f.z` = 1): a face made of the world, lit at its rim, with
+    // eyes that blink and look around (or towards a finger), brows that
+    // lift with the highs, a nose, and a mouth that opens with the music.
+    // How far inside an almond (an eye or a mouth) a point is: above 0 inside.
+    static float almond(float2 d, float w, float h, float open, float lower) {
+        float across = saturate(1.0 - (d.x / w) * (d.x / w));
+        return min(d.y + h * open * across, h * open * across * lower - d.y) - max(abs(d.x) - w, 0.0);
+    }
+
+    // One eye of the face, over `skin`.
+    static float3 face_eye(float3 skin, float3 world, float2 h, float2 centre, float rx, float open, float2 look,
+                           float bass, float calm, float4 pa, float4 pb, float4 pc, float4 pd, float hue) {
+        float2 d = h - centre;
+        float edge = almond(d, 0.27 * rx, 0.13 * rx, open, 0.8);
+        float2 q = d - look;
+        float r = length(q);
+        float rim = 0.115 * rx;
+        float pupil = rim * (0.34 + 0.22 * bass);
+        float3 white = mix(float3(0.8, 0.78, 0.76), tint(0.0, pa, pb, pc, pd, hue), 0.25) * 0.22;
+        float3 iris = (world * 1.3 + tint(0.55, pa, pb, pc, pd, hue) * 0.35) * (1.0 - 0.6 * smoothstep(rim * 0.75, rim, r));
+        float3 eye = mix(white, iris, 1.0 - smoothstep(rim - 0.003, rim + 0.003, r));
+        eye *= smoothstep(pupil * 0.9, pupil * 1.15, r);
+        float2 light = q + float2(0.35, 0.4) * rim;
+        eye += float3(1.0) * exp(-dot(light, light) / (rim * rim * 0.03)) * mix(0.8, 0.5, calm);
+        float3 colour = mix(skin, eye, smoothstep(-0.003, 0.003, edge));
+        // Lashes, and a shadow in the socket.
+        colour *= 1.0 - 0.75 * bell(edge / 0.006);
+        colour *= 1.0 - 0.35 * exp(-dot(d, d) / (rx * rx * 0.05)) * (1.0 - smoothstep(-0.003, 0.003, edge));
+        return colour;
+    }
+
+    static float3 faced(float3 world, float2 uv, float4 a, float4 b, float4 c, float4 d, float4 f,
+                        float4 pa, float4 pb, float4 pc, float4 pd) {
+        if (f.z < 0.5) {
+            return world;
+        }
+        float time = a.x;
+        float aspect = a.y;
+        float bass = a.z;
+        float treble = b.x;
+        float energy = b.y;
+        float calm = b.w;
+        float glow = d.x;
+        float hue = d.y;
+        float2 e = (uv - 0.5) * float2(aspect, 1.0) * 2.0;
+
+        // The head sways a little; an egg, narrower at the jaw.
+        float2 h = e - float2(sin(time * 0.3) * 0.02, -0.06 + sin(time * 0.23) * 0.015);
+        float rx = aspect * 0.8;
+        float ry = rx * 1.42;
+        float jaw = 1.0 - 0.24 * smoothstep(0.0, ry, h.y);
+        float2 n = float2(h.x / (rx * jaw), h.y / ry);
+        float head = length(n) - 1.0;
+        float inside = 1.0 - smoothstep(-0.006, 0.006, head * rx);
+
+        // Lit like a rounded form, brightest at the brow and cheeks.
+        float bulge = sqrt(saturate(1.0 - dot(n, n)));
+        float3 skin = world * (0.3 + 0.7 * bulge);
+
+        // Faint contour lines over the face, in the opposite colour.
+        float lines = pow(saturate(1.0 - abs(fract(bulge * 7.0 + h.y * 2.0) - 0.5) * 12.0), 3.0);
+        skin += opposite(tint(0.3, pa, pb, pc, pd, hue)) * lines * 0.08 * (0.4 + glow);
+
+        // Eyes: a blink every nine seconds, and a look that wanders or
+        // follows a finger.
+        float open = 1.0 - 0.97 * bell((fract(time / 9.0) - 0.5) * 45.0);
+        float2 wander = float2(sin(time * 0.21) + 0.4 * sin(time * 0.53), 0.6 * sin(time * 0.17)) * 0.5;
+        float2 look = mix(wander, clamp((c.xy - 0.5) * 2.0, -1.0, 1.0), saturate(c.z)) * float2(0.1, 0.04) * rx;
+        skin = face_eye(skin, world, h, float2(-0.38 * rx, -0.12 * ry), rx, open, look, bass, calm, pa, pb, pc, pd, hue);
+        skin = face_eye(skin, world, h, float2(0.38 * rx, -0.12 * ry), rx, open, look, bass, calm, pa, pb, pc, pd, hue);
+
+        // Brows, lifting with the highs.
+        float3 line = tint(0.35, pa, pb, pc, pd, hue);
+        float2 bl = float2(abs(h.x) - 0.38 * rx, h.y + 0.27 * ry + 0.025 * treble * rx);
+        float brow = bell((bl.y + 0.9 * bl.x * bl.x / rx) / 0.012) * saturate(1.0 - abs(bl.x) / (0.3 * rx));
+        skin = mix(skin, line * 0.9, brow * 0.8);
+
+        // The nose: a ridge of light and a soft tip.
+        float ridge = bell((h.x + 0.02 * rx * (h.y / ry)) / 0.01)
+            * smoothstep(-0.1 * ry, 0.0, h.y) * (1.0 - smoothstep(0.2 * ry, 0.24 * ry, h.y));
+        skin += line * ridge * 0.45;
+        float2 tip = float2(h.x / 1.6, h.y - 0.25 * ry);
+        skin += line * bell((length(tip) - 0.06 * rx) / 0.008) * step(0.0, tip.y) * 0.5;
+
+        // The mouth opens with the music's energy (less with Dim Flashing Lights).
+        float2 m = h - float2(0.0, 0.5 * ry);
+        float wide = 0.27 * rx;
+        float gape = 0.01 * rx + mix(0.12, 0.05, calm) * rx * energy;
+        float mouth = almond(m, wide, gape, 1.0, 1.4);
+        float lips = bell(mouth / 0.008) * saturate(1.0 - abs(m.x) / wide);
+        skin = mix(skin, world * 0.2 + tint(0.05, pa, pb, pc, pd, hue) * 0.05, smoothstep(-0.003, 0.003, mouth));
+        skin += tint(0.05, pa, pb, pc, pd, hue) * lips * (0.7 + 0.6 * bass);
+
+        // The rim of the head, lit by the bass and each hit; outside, the
+        // world faint and far away.
+        float3 rimLight = tint(0.3, pa, pb, pc, pd, hue) * bell(head * rx / 0.012) * (0.6 + 0.8 * bass + glow);
+        float halo = exp(-max(head, 0.0) * 6.0) * (1.0 - inside);
+        float3 outside = world * 0.07 + tint(0.3, pa, pb, pc, pd, hue) * halo * 0.25 * (0.4 + 0.6 * bass);
+        outside += mix(tint(0.6, pa, pb, pc, pd, hue), float3(1.0), 0.4) * bokeh(e * 4.0, time, 0.45) * 0.5;
+        return mix(outside, skin, inside) + rimLight;
+    }
+
     // A finger swirls the picture around it.
     static float2 swirled(float2 p, float2 centre, float strength) {
         float2 d = p - centre;
@@ -346,6 +449,7 @@ enum WorldShader {
             * streaks(screen / k.e.y * 0.6, travel, k.f.x * (0.3 + 0.7 * energy)) * mix(0.9, 0.35, calm);
 
         colour = eyed(colour, in.uv, k.a, k.b, k.c, k.d, k.f, k.pa, k.pb, k.pc, k.pd);
+        colour = faced(colour, in.uv, k.a, k.b, k.c, k.d, k.f, k.pa, k.pb, k.pc, k.pd);
         return float4(finish(colour, in.uv, aspect, k.b.z, calm), 1.0);
     }
 
@@ -446,6 +550,7 @@ enum WorldShader {
             * streaks(p, travel, k.f.x * (0.3 + 0.7 * energy)) * mix(1.4, 0.5, calm);
 
         colour = eyed(colour, in.uv, k.a, k.b, k.c, k.d, k.f, k.pa, k.pb, k.pc, k.pd);
+        colour = faced(colour, in.uv, k.a, k.b, k.c, k.d, k.f, k.pa, k.pb, k.pc, k.pd);
         return float4(finish(colour, in.uv, aspect, pulse, calm), 1.0);
     }
 
@@ -526,6 +631,7 @@ enum WorldShader {
             * streaks(p, travel * 1.5, k.f.x * (0.3 + 0.7 * energy)) * mix(0.9, 0.35, calm);
 
         colour = eyed(colour, in.uv, k.a, k.b, k.c, k.d, k.f, k.pa, k.pb, k.pc, k.pd);
+        colour = faced(colour, in.uv, k.a, k.b, k.c, k.d, k.f, k.pa, k.pb, k.pc, k.pd);
         return float4(finish(colour, in.uv, aspect, k.b.z, calm), 1.0);
     }
     """

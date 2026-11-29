@@ -49,15 +49,17 @@ world's **shape** and its **feel**. The worlds stay three shaders; the looks are
 | Haze | The field behind | How brightly the fractal walls glow | Veins in the opposite colour (orange in a blue sky) and out-of-focus stars |
 | Streaks | Fine streaks of light flying out from the centre, more with more energy (every world) | | |
 | Eye | 1 draws the world as the iris of an eye (every world), below | | |
+| Face | 1 draws a face made of the world (every world), below | | |
 
 The **feel** is how the director treats the music for that preset: **motion** scales the travel speed and
 **punch** the glow and shockwaves (capped as before with Dim Flashing Lights).
 
-Thirteen presets, in the Journey's order, which never stays in one world from one to the next: Lotus (Bloom),
+Fifteen presets, in the Journey's order, which never stays in one world from one to the next: Lotus (Bloom),
 Hyperspace (Tunnel, streaks), Kaleidoscope (Bloom, Psychedelic, full texture), Nebula (Flow, Cosmos), Hex
 Corridor (Tunnel, six sides), Rose Window (Bloom, sixteen petals), Lava Tube (Tunnel, Ember), Starburst (Bloom,
 Cosmos, streaks), Prism (Flow, six mirrors), Frost (Bloom, Ocean, six petals), Deep Dive (Tunnel, eight sides),
-Mandala Eye (Bloom, Psychedelic) and Void Eye (Tunnel, Cosmos).
+Mandala Eye (Bloom, Psychedelic), Void Eye (Tunnel, Cosmos), Star Face (Flow, Cosmos) and Kaleido Face (Bloom,
+Psychedelic).
 
 **The eye** (Reuben, 29 November: "Could we make an 'eye' preset? Maybe use one of these as the iris?"). With
 `eye` on, the world is drawn centred on the iris and zoomed to fill it, and the shader wraps it in an eye a
@@ -65,6 +67,13 @@ little wider than the screen: almond lids that blink for a fifth of a second eve
 with faint veins and the iris's shadow, fibres and a dark ring in the iris, a pupil that opens with the bass
 (and a little less with the treble), a catchlight, and a glow and distant stars outside. The eye looks slowly
 around, and towards a finger. Looking into Void Eye's pupil is looking down the tunnel.
+
+**The face** (Reuben, 29 November: "Another preset idea is a full face"). With `face` on, the world fills an
+egg-shaped head, shaded like a rounded form and lit at its rim by the bass and each hit, with faint contour lines
+in the opposite colour. Two eyes (irises tinted by the world) blink with the eye's timing and look around or
+towards a finger; brows lift with the highs; a ridge of light marks the nose; the mouth opens with the music's
+energy (less with Dim Flashing Lights). The head sways a little. Outside, the world shows faintly, with a halo
+and distant stars. It is a stylised mask drawn in the shader, not a portrait.
 Seven palettes: Spectrum, Psychedelic, Cosmos, Aurora, Ember, Ocean, Dusk.
 
 **Cross-fades.** The director keeps the look shown and the one it is fading from, and each frame lists the
@@ -174,7 +183,8 @@ More too, so ordinary playback has visuals of its own.
 3. **The presets with music.** With a song that has drums: louder passages move you faster, strong hits send
    rings out (not every tick). Kaleidoscope is dense and textured, Hyperspace and Starburst throw streaks,
    Nebula is deep blue with orange veins; Mandala Eye and Void Eye blink every nine seconds, look around and
-   follow a finger, and the pupil opens on the bass. Which presets are the look, and which should go?
+   follow a finger, and the pupil opens on the bass; Star Face and Kaleido Face open their mouths with the music.
+   Which presets are the look, and which should go?
 4. **The Journey.** Turn it on and leave a song with clear sections playing: after the first change of
    section past 40 seconds (or two minutes at most) it fades to the next preset, and the strip follows.
    Close and reopen Experience: the same preset, Journey and palette come back.
