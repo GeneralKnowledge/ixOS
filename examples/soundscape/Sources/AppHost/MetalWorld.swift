@@ -283,7 +283,7 @@ final class WorldRenderer: NSObject, MTKViewDelegate {
             three(palette, from: 6),
             three(palette, from: 9),
             SIMD4(Float(shape.symmetry), Float(shape.density), Float(shape.detail), Float(shape.haze)),
-            SIMD4(Float(shape.streaks), 0, 0, 0),
+            SIMD4(Float(shape.streaks), Float(shape.eye), 0, 0),
         ]
     }
 

@@ -31,7 +31,8 @@ enum WorldShader {
     // c: touch x, touch y, touch strength, travel. d: glow, hue.
     // lo, hi: the eight bands. age, power: four shockwaves.
     // pa, pb, pc, pd: the palette (offset, amount, frequency, phase).
-    // e: the preset's shape (symmetry, density, detail, haze). f: streaks.
+    // e: the preset's shape (symmetry, density, detail, haze). f: streaks,
+    // eye (1 draws the world as the iris of an eye).
     struct Inputs {
         float4 a;
         float4 b;
@@ -182,6 +183,89 @@ enum WorldShader {
         return saturate(float3(1.0) - colour / max(max(colour.r, max(colour.g, colour.b)), 0.05));
     }
 
+    // The eye (`f.y` = 1): the world becomes the iris of an eye a little
+    // wider than the screen, with lids, a white, a pupil that opens
+    // with the bass, a catchlight and a blink every nine seconds. Where the
+    // iris is, in eye space (x across ±aspect, y ±1): a slow wander, or
+    // towards a finger.
+    static float eye_width(float aspect) {
+        return aspect * 1.25;
+    }
+
+    static float2 gaze(float time, float4 c, float aspect) {
+        float w = eye_width(aspect);
+        float2 wander = float2(sin(time * 0.21) + 0.4 * sin(time * 0.53), 0.6 * sin(time * 0.17)) * 0.5;
+        float2 finger = clamp((c.xy - 0.5) * 2.0, -1.0, 1.0);
+        float2 look = mix(wander, finger, saturate(c.z));
+        return look * float2(w * 0.3, w * 0.12);
+    }
+
+    // The screen point a world should draw at so that it fills the iris:
+    // centred on the iris and zoomed so its rim is about one unit out.
+    static float2 eye_uv(float2 uv, float aspect, float time, float4 c, float eye) {
+        if (eye < 0.5) {
+            return uv;
+        }
+        float2 e = (uv - 0.5) * float2(aspect, 1.0) * 2.0;
+        float2 w = (e - gaze(time, c, aspect)) * (1.1 / (eye_width(aspect) * 0.5));
+        return 0.5 + w / (float2(aspect, 1.0) * 2.0);
+    }
+
+    static float3 eyed(float3 world, float2 uv, float4 a, float4 b, float4 c, float4 d, float4 f,
+                       float4 pa, float4 pb, float4 pc, float4 pd) {
+        if (f.y < 0.5) {
+            return world;
+        }
+        float time = a.x;
+        float aspect = a.y;
+        float bass = a.z;
+        float treble = b.x;
+        float calm = b.w;
+        float glow = d.x;
+        float hue = d.y;
+        float2 e = (uv - 0.5) * float2(aspect, 1.0) * 2.0;
+        float w = eye_width(aspect);
+        float h = w * 0.5;
+
+        // The lids: an almond, closing for a fifth of a second every nine.
+        float open = 1.0 - 0.97 * bell((fract(time / 9.0) - 0.5) * 45.0);
+        float across = saturate(1.0 - (e.x / w) * (e.x / w));
+        float edge = min(e.y + h * open * across, h * open * across * 0.85 - e.y);
+        float inside = smoothstep(-0.006, 0.006, edge);
+
+        // The iris: the world, with fibres running out from the pupil and a
+        // dark ring at the rim; the pupil opens with the bass.
+        float2 q = e - gaze(time, c, aspect);
+        float r = length(q);
+        float rim = w * 0.5;
+        float pupil = rim * (0.26 + 0.16 * bass - 0.06 * treble);
+        float angle = atan2(q.y, q.x);
+        float fibres = 1.0 + 0.25 * sin(angle * 70.0 + sin(angle * 13.0) * 2.0) * smoothstep(pupil, rim, r);
+        float3 iris = world * fibres * (1.0 - 0.75 * smoothstep(rim * 0.82, rim, r));
+        iris *= smoothstep(pupil * 0.96, pupil * 1.12, r);
+        iris += tint(0.1, pa, pb, pc, pd, hue) * bell((r - pupil) / (rim * 0.04)) * (0.15 + 0.5 * glow);
+        float onIris = 1.0 - smoothstep(rim - 0.004, rim + 0.004, r);
+
+        // The white: dim, shaded towards the corners and under the lids,
+        // with faint veins and the iris's shadow.
+        float shade = (0.22 + 0.28 * across) * smoothstep(0.0, h * 0.6, edge);
+        float3 white = mix(float3(0.82, 0.8, 0.78), tint(0.0, pa, pb, pc, pd, hue), 0.12) * shade;
+        float vein = pow(saturate(1.0 - abs(noise(e * 9.0 + 3.0) - 0.5) * 7.0), 4.0) * smoothstep(rim, w * 0.9, r);
+        white = mix(white, float3(0.55, 0.12, 0.12) * shade, vein * 0.35);
+        white *= 0.6 + 0.4 * smoothstep(rim, rim * 1.25, r);
+        float3 colour = mix(white, iris, onIris);
+
+        // A catchlight, and the line of the lashes.
+        float2 light = q + float2(0.35, 0.4) * rim;
+        colour += float3(1.0) * exp(-dot(light, light) / (rim * rim * 0.012)) * mix(0.8, 0.5, calm);
+        colour *= 1.0 - 0.6 * bell(edge / 0.01);
+
+        // Outside: dark, with a glow around the eye and distant stars.
+        float3 outside = tint(0.3, pa, pb, pc, pd, hue) * 0.22 * exp(-max(-edge, 0.0) * 9.0) * (0.4 + 0.6 * bass);
+        outside += mix(tint(0.6, pa, pb, pc, pd, hue), float3(1.0), 0.4) * bokeh(e * 4.0, time, 0.45) * 0.5;
+        return mix(outside, colour, inside);
+    }
+
     // A finger swirls the picture around it.
     static float2 swirled(float2 p, float2 centre, float strength) {
         float2 d = p - centre;
@@ -216,7 +300,7 @@ enum WorldShader {
         float hue = k.d.y;
 
         float2 scale = float2(aspect, 1.0) * 3.0 * k.e.y;
-        float2 screen = (in.uv - 0.5) * scale;
+        float2 screen = (eye_uv(in.uv, aspect, time, k.c, k.f.y) - 0.5) * scale;
         float2 p = swirled(screen, (k.c.xy - 0.5) * scale, k.c.z);
         p = mirrored(p, k.e.x);
 
@@ -261,6 +345,7 @@ enum WorldShader {
         colour += mix(float3(1.0), tint(0.8, k.pa, k.pb, k.pc, k.pd, hue), 0.4)
             * streaks(screen / k.e.y * 0.6, travel, k.f.x * (0.3 + 0.7 * energy)) * mix(0.9, 0.35, calm);
 
+        colour = eyed(colour, in.uv, k.a, k.b, k.c, k.d, k.f, k.pa, k.pb, k.pc, k.pd);
         return float4(finish(colour, in.uv, aspect, k.b.z, calm), 1.0);
     }
 
@@ -283,7 +368,7 @@ enum WorldShader {
         float hue = k.d.y;
 
         float2 scale = float2(aspect, 1.0) * 2.0;
-        float2 p = (in.uv - 0.5) * scale;
+        float2 p = (eye_uv(in.uv, aspect, time, k.c, k.f.y) - 0.5) * scale;
         p = swirled(p, (k.c.xy - 0.5) * scale, k.c.z);
         p /= 1.0 + (pulse - 0.5) * mix(0.06, 0.015, calm);
         float r = length(p) + 0.0001;
@@ -360,6 +445,7 @@ enum WorldShader {
         colour += mix(float3(1.0), tint(0.9, k.pa, k.pb, k.pc, k.pd, hue), 0.35)
             * streaks(p, travel, k.f.x * (0.3 + 0.7 * energy)) * mix(1.4, 0.5, calm);
 
+        colour = eyed(colour, in.uv, k.a, k.b, k.c, k.d, k.f, k.pa, k.pb, k.pc, k.pd);
         return float4(finish(colour, in.uv, aspect, pulse, calm), 1.0);
     }
 
@@ -380,7 +466,7 @@ enum WorldShader {
         float hue = k.d.y;
 
         float2 scale = float2(aspect, 1.0) * 2.0;
-        float2 p = (in.uv - 0.5) * scale;
+        float2 p = (eye_uv(in.uv, aspect, time, k.c, k.f.y) - 0.5) * scale;
         p -= (k.c.xy - 0.5) * scale * k.c.z * 0.5;
         float angle = atan2(p.y, p.x);
         float r = length(p) + 0.001;
@@ -439,6 +525,7 @@ enum WorldShader {
         colour += mix(float3(1.0), tint(0.8, k.pa, k.pb, k.pc, k.pd, hue), 0.3)
             * streaks(p, travel * 1.5, k.f.x * (0.3 + 0.7 * energy)) * mix(0.9, 0.35, calm);
 
+        colour = eyed(colour, in.uv, k.a, k.b, k.c, k.d, k.f, k.pa, k.pb, k.pc, k.pd);
         return float4(finish(colour, in.uv, aspect, k.b.z, calm), 1.0);
     }
     """
