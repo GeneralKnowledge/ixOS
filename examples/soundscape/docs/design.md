@@ -102,6 +102,7 @@ item gap 12, section gap 24, Now Playing edges 28.
 |---|---|---|
 | Mini-player opens Now Playing | Zoom transition from the mini-player's artwork (iOS 18+); a cover slide before | Plain cover |
 | Track changes | Artwork cross-fades; palette animates 0.6 s | Instant swap |
+| Swipe to skip | The cover (or the mini-player's song) follows the finger, springs back | Follows the finger, no spring |
 | Pause | Artwork eases to 86% size with a spring (`response 0.45, damping 0.8`); play brings it back | No scaling |
 | Scrubbing | The bar thickens from 6 to 12 pt while dragging; times brighten | Same, no animation |
 | Transport taps | SF Symbol bounce on next / previous | No bounce |
@@ -113,7 +114,9 @@ Reduce Motion, with one documented exception: touch feedback (the transport pres
 a finger lands) runs at 0.15 s, faster than any ForgeMotion kind, as ForgeUI's own press styles do (0.12 s).
 Under Reduce Motion the scrubber change is instant and the press keeps only its fade, which isn't movement.
 
-Haptics stay ForgeAppKit's small vocabulary (success / failure); no new kinds.
+Haptics stay ForgeAppKit's small vocabulary (success / failure / selection) for outcomes; no new kinds. The one
+addition (2026-11-29) is a light impact as touch feedback where a gesture lands: letting go of the scrubber and
+a swipe that changes song, the way the system's own sliders tick.
 
 ## Navigation (S2)
 
