@@ -7434,6 +7434,201 @@ public func FfiConverterTypeVoiceChat_lower(_ value: VoiceChat) -> UInt64 {
 
 
 /**
+ * The bridge between Talk and Bonsai Harness. One per Talk screen.
+ */
+public protocol VoiceJobProtocol: AnyObject, Sendable {
+    
+    /**
+     * Something you finished saying, with the harness's current plan (if
+     * any) and whether it is running. Called before the words go to the
+     * conversation, which gets them only on `PassToChat`.
+     */
+    func hear(heard: String, plan: HarnessPlan?, running: Bool)  -> VoiceJobAction
+    
+    /**
+     * What to say about the plan since the last call: the plan is ready,
+     * a step passed or failed, it's trying again, it needs an answer, it's
+     * finished. Called on each tick while a job is on; each change is said
+     * once. Nothing is said about plans Talk didn't start.
+     */
+    func observe(plan: HarnessPlan?)  -> [String]
+    
+    func phase()  -> VoiceJobPhase
+    
+    /**
+     * Forget the job (a new conversation, or the harness was reset).
+     */
+    func reset() 
+    
+}
+/**
+ * The bridge between Talk and Bonsai Harness. One per Talk screen.
+ */
+open class VoiceJob: VoiceJobProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_forge_ffi_fn_clone_voicejob(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_constructor_voicejob_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_forge_ffi_fn_free_voicejob(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Something you finished saying, with the harness's current plan (if
+     * any) and whether it is running. Called before the words go to the
+     * conversation, which gets them only on `PassToChat`.
+     */
+open func hear(heard: String, plan: HarnessPlan?, running: Bool) -> VoiceJobAction  {
+    return try!  FfiConverterTypeVoiceJobAction_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicejob_hear(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(heard),
+        FfiConverterOptionTypeHarnessPlan.lower(plan),
+        FfiConverterBool.lower(running),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What to say about the plan since the last call: the plan is ready,
+     * a step passed or failed, it's trying again, it needs an answer, it's
+     * finished. Called on each tick while a job is on; each change is said
+     * once. Nothing is said about plans Talk didn't start.
+     */
+open func observe(plan: HarnessPlan?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicejob_observe(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeHarnessPlan.lower(plan),uniffiCallStatus
+    )
+})
+}
+    
+open func phase() -> VoiceJobPhase  {
+    return try!  FfiConverterTypeVoiceJobPhase_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicejob_phase(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Forget the job (a new conversation, or the harness was reset).
+     */
+open func reset()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicejob_reset(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoiceJob: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = VoiceJob
+
+    public static func lift(_ handle: UInt64) throws -> VoiceJob {
+        return VoiceJob(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: VoiceJob) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoiceJob {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: VoiceJob, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceJob_lift(_ handle: UInt64) throws -> VoiceJob {
+    return try FfiConverterTypeVoiceJob.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceJob_lower(_ value: VoiceJob) -> UInt64 {
+    return FfiConverterTypeVoiceJob.lower(value)
+}
+
+
+
+
+
+
+/**
  * The person's projects. Thread-safe: every call goes to the disk.
  */
 public protocol WorkspaceProtocol: AnyObject, Sendable {
@@ -17946,6 +18141,248 @@ public func FfiConverterTypeVoiceChatError_lower(_ value: VoiceChatError) -> Rus
 
 
 /**
+ * What Talk should do with something you said.
+ */
+
+public enum VoiceJobAction: Equatable, Hashable {
+    
+    /**
+     * Not for Bonsai: an ordinary turn of the conversation.
+     */
+    case passToChat
+    /**
+     * Say this and do nothing else (a read-back, a status, a refusal).
+     */
+    case say(text: String
+    )
+    /**
+     * Start Bonsai on `request` in the Python Lab project `project`
+     * (`start_custom_plan`), then say `say`.
+     */
+    case startJob(request: String, project: String, say: String
+    )
+    /**
+     * The plan waiting for approval: run it (`continue_plan`).
+     */
+    case approve(say: String
+    )
+    /**
+     * The plan waiting for approval: drop it (`discard_plan`).
+     */
+    case discard(say: String
+    )
+    /**
+     * Bonsai's question, answered (`answer_plan`).
+     */
+    case answer(answer: String, say: String
+    )
+    /**
+     * Stop Bonsai now (`stop`).
+     */
+    case stop(say: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VoiceJobAction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoiceJobAction: FfiConverterRustBuffer {
+    typealias SwiftType = VoiceJobAction
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoiceJobAction {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .passToChat
+        
+        case 2: return .say(text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .startJob(request: try FfiConverterString.read(from: &buf), project: try FfiConverterString.read(from: &buf), say: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .approve(say: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .discard(say: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 6: return .answer(answer: try FfiConverterString.read(from: &buf), say: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 7: return .stop(say: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VoiceJobAction, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .passToChat:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .say(text):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .startJob(request,project,say):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(request, into: &buf)
+            FfiConverterString.write(project, into: &buf)
+            FfiConverterString.write(say, into: &buf)
+            
+        
+        case let .approve(say):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(say, into: &buf)
+            
+        
+        case let .discard(say):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(say, into: &buf)
+            
+        
+        case let .answer(answer,say):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(answer, into: &buf)
+            FfiConverterString.write(say, into: &buf)
+            
+        
+        case let .stop(say):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(say, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceJobAction_lift(_ buf: RustBuffer) throws -> VoiceJobAction {
+    return try FfiConverterTypeVoiceJobAction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceJobAction_lower(_ value: VoiceJobAction) -> RustBuffer {
+    return FfiConverterTypeVoiceJobAction.lower(value)
+}
+
+
+
+/**
+ * What Bonsai is doing for you, for the screen.
+ */
+
+public enum VoiceJobPhase: Equatable, Hashable {
+    
+    /**
+     * No job.
+     */
+    case idle
+    /**
+     * A request read back, waiting for your yes.
+     */
+    case confirming
+    /**
+     * Bonsai is on it.
+     */
+    case working
+    /**
+     * Your answer to Bonsai's question, read back, waiting for your yes.
+     */
+    case confirmingAnswer
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VoiceJobPhase: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoiceJobPhase: FfiConverterRustBuffer {
+    typealias SwiftType = VoiceJobPhase
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoiceJobPhase {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .idle
+        
+        case 2: return .confirming
+        
+        case 3: return .working
+        
+        case 4: return .confirmingAnswer
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VoiceJobPhase, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .idle:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .confirming:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .working:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .confirmingAnswer:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceJobPhase_lift(_ buf: RustBuffer) throws -> VoiceJobPhase {
+    return try FfiConverterTypeVoiceJobPhase.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceJobPhase_lower(_ value: VoiceJobPhase) -> RustBuffer {
+    return FfiConverterTypeVoiceJobPhase.lower(value)
+}
+
+
+
+/**
  * Where a turn is.
  */
 
@@ -20331,6 +20768,33 @@ public func voiceTurnDecision(heard: String, silenceMs: UInt32, speakingMs: UInt
 })
 }
 /**
+ * The request in `heard` when it asks Bonsai for work: you name Bonsai and
+ * ask it to build, write, make or fix something. "Can you get Bonsai to
+ * write a prime checker with tests?" is "write a prime checker with
+ * tests". Naming Bonsai keeps an ordinary chat from starting a job.
+ */
+public func voiceHandover(heard: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_func_voice_handover(
+        FfiConverterString.lower(heard),uniffiCallStatus
+    )
+})
+}
+/**
+ * A short Python Lab project name from the request: its first two words
+ * that say what it is ("write a little expenses tracker with tests" is
+ * "expenses-tracker").
+ */
+public func voiceProjectName(request: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_func_voice_project_name(
+        FfiConverterString.lower(request),uniffiCallStatus
+    )
+})
+}
+/**
  * Moves the projects from the folder older builds used (`Application
  * Support/Python Lab/Projects`) to `new`, once: only when `new` doesn't
  * exist yet or holds nothing but an empty scratch project. Returns whether
@@ -20495,6 +20959,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_func_voice_turn_decision() != 38011) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_func_voice_handover() != 36320) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_func_voice_project_name() != 1690) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_func_workspace_move_projects() != 34997) {
@@ -20845,6 +21315,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_forge_ffi_checksum_method_voicechat_take_speech() != 34011) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_forge_ffi_checksum_method_voicejob_hear() != 64528) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicejob_observe() != 20284) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicejob_phase() != 44320) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicejob_reset() != 57923) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_forge_ffi_checksum_method_workspace_clear_runs() != 44125) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20921,6 +21403,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_constructor_voicechat_new() != 44054) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_constructor_voicejob_new() != 34181) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_constructor_workspace_new() != 46389) {

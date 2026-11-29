@@ -1,10 +1,10 @@
 # Talk to Bonsai: give Bonsai a project by voice
 
-Status: **proposal** (2026-11-29). Talk (#520, #525) passed its phone checks the same day. In his review of #520, Reuben pointed to this as the opportunity: "speak to Bonsai, ask it to work on a project, watch it plan and execute the task, inspect the result and approve the changes, all from one interface". Nothing in this plan is built yet.
+Status: **V1 and V2 built** (2026-11-29), in the PR that adds this plan. Talk (#520, #525) passed its phone checks the same day. In his review of #520, Reuben pointed to this as the opportunity: "speak to Bonsai, ask it to work on a project, watch it plan and execute the task, inspect the result and approve the changes, all from one interface". He chose it as Talk's next step and accepted the recommendations below (20:07). The Rust is tested on Linux. The Swift has not been compiled yet, and nothing has run on the phone.
 
 ## The goal
 
-You're in Talk, chatting as usual. You say something like "Can you get Bonsai to write a little expenses tracker with tests?" Talk checks it understood, in one sentence, and you say yes. From then on:
+You're in Talk, chatting as usual. You say something like "Can you get Bonsai to write a little expenses tracker with tests?" Talk checks it understood, in one sentence, and you say yes. Naming Bonsai is what makes it a job, so an ordinary chat about code never starts one. From then on:
 
 - Bonsai plans the work in Python Lab, with the same harness, plan, checks and evidence as Plan My Task.
 - Talk tells you what's happening in short spoken updates: the plan is ready, a task passed, something failed and it's retrying, it needs an answer from you, it's finished.
@@ -17,9 +17,9 @@ You're in Talk, chatting as usual. You say something like "Can you get Bonsai to
 
 | Part | Job | Where |
 |---|---|---|
-| Talk's conversation model | Talks with you, recognises when you're handing over a project, and turns harness events into short spoken sentences | Apple's on-device model (see "One model at a time") |
+| Talk's conversation model | Talks with you about everything else, and answers ordinary questions while Bonsai works | Apple's on-device model (see "One model at a time") |
 | Bonsai Harness | Plans, writes code, runs it, checks evidence and recovers, exactly as now | Unchanged: `harness/` and Bonsai 4B or 9B |
-| `voice_harness.rs` (new) | The bridge. It holds the hand-over rules, decides which harness events are worth saying, matches spoken approvals and answers, and keeps the job's state | Device Lab's Rust crate, beside `voice_chat.rs` |
+| `voice_harness.rs` (new) | The bridge (`VoiceJob`). It recognises a hand-over, holds the read-back every change waits on, matches spoken approvals, answers and stops, says how it's going, and turns the plan's changes into short spoken lines | Device Lab's Rust crate, beside `voice_chat.rs` |
 | Swift | Shows the plan and progress inside Talk, and opens the project at the end | `VoiceChatView` gains a job card; no new screen |
 
 Rust owns the rules, as everywhere else: Swift only moves words and taps. Everything stays in Device Lab. Nothing moves into forge-services until a second app needs it.
@@ -34,9 +34,9 @@ Each stage ends with a short phone check in the combined Device Lab build.
 
 ### V1: hand over a project by voice
 
-- **The conversation model spots a hand-over.** When what you said asks for work in Python Lab, it answers with a structured hand-over (the request in your words plus a project name) instead of a reply. Apple's model returns it as a `@Generable` value. In Rust it is a narrow action, the same way the harness constrains Bonsai's tool calls.
+- **Rust spots a hand-over.** You name Bonsai and ask it to build, write, make, create, fix or add something ("Bonsai, write…", "Can you get Bonsai to build…"). The request is what follows, in your words, and the project is named from its first two content words ("expenses tracker" becomes `expenses-tracker`, with a number added if that name is taken). Rules in Rust rather than the conversation model deciding means the same words always do the same thing, and it is tested on Linux. If a small model ever needs to spot requests that don't name Bonsai, that would be a later change.
 - **Talk reads the request back and waits for a clear yes.** For example: "I'll ask Bonsai to build an expenses tracker with tests in a new project called expenses. Shall I?" Only a plain yes ("yes", "go ahead", "do it") starts the job. Anything else continues the conversation.
-- **The job starts as Plan My Task does:** `start_custom_plan` with Bonsai 4B or 9B, whichever is downloaded, preferring the 9B. Plans wait for approval (the default).
+- **The job starts as Plan My Task does:** `start_custom_plan` in a new Python Lab project, never one of yours. It uses the Bonsai model chosen on the Bonsai screen, or the 9B if that one isn't downloaded. Plans wait for approval (the default).
 - **Phone check:** ask for something small by voice ("a function that checks if a number is prime, with tests"). The plan should appear in Talk.
 
 ### V2: hear progress, and approve or answer by voice
@@ -72,11 +72,11 @@ Each stage ends with a short phone check in the combined Device Lab build.
 - **Speech recognition mishearing "go ahead" can't approve on its own.** Talk only acts on the fixed phrases above, and only while a plan is waiting.
 - **What you say still never goes into logs** (Rule 5). Logs keep only counts and states.
 
-## Open questions for Reuben
+## Decided (Reuben, 2026-11-29: "Go with your recommendations")
 
-1. **Talking while Bonsai works.** Is Apple's model the right conversational voice during a job, as proposed? The alternative is to keep Talk quiet until the job needs you.
-2. **Approving plans by voice.** Is that enough, or should plan approval always be a tap, like tests?
-3. **Order of stages.** The proposal is to build V1 and V2 together as the first PR, because V1 alone shows a plan you can't approve by voice.
+1. **Talking while Bonsai works:** Apple's model is the conversational voice during a job. Talk switches to it when the job starts and back when the job's last words are said.
+2. **Approving plans by voice:** yes, with the fixed phrases and a read-back. Approving tests (V4) stays a tap.
+3. **Order of stages:** V1 and V2 are built together as the first PR. V3's "how's it going" is answered from the plan's facts in Rust already. Answering it with the conversation model is still V3.
 
 ## Not in this plan
 

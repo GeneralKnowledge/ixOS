@@ -30,6 +30,25 @@ public protocol VoiceIO: AnyObject {
     var problem: String? { get }
 }
 
+/// Bonsai Harness as Talk drives it by voice (BonsaiHarnessModel on the
+/// phone): Talk hands Bonsai a project, and reads its plan as it changes.
+@MainActor
+public protocol BonsaiJobs: AnyObject {
+    /// The harness's plan, as of the last `refresh()`.
+    var plan: HarnessPlan? { get }
+    var isRunning: Bool { get }
+    /// Why the last call failed, if it did.
+    var error: String? { get }
+    func refresh()
+    /// Starts Bonsai planning `request` in a new Python Lab project named
+    /// after `project`. Returns why it couldn't, or nil.
+    func startVoiceJob(request: String, project: String) -> String?
+    func continuePlan()
+    func discardPlan()
+    func answerPlan(with answer: String)
+    func stop()
+}
+
 /// Talk: a hands-free spoken conversation with one of AI Lab's models
 /// (rust/src/voice_chat.rs). Rust keeps the conversation, decides when you
 /// have finished, when it may cut in and when a reply wraps up; this loop
@@ -72,8 +91,21 @@ public final class VoiceChatModel {
     public private(set) var speakUps = 0
     /// Whether it may speak up on its own after a quiet spell.
     public var speaksUp = true
+    /// What Talk has said about Bonsai's job, newest last.
+    public private(set) var jobLines: [String] = []
+    public private(set) var jobPhase: VoiceJobPhase = .idle
+    /// The plan of the job Talk handed Bonsai, while it runs.
+    public private(set) var jobPlan: HarnessPlan?
 
     @ObservationIgnored private let io: VoiceIO
+    /// Bonsai Harness, for handing it projects by voice (set by the screen
+    /// that owns both).
+    @ObservationIgnored public weak var bonsai: BonsaiJobs?
+    @ObservationIgnored private let job = VoiceJob()
+    /// The model Talk used before a job switched it to Apple's.
+    @ObservationIgnored private var choiceBeforeJob: String?
+    /// What Talk said about the job lately, for telling echo from you.
+    @ObservationIgnored private var jobSaid = ""
     @ObservationIgnored private var chats: [String: VoiceChat] = [:]
     @ObservationIgnored private var chat: VoiceChat
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -181,6 +213,10 @@ public final class VoiceChatModel {
     public func newConversation() {
         interrupt()
         chat.clear()
+        if job.phase() != .working { job.reset() }
+        jobLines = []
+        jobPhase = job.phase()
+        if jobPhase == .idle { jobPlan = nil }
         io.clearHeard()
         bargeIns = 0
         cutIns = 0
@@ -202,6 +238,7 @@ public final class VoiceChatModel {
             return
         }
         refresh()
+        followJob()
         level = io.level
         for piece in chat.takeSpeech() {
             io.speak(piece)
@@ -212,7 +249,7 @@ public final class VoiceChatModel {
         if hearing != heard { hearing = heard }
 
         if talking {
-            beingSaid = snapshot.turns.last?.reply ?? ""
+            beingSaid = (snapshot.turns.last?.reply ?? "") + " " + jobSaid
             phase = io.isSpeaking ? .speaking : .thinking
             if !bargedIn, !heard.isEmpty, voiceIsBargeIn(heard: heard, beingSaid: beingSaid) {
                 // You spoke over it: it stops at once, and what you're
@@ -263,6 +300,7 @@ public final class VoiceChatModel {
         let words = io.heard
         io.clearHeard()
         hearing = ""
+        if handToBonsai(words) { return }
         do {
             _ = try chat.send(heard: words, cutIn: decision == .cutIn)
             if decision == .cutIn { cutIns += 1 }
@@ -276,6 +314,83 @@ public final class VoiceChatModel {
         }
         refresh()
     }
+
+    // MARK: Bonsai
+
+    /// What you said, if it's for Bonsai's job (handing one over, approving,
+    /// answering, stopping, asking how it's going): done here and true.
+    /// Otherwise false, and it goes to the conversation.
+    private func handToBonsai(_ words: String) -> Bool {
+        guard let bonsai else { return false }
+        bonsai.refresh()
+        let action = job.hear(heard: words, plan: bonsai.plan, running: bonsai.isRunning)
+        defer { jobPhase = job.phase() }
+        switch action {
+        case .passToChat:
+            return false
+        case .say(let text):
+            say(text)
+        case .startJob(let request, let project, let text):
+            if let failure = bonsai.startVoiceJob(request: request, project: project) {
+                job.reset()
+                say("Bonsai couldn't start: \(failure)")
+                return true
+            }
+            talkWithAppleWhileBonsaiWorks()
+            say(text)
+        case .approve(let text):
+            bonsai.continuePlan()
+            say(bonsai.error.map { "That didn't work: \($0)" } ?? text)
+        case .discard(let text):
+            bonsai.discardPlan()
+            say(text)
+        case .answer(let answer, let text):
+            bonsai.answerPlan(with: answer)
+            say(bonsai.error.map { "That didn't work: \($0)" } ?? text)
+        case .stop(let text):
+            bonsai.stop()
+            say(text)
+        }
+        lastSound = Date()
+        return true
+    }
+
+    /// Reads out what changed in Bonsai's job since the last tick.
+    private func followJob() {
+        guard let bonsai else { return }
+        if job.phase() != .idle {
+            bonsai.refresh()
+            if jobPlan != bonsai.plan { jobPlan = bonsai.plan }
+            for line in job.observe(plan: bonsai.plan) {
+                say(line)
+            }
+            jobPhase = job.phase()
+        } else if let before = choiceBeforeJob, !snapshot.answering, !io.isSpeaking {
+            // The job is over and its last words said: back to the model
+            // Talk had.
+            choiceBeforeJob = nil
+            choose(before)
+        }
+    }
+
+    /// One Bonsai at a time: while it works, Talk talks with Apple's model.
+    private func talkWithAppleWhileBonsaiWorks() {
+        guard choiceID != Self.appleID, choices.contains(where: { $0.id == Self.appleID }) else {
+            return
+        }
+        choiceBeforeJob = choiceID
+        choose(Self.appleID)
+        say("I'll talk with Apple's model while Bonsai works.")
+    }
+
+    private func say(_ text: String) {
+        io.speak(text)
+        jobLines.append(text)
+        if jobLines.count > 6 { jobLines.removeFirst(jobLines.count - 6) }
+        jobSaid = jobLines.suffix(2).joined(separator: " ")
+    }
+
+    static let appleID = "apple"
 
     private static func ms(_ seconds: TimeInterval) -> UInt32 {
         UInt32(max(0, min(seconds * 1000, Double(UInt32.max))))

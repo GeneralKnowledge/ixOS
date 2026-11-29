@@ -370,3 +370,49 @@ extension PlanState {
         }
     }
 }
+
+/// Talk hands Bonsai a project by voice (VoiceChatModel, and VoiceJob in
+/// rust/src/voice_harness.rs, which owns the rules).
+extension BonsaiHarnessModel: BonsaiJobs {
+    public var plan: HarnessPlan? { snapshot?.plan }
+
+    public func startVoiceJob(request: String, project name: String) -> String? {
+        guard harness != nil, let workspace else {
+            return error ?? "Bonsai Harness can't run in this build."
+        }
+        guard !isRunning else { return "Bonsai is busy with another job." }
+        let downloaded = downloadedModels
+        guard !downloaded.isEmpty else {
+            return "Download a Bonsai model first, in Tools, Bonsai on iPhone."
+        }
+        if isScripted || !downloaded.contains(where: { $0.id == modelID }) {
+            // The larger model when there's a choice: voice jobs are the
+            // person's own work, not a check of the harness.
+            modelID = downloaded.last!.id
+        }
+        // A new project, never one of the person's own.
+        let existing = Set(workspace.projects().map(\.name))
+        var chosen = name
+        var number = 2
+        while existing.contains(chosen) {
+            chosen = "\(name)-\(number)"
+            number += 1
+        }
+        do {
+            try workspace.createProject(name: chosen)
+        } catch {
+            return "\(error)"
+        }
+        reloadProjects()
+        choose(project: chosen)
+        guard project == chosen else { return error ?? "The project couldn't be opened." }
+        self.request = request
+        runPlan()
+        return error
+    }
+
+    public func answerPlan(with answer: String) {
+        planAnswer = answer
+        answerPlan()
+    }
+}
