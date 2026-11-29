@@ -49,15 +49,17 @@ measures, not a scheduler's preference.
   systemd delegates to the `relay` service. The parent's `cpu.max` and
   `memory.max` hold the device's **total** limits for Relay work, so
   tasks running together can never exceed them. Each task gets its own
-  child cgroup inside it with its own `cpu.max`, `memory.max` and
-  `pids.max`. Usage is read back from each task's `cpu.stat` and
-  `memory.peak` and recorded with the task.
-- **A task with a memory limit runs in its own process.** A threaded
-  cgroup can limit a thread's CPU but not its memory (memory belongs to
-  the whole process), so a built-in worker only stays inside the daemon,
-  as a thread in a threaded sub-cgroup, for tasks with no per-task memory
-  limit. Otherwise, or where threaded cgroups aren't available, it runs as
-  a child process in the task's cgroup.
+  child cgroup inside it with its own `cpu.max` (and, for a task run as a
+  process, `memory.max` and `pids.max`). Usage is read back from the
+  task's `cpu.stat`, and for a process task also `memory.peak`, and
+  recorded with the task.
+- **A task whose memory is limited or measured runs in its own process.**
+  A threaded cgroup can limit and measure a thread's CPU but not its
+  memory (memory belongs to the whole process), so a built-in worker only
+  stays inside the daemon, as a thread in a threaded sub-cgroup, for tasks
+  with no per-task memory limit; such a task records CPU use only, and its
+  memory counts against the daemon's. Otherwise, or where threaded cgroups
+  aren't available, it runs as a child process in the task's cgroup.
 - **Where the system can't enforce a limit, the resource isn't offered.**
   macOS has no hard CPU quota for a process tree (only priorities); until
   there is a real mechanism, a Mac contributes nothing that needs one and
