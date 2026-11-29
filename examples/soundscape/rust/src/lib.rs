@@ -31,6 +31,7 @@ pub mod playback;
 pub mod playlist_plan;
 pub mod queue;
 pub mod search;
+pub mod signal;
 pub mod smart;
 pub mod station;
 pub mod stretch;

@@ -27,6 +27,7 @@ struct NowPlayingView: View {
     @State private var addingToPlaylist = false
     @State private var stretching = false
     @State private var showingBeats = false
+    @State private var experiencing = false
     @Environment(BeatsPlayer.self) private var beats
     @Environment(StretchPlayer.self) private var stretch
     @Environment(LivePlayer.self) private var live
@@ -99,6 +100,9 @@ struct NowPlayingView: View {
         }
         .sheet(isPresented: $showingBeats) {
             BeatsView().environment(beats).environment(stretch)
+        }
+        .fullScreenCover(isPresented: $experiencing) {
+            ExperienceView().environment(stretch).environment(beats)
         }
         .sheet(isPresented: $addingToPlaylist) {
             if let trackId = player.current?.trackId {
@@ -359,6 +363,10 @@ struct NowPlayingView: View {
                 showingBeats = true
             }
             .accessibilityIdentifier("nowPlayingSheet.beats")
+            Button("Experience", systemImage: "sparkles") {
+                experiencing = true
+            }
+            .accessibilityIdentifier("nowPlayingSheet.experience")
             Section {
                 SleepTimerMenu(player: player)
                 SpeedMenu(model: model, player: player)

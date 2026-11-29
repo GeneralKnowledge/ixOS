@@ -4,10 +4,12 @@ import SwiftUI
 import UIKit
 
 /// The Experience (docs/stretch.md): full-screen visuals drawn live and
-/// moved by the sound. With a stretch playing, each frequency band's level
-/// (Rust's `band_levels`) drives its own part of the picture, bass at the
-/// centre and highs at the edge; with Beats on, the picture breathes at
-/// the beat. Tap to show the scenes and Close; the screen stays awake.
+/// moved by the sound. Whatever is playing (a stretch, a song, Beats) is
+/// heard by Rust's `SoundAnalyser` (SoundListening.swift): each frequency
+/// band drives its own part of the picture, bass at the centre and highs
+/// at the edge, and the picture pulses with the music's beat, or with
+/// Beats when they're on. Tap to show the scenes and Close; the screen
+/// stays awake.
 ///
 /// Gentle on the eyes by design: the picture's pulse never goes faster
 /// than twice a second (well under the three flashes a second that WCAG
@@ -27,6 +29,7 @@ struct ExperienceView: View {
     @Environment(\.accessibilityDimFlashingLights) private var dimFlashingLights
     @AppStorage("soundscape.experience.scene") private var scene: ExperienceScene = .spiral
     @State private var showingControls = true
+    @State private var listener = SoundListener()
     /// Levels eased towards the latest, so the picture glides.
     @State private var smooth = SmoothLevels()
     @State private var smoothSignals = SmoothLevels()
@@ -55,20 +58,31 @@ struct ExperienceView: View {
         .accessibilityAction(.escape) { dismiss() }
         .statusBarHidden(!showingControls)
         .persistentSystemOverlays(showingControls ? .automatic : .hidden)
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            listener.start()
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            listener.stop()
+        }
     }
 
     private var canvas: some View {
         TimelineView(.animation(minimumInterval: 1.0 / framesPerSecond)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let levels = smooth.update(stretch.bandLevels, at: t,
-                                       maxChangePerSecond: dimFlashingLights ? 0.4 : 2.5)
+            let time = reduceMotion ? t * 0.2 : t
+            let heard = listener.isHearing ? listener.features(at: timeline.date) : nil
+            // With nothing heard, the bands drift on their own; both go
+            // through the same easing, so the change between them is gentle.
+            let targets = heard?.bands ?? Mood.drift(at: time, count: 8)
+            let levels = smooth.ease(targets, at: t, maxChangePerSecond: dimFlashingLights ? 0.4 : 2.5)
             Canvas { context, size in
                 let mood = Mood(
-                    time: reduceMotion ? t * 0.2 : t,
+                    time: time,
                     levels: levels,
-                    pulse: pulse(at: t)
+                    pulse: Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil,
+                                      heard: heard, calm: dimFlashingLights)
                 )
                 scene.draw(in: &context, size: size, mood: mood)
             }
@@ -93,25 +107,30 @@ struct ExperienceView: View {
         }
     }
 
-    /// What the world reads each frame: the sound's signals from Rust,
-    /// eased (and slowed with Dim Flashing Lights), and the pulse.
+    /// What the world reads each frame: the sound's features from Rust,
+    /// eased (and slowed with Dim Flashing Lights), and the pulse. An onset
+    /// lights the ridges for a moment.
     private var worldSample: @MainActor () -> WorldSample {
         let calm = dimFlashingLights
         let reduce = reduceMotion
         let stretch = stretch
         let beats = beats
+        let listener = listener
         let smoothSignals = smoothSignals
         return {
-            let t = Date().timeIntervalSinceReferenceDate
-            let raw = visualSignals(bandLevels: stretch.bandLevels)
-            let eased = smoothSignals.ease([raw.bass, raw.mid, raw.treble, raw.energy], at: t,
-                                           maxChangePerSecond: calm ? 0.4 : 2.5)
+            let now = Date()
+            let t = now.timeIntervalSinceReferenceDate
+            let heard = listener.isHearing ? listener.features(at: now) : nil
+            let raw: [Double] = heard.map { [$0.bass, $0.mid, min($0.treble + 0.4 * $0.onset, 1), $0.energy] }
+                ?? [0, 0, 0, 0]
+            let eased = smoothSignals.ease(raw, at: t, maxChangePerSecond: calm ? 0.4 : 2.5)
             return WorldSample(
                 bass: eased[0], mid: eased[1], treble: eased[2], energy: eased[3],
-                pulse: Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil, calm: calm),
+                pulse: Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil,
+                                  heard: heard, calm: calm),
                 calm: calm,
                 reduceMotion: reduce,
-                soundPlaying: stretch.isPlaying || beats.isOn
+                soundPlaying: stretch.isPlaying || beats.isOn || listener.isHearing
             )
         }
     }
@@ -119,12 +138,19 @@ struct ExperienceView: View {
     /// Fewer frames with Reduce Motion or nothing playing, to save power.
     private var framesPerSecond: Double {
         if reduceMotion { return 15 }
-        return stretch.isPlaying || beats.isOn ? 30 : 10
+        return stretch.isPlaying || beats.isOn || listener.isHearing ? 30 : 10
     }
 
-    /// 0...1, in time with Beats when they're on, a slow breath otherwise.
-    private func pulse(at t: Double) -> Double {
-        Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil, calm: dimFlashingLights)
+    /// 0...1: in time with Beats when they're on, else with the music's
+    /// beat when the analyser hears a steady one (Rust has already slowed
+    /// it to at most twice a second), else a slow breath. With Dim
+    /// Flashing Lights, always the slow breath.
+    static func pulse(at t: Double, beatHz: Double?, heard: SoundFeatures?, calm: Bool) -> Double {
+        if !calm, beatHz == nil, let heard, heard.pulseHz > 0 {
+            // 1 on the beat, easing down between beats.
+            return 0.5 + 0.5 * cos(2 * .pi * heard.pulsePhase)
+        }
+        return pulse(at: t, beatHz: beatHz, calm: calm)
     }
 
     static func pulse(at t: Double, beatHz: Double?, calm: Bool) -> Double {
@@ -214,21 +240,15 @@ struct ExperienceView: View {
     }
 }
 
-/// Band levels eased over time, scaled so a quiet song still moves. A
-/// class, so easing them while the picture is drawn changes no view state.
+/// Levels eased over time. A class, so easing them while the picture is
+/// drawn changes no view state.
 final class SmoothLevels {
     private var values: [Double] = []
     private var last: Double = 0
 
-    /// Eases each level towards the latest, and never lets it move more
-    /// than `maxChangePerSecond` a second, which caps how fast the picture
-    /// can brighten or darken.
-    func update(_ levels: [Float], at t: Double, maxChangePerSecond: Double) -> [Double] {
-        // Levels are RMS around 0.01-0.2; lift them into 0...1.
-        ease(levels.map { min(sqrt(Double($0)) * 2.2, 1) }, at: t, maxChangePerSecond: maxChangePerSecond)
-    }
-
-    /// Eases values already in 0...1 the same way.
+    /// Eases each level (0...1) towards the latest, and never lets it move
+    /// more than `maxChangePerSecond` a second, which caps how fast the
+    /// picture can brighten or darken.
     func ease(_ targets: [Double], at t: Double, maxChangePerSecond: Double) -> [Double] {
         let elapsed = last == 0 ? 0 : min(max(t - last, 0), 0.25)
         // The first frame starts from nothing, so the picture fades in.
@@ -247,15 +267,24 @@ final class SmoothLevels {
 /// What a scene draws from at one moment.
 struct Mood {
     let time: Double
-    /// Band levels 0...1, lowest band first; empty with no stretch.
+    /// Band levels 0...1, lowest band first; empty with nothing heard.
     let levels: [Double]
     /// 0...1, at the beat's speed.
     let pulse: Double
 
+    /// Levels that drift on their own, for when nothing is heard.
+    static func drift(at time: Double, count: Int) -> [Double] {
+        (0..<count).map { drift(at: time, Double($0) / Double(max(count - 1, 1))) }
+    }
+
+    static func drift(at time: Double, _ fraction: Double) -> Double {
+        0.35 + 0.15 * sin(time * 0.4 + fraction * 6)
+    }
+
     /// The level at `fraction` of the way from the lowest band to the
     /// highest; a gentle drift when there are none.
     func level(_ fraction: Double) -> Double {
-        guard !levels.isEmpty else { return 0.35 + 0.15 * sin(time * 0.4 + fraction * 6) }
+        guard !levels.isEmpty else { return Self.drift(at: time, fraction) }
         let at = min(max(fraction, 0), 1) * Double(levels.count - 1)
         let low = Int(at.rounded(.down))
         let high = min(low + 1, levels.count - 1)

@@ -6,7 +6,7 @@ This page answers "does it work yet?" in one place. It is made from the same rec
 
 The newcomer path (set up Linux, `forge init`, `forge run ios`) is described in [getting-started.md](getting-started.md); the *Forge Device* and *Forge UI Testing* rows below say how far the tools for running and testing on a phone have been proven. Publishing to the App Store is not supported yet ([first-app-store-release.md](first-app-store-release.md)).
 
-**Of 105 capabilities, 16 work on an iPhone, 29 partly work, 47 are built but haven't been run on an iPhone, and 13 aren't built yet.**
+**Of 105 capabilities, 17 work on an iPhone, 30 partly work, 46 are built but haven't been run on an iPhone, and 12 aren't built yet.**
 
 ## Works on an iPhone
 
@@ -18,6 +18,7 @@ A person ran an app that uses it on a physical iPhone and recorded the result.
 | Data and files | JSON snapshot storage with migration hook | Chat, 2026-11-05 |
 | Networking | HTTPS requests with typed errors | 2026-11-05 and 2026-11-06 |
 | Networking | Long-lived streams (SSE) with reconnect | Chat |
+| Media, sensors and rendering | Metal rendering | Flow drew and moved with the sound on an iPhone 15 Pro Max, iOS 26.3.1, reported by Reuben 2026-11-29 (Device Lab 1.29932253); the 30-minute battery and heat benchmark not yet run |
 | Extensions and restricted frameworks | Core ML | Qwen3.5 0.8B (copied in over USB) compiled on the phone and run, iPhone 15 Pro Max, iOS 26.3.1, 2026-11-07 |
 | Extensions and restricted frameworks | GGUF models with llama.cpp (Metal) | Ternary-Bonsai-2 4B Q2_0 at ~29 tok/s and 9B Q2_0 at ~19 tok/s on the GPU, app memory ~400–470 MB, answers coherent, iPhone 15 Pro Max, free team, reported by Reuben 2026-11-21 |
 | Extensions and restricted frameworks | CPython in the app | Device Lab 1.29922692 on an iPhone 15 Pro Max, 2026-11-22: Python Lab ran the numpy check (import, array sum, linalg.solve, random, fft), reported by Reuben; Device Lab 1.29922914, 2026-11-22: the Pillow (PNG, JPEG, WebP, FreeType) and matplotlib (Agg plot and contourf to PNG) checks, reported by Reuben |
@@ -54,6 +55,7 @@ Some of it was seen working on an iPhone. The note says what was seen and what w
 | Native services and permissions | Haptics | Relay's tap when a trusted device's file arrives and when a message arrives in another chat were felt (Device Lab 1.29915595, 2026-11-17 evening, reported by Reuben, #309) |
 | Media, sensors and rendering | Audio session handling | playback heard on an iPhone (Pocket Library read-aloud with a Premium voice, reported by a person, 2026-11-08); recording a voice message in Relay's Chats (Device Lab 1.29915393, 2026-11-17, reported by Reuben). Soundscape's recording and interruptions passed the same day, but Soundscape sets its own session, so they don't count here |
 | Media, sensors and rendering | Record and play audio files | a voice message recorded and sent in Relay's Chats (Device Lab 1.29915393, 2026-11-17, reported by Reuben); playing it back was not reported |
+| Media, sensors and rendering | Real-time audio processing in Rust | Stretch and Beats played on an iPhone 15 Pro Max, reported by Reuben 2026-11-29; the signal layer and the processing tap not yet run |
 | Media, sensors and rendering | Background audio | Soundscape Listen in Device Lab (playing with the screen locked, lock-screen controls, A/B comparison) reported working by a person, iPhone 15 Pro Max, iOS 26.3.1, 2026-11-16; one app only. Then Device Lab 1.29915393, 2026-11-17, reported by Reuben: the next song started by itself with the screen locked; and Device Lab 1.29915595, 2026-11-17 evening, reported by Reuben: the lock screen showed the title, artwork, play time and a progress bar, and another app's audio switched Soundscape to Play, which then continued (#306). Pocket Library's Read Aloud showed on the lock screen without details (fixed in #313, recheck pending) |
 | Media, sensors and rendering | Location fix | Weather's own provider, 2026-11-06; the service is not yet run on an iPhone |
 | Media, sensors and rendering | Continuous location and tracks | FieldKit in Device Lab 1.29913703 and 1.29913748, 2026-11-16, recorded by Reuben in device-validation.md: a trip recorded and stopped, its 16-point track exported. Recording with the phone locked not yet reported |
@@ -76,7 +78,7 @@ The code exists and is tested on Linux, but nobody has recorded it working on a 
 - **Offline delivery:** Durable outgoing queue (sends, edits, deletes, reactions, uploads); Retry with exponential backoff and jitter; Deduplication of retried sends; Delivery state reconciliation after reconnect
 - **Networking:** Cancellable requests; Connectivity (online, Wi-Fi or cellular, metered, Low Data Mode, changes); Bonjour advertise and browse; Device identity and encrypted channel
 - **Native services and permissions:** Keychain secrets; Notification actions and grouping; Deep links (custom URL schemes); Web pages inside the app (WebKit web view, Safari view, HTML the app has, bundled help pages); Permission interface; Location, motion and Bluetooth permissions; Microphone, camera, local network permissions; Barcode and QR scanning; Face ID app lock; Background refresh and processing tasks
-- **Media, sensors and rendering:** Waveform summaries; Background location; Heading, altitude, motion; Bluetooth on or off; Forms with Rust validation; Apple Pencil (PencilKit); Metal rendering
+- **Media, sensors and rendering:** Waveform summaries; Background location; Heading, altitude, motion; Bluetooth on or off; Forms with Rust validation; Apple Pencil (PencilKit)
 - **Extensions and restricted frameworks:** HealthKit
 - **Forge Device:** Installed apps, profile expiry and free-team slots (`forge device apps`); The app's log and crash reports collected during a UI run (`forge ui run`); Which Apple team xtool signs with, free or paid (`forge doctor`, `forge run ios`); Over-the-air installs of development builds over Tailscale: one Install page with every build by branch and commit (`forge publish ios`)
 - **Forge UI Testing:** Swipe, long press, double tap, drag and keyboard keys on an element, scroll a lazy list until a row appears, and one-step `forge ui tap`, `type`, `scroll`, `swipe`, `long-press`, `double-tap`, `drag`, `key` and `expect` commands; Home, hardware buttons, open URL, system alerts and permission prompts, back, app state, permission reset, orientation, lock, settle, pickers, pinch, rotate, two-finger tap, tree filters, expect visible, hittable, selected and count, and terminal-only coordinate taps and swipes; Appearance and accessibility checks: dark or light mode at launch (`-ForgeAppearance`, `forge ui launch --appearance`), baselines per variant (`-dark`, `-ax5`), the audit of small tap targets and text cut off (`forge ui audit`); A person's acceptance: `forge verify --accept <ID> --note` records it as `kind = "human"`; `forge verify` shows twin, iPhone and person columns. (Run records moved to the forge-lab side project.)
@@ -88,7 +90,7 @@ Planned only. An app can still use the Apple framework directly from Swift.
 - **Offline delivery:** Interrupted upload recovery; Edit and delete conflict handling; Incoming alerts while suspended or terminated
 - **Networking:** Multicast discovery
 - **Native services and permissions:** Camera capture; Recurring schedules
-- **Media, sensors and rendering:** Real-time audio processing in Rust; Custom drawing and gestures
+- **Media, sensors and rendering:** Custom drawing and gestures
 - **Extensions and restricted frameworks:** Widgets; Share extension; Live Activities; ARKit; NFC
 
 ## Modules

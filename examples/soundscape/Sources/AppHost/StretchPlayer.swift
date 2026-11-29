@@ -41,9 +41,6 @@ final class StretchPlayer {
     private(set) var songLength: Double = 0
     /// How long this stretch has been playing, in seconds.
     private(set) var listened: Double = 0
-    /// How loud each frequency band is now, lowest first, for the
-    /// Experience's visuals; empty when nothing is stretching.
-    private(set) var bandLevels: [Float] = []
     /// Set when the song couldn't be fetched, decoded or played.
     var failure: String?
 
@@ -108,6 +105,7 @@ final class StretchPlayer {
             ) else { throw StretchSource.Problem.unreadable }
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: output)
+            SoundTap.stretch.listen(to: engine)
             try engine.start()
             let feed = StretchFeed(stretcher: stretcher, node: node, format: output) { [weak self] news in
                 Task { @MainActor in self?.hear(news, from: number) }
@@ -196,13 +194,13 @@ final class StretchPlayer {
         start += 1
         feed?.end()
         feed = nil
+        engine?.mainMixerNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
         phase = .idle
         song = nil
-        bandLevels = []
         artworkTask?.cancel()
         artwork = nil
         nowPlaying.end()
@@ -217,9 +215,8 @@ final class StretchPlayer {
     private func hear(_ news: StretchFeed.News, from number: Int) {
         guard number == start else { return }
         switch news {
-        case .played(let frames, let position, let length, let levels):
+        case .played(let frames, let position, let length):
             listened += frames
-            bandLevels = levels
             songPosition = position
             songLength = length
             if Date().timeIntervalSince(lastLockScreen) > 5 { updateLockScreen() }
@@ -295,9 +292,7 @@ final class StretchFeed: @unchecked Sendable {
     enum News: Sendable {
         /// A block finished playing: its length in seconds, where the
         /// stretch is in the song and how long the song is.
-        /// The last value is the band levels (Rust's `band_levels`) of
-        /// the block playing now, for the visuals.
-        case played(Double, Double, Double, [Float])
+        case played(Double, Double, Double)
         case ended
     }
 
@@ -310,8 +305,6 @@ final class StretchFeed: @unchecked Sendable {
     private let tell: @Sendable (News) -> Void
     // Only touched on `queue`.
     private var queued = 0
-    /// Band levels of the blocks queued, the one playing first.
-    private var levels: [[Float]] = []
     private var round = 0
     private var finished = false
     private var retrying = false
@@ -340,7 +333,6 @@ final class StretchFeed: @unchecked Sendable {
             self.round += 1
             self.node.stop()
             self.queued = 0
-            self.levels = []
             self.finished = false
             self.stretcher.seek(songSeconds: seconds)
             self.topUp()
@@ -385,16 +377,13 @@ final class StretchFeed: @unchecked Sendable {
                 let round = self.round
                 let seconds = Double(buffer.frameLength) / format.sampleRate
                 let position = block.songSeconds
-                levels.append(block.bandLevels)
                 queued += 1
                 node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
                     guard let self else { return }
                     self.queue.async {
                         guard round == self.round else { return }
                         self.queued -= 1
-                        if !self.levels.isEmpty { self.levels.removeFirst() }
-                        self.tell(.played(seconds, position, self.stretcher.songSeconds(),
-                                          self.levels.first ?? []))
+                        self.tell(.played(seconds, position, self.stretcher.songSeconds()))
                         if self.finished && self.queued == 0 { self.tell(.ended) }
                         self.topUp()
                     }

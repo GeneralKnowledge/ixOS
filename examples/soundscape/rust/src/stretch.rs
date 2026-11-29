@@ -758,7 +758,7 @@ impl SplitMix {
 
 /// An in-place radix-2 FFT for one power-of-two size, so the app needs no
 /// extra dependency for the one transform it does.
-struct Fft {
+pub(crate) struct Fft {
     n: usize,
     cos: Vec<f64>,
     sin: Vec<f64>,
@@ -766,7 +766,7 @@ struct Fft {
 }
 
 impl Fft {
-    fn new(n: usize) -> Self {
+    pub(crate) fn new(n: usize) -> Self {
         assert!(n.is_power_of_two() && n >= 2);
         let bits = n.trailing_zeros();
         let reversed = (0..n)
@@ -786,7 +786,7 @@ impl Fft {
         }
     }
 
-    fn forward(&self, re: &mut [f64], im: &mut [f64]) {
+    pub(crate) fn forward(&self, re: &mut [f64], im: &mut [f64]) {
         self.transform(re, im, -1.0);
     }
 

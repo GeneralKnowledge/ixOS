@@ -315,6 +315,8 @@ final class TakePlayer {
         item.preferredForwardBufferDuration = 30
         // Faster or slower without the voice going up or down.
         item.audioTimePitchAlgorithm = .spectral
+        // The Experience's visuals hear it (SoundListening.swift).
+        MusicTap.attach(to: item)
         return item
     }
 

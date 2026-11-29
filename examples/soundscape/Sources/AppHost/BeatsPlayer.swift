@@ -41,6 +41,7 @@ final class BeatsPlayer {
             else { return }
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: format)
+            SoundTap.beats.listen(to: engine)
             try engine.start()
             let tones = BeatGenerator(sampleRate: UInt32(format.sampleRate), settings: settings)
             let feed = BeatsFeed(tones: tones, node: node, format: format) { [weak self] in
@@ -67,6 +68,7 @@ final class BeatsPlayer {
         guard !isOn else { return }
         feed?.end()
         feed = nil
+        engine?.mainMixerNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
     }
