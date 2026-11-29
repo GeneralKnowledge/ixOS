@@ -9,6 +9,10 @@ feature added later. Nothing here is built. It sits beside the
 Tiers 0 and 1 exactly as agreed, and nothing in this document is a
 dependency of theirs.
 
+How contributors take part (the contribution model, low-usage profiles,
+the contributor app and its privacy labels, and the AI research
+programme): [relay-contributing.md](relay-contributing.md).
+
 ## What changed on 2026-11-29
 
 The first version of C0 (earlier the same day) assumed any ordinary
