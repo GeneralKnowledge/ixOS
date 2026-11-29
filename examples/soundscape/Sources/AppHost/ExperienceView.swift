@@ -186,6 +186,7 @@ struct ExperienceView: View {
                         .font(.body.weight(.semibold))
                         .frame(width: 44, height: 44)
                         .background(.ultraThinMaterial, in: Circle())
+                        .ambientLight(.ambient, treatments: [.edge], in: Circle())
                 }
                 .accessibilityLabel("Close")
                 .accessibilityIdentifier("experience.close")
@@ -197,6 +198,7 @@ struct ExperienceView: View {
                         Image(systemName: "gauge.with.dots.needle.33percent")
                             .frame(width: 44, height: 44)
                             .background(.ultraThinMaterial, in: Circle())
+                            .ambientLight(.ambient, treatments: [.edge], in: Circle())
                     }
                     .accessibilityLabel(showingPerformance ? "Hide Performance" : "Show Performance")
                     .accessibilityIdentifier("experience.performance")
@@ -208,6 +210,7 @@ struct ExperienceView: View {
                         Image(systemName: stretch.isPlaying ? "pause.fill" : "play.fill")
                             .frame(width: 44, height: 44)
                             .background(.ultraThinMaterial, in: Circle())
+                            .ambientLight(.ambient, treatments: [.edge], in: Circle())
                     }
                     .accessibilityLabel(stretch.isPlaying ? "Pause" : "Play")
                     .accessibilityIdentifier("experience.playPause")
@@ -223,6 +226,7 @@ struct ExperienceView: View {
                     .font(.caption.monospacedDigit())
                     .padding(8)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .ambientLight(.ambient, treatments: [.edge], in: RoundedRectangle(cornerRadius: 8))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("experience.performanceSummary")
             }

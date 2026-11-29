@@ -130,6 +130,12 @@ struct ListenView: View {
     /// The light every lit surface reads, from the song playing
     /// (docs/ambient-lighting.md).
     @State private var lighting = AmbientLightingController()
+
+    /// What the light comes from: the live station, or the song.
+    private var lightSource: String {
+        if let station = live.station { return "live:\(station.uuid)" }
+        return player.current.map { "song:\($0.artworkUrl ?? $0.song)" } ?? ""
+    }
     /// A song stretched into ambient sound (docs/stretch.md).
     @State private var stretch = StretchPlayer()
     /// Binaural beats, on their own engine under anything else.
@@ -173,6 +179,7 @@ struct ListenView: View {
                 LiveNowPlayingView()
                     .environment(live)
                     .environment(liveModel)
+                    .environment(lighting)
             }
             // Music playing again ends live radio and takes the lock
             // screen back.
@@ -206,17 +213,20 @@ struct ListenView: View {
             .environment(live)
             .environment(liveModel)
             .environment(lighting)
-            // One light for the whole app, eased from song to song.
-            .task(id: player.current?.artworkUrl ?? player.current?.song) {
-                guard let current = player.current else {
+            // One light for the whole app, eased from song to song: a live
+            // station's while one is on, else the song's.
+            .task(id: lightSource) {
+                let source: (title: String, artworkUrl: String?)? = live.station.map { ($0.name, $0.artworkUrl) }
+                    ?? player.current.map { ($0.song, $0.artworkUrl) }
+                guard let source else {
                     lighting.clear()
                     return
                 }
-                let pixels = await ArtworkPaletteLoader.pixels(url: current.artworkUrl)
+                let pixels = await ArtworkPaletteLoader.pixels(url: source.artworkUrl)
                 guard !Task.isCancelled else { return }
-                lighting.show(pixels: pixels, title: current.song)
+                lighting.show(pixels: pixels, title: source.title)
             }
-            .onChange(of: player.isPlaying, initial: true) { _, playing in
+            .onChange(of: player.isPlaying || live.isPlaying, initial: true) { _, playing in
                 lighting.setPlaying(playing)
             }
             .sheet(isPresented: $showingBeats) {

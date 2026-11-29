@@ -360,6 +360,10 @@ struct LiveNowPlayingView: View {
                     VStack(spacing: 20) {
                         Artwork(title: station.name, url: station.artworkUrl, size: 240)
                             .shadow(radius: 12, y: 6)
+                            // The station's own colour, glowing faintly
+                            // behind it, as for a song (docs/ambient-lighting.md).
+                            .ambientLight(.ambient, treatments: [.glow],
+                                          in: RoundedRectangle(cornerRadius: CGFloat(ForgeRadius.standard.l), style: .continuous))
                             .padding(.top, 24)
                         VStack(spacing: 6) {
                             Text(station.name)
@@ -381,6 +385,7 @@ struct LiveNowPlayingView: View {
                                 Image(systemName: live.isSaved(station.uuid) ? "bookmark.fill" : "bookmark")
                                     .font(.title2)
                                     .frame(width: 52, height: 52)
+                                    .nowPlayingCircle(selected: live.isSaved(station.uuid))
                             }
                             .accessibilityLabel(live.isSaved(station.uuid) ? "Remove from Your Stations" : "Save to Your Stations")
                             .accessibilityIdentifier("live.nowPlaying.save")
@@ -394,6 +399,8 @@ struct LiveNowPlayingView: View {
                                     }
                                 }
                                 .frame(width: 72, height: 72)
+                                // Lit one level up while the station plays.
+                                .ambientGlass(player.isPlaying ? .interactive : .ambient, in: Circle())
                             }
                             .accessibilityLabel(player.isPlaying ? "Stop" : "Play Live")
                             .accessibilityIdentifier("live.nowPlaying.playStop")
@@ -401,9 +408,10 @@ struct LiveNowPlayingView: View {
                                 player.stop()
                                 dismiss()
                             } label: {
-                                Image(systemName: "xmark.circle")
+                                Image(systemName: "xmark")
                                     .font(.title2)
                                     .frame(width: 52, height: 52)
+                                    .nowPlayingCircle()
                             }
                             .accessibilityLabel("Stop Live Radio")
                             .accessibilityHint("Goes back to your music")

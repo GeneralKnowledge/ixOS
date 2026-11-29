@@ -214,22 +214,22 @@ extension View {
     /// Liquid Glass on iOS 26 for a control that floats over content (the
     /// mini-player); the frosted material it had before on iOS 17 to 25
     /// (ForgeUI's `forgeGlass`).
-    func soundscapeGlass<S: Shape>(in shape: S) -> some View {
+    func soundscapeGlass<S: InsettableShape>(in shape: S) -> some View {
         forgeGlass(.regular, interactive: true, in: shape)
+            .ambientLight(.ambient, treatments: [.edge], in: shape)
     }
 
     /// The round backing of Now Playing's small buttons over the artwork's
     /// colours: clear glass on iOS 26, a faint white disc before. No extra
     /// dim: the background under them is the artwork palette, already
-    /// darkened so white keeps 4.5:1 (ArtworkPalette). A button that is on
-    /// (Like, a saved station) is lit at Level 2 in the song's light.
-    @ViewBuilder func nowPlayingCircle(selected: Bool = false) -> some View {
-        if selected {
-            forgeGlass(.clear, interactive: true, in: Circle())
-                .ambientLight(.interactive, in: Circle())
-        } else {
-            forgeGlass(.clear, interactive: true, in: Circle())
-        }
+    /// darkened so white keeps 4.5:1 (ArtworkPalette). Every one wears a
+    /// fine edge in the song's light (Level 1); one that is on (Like, a
+    /// saved station) is lit at Level 2.
+    func nowPlayingCircle(selected: Bool = false) -> some View {
+        forgeGlass(.clear, interactive: true, in: Circle())
+            .ambientLight(selected ? .interactive : .ambient,
+                          treatments: selected ? AmbientLighting.everyday : [.edge],
+                          in: Circle())
     }
 }
 

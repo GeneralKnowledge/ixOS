@@ -174,10 +174,22 @@ Where the light is:
 | Now Playing's artwork | The cover's colour glowing faintly behind it | 1 |
 | Now Playing's Like, Dislike and Save Station (when on) | Edge and glow round the button | 2 |
 | Now Playing's transport (while pressed) | The pressed disc in the song's glow colour | 2 |
+| Now Playing's other round buttons (Close, More, off Like/Dislike/Save) | A fine edge | 1 |
+| Live radio's Now Playing: the station's artwork | Its colour glowing faintly behind it | 1 |
+| Live radio's Now Playing: Save (when saved) and Stop Live Radio | Glass circles; Save lit like Like | 1, 2 when saved |
+| Live radio's Now Playing: Play/Stop | A glass disc, edge and glow | 1, 2 while playing |
+| The Experience's Close, Performance and Play/Pause buttons, and its performance panel | A fine edge | 1 |
+| The radio map's Retry and loading capsules, and the tapped station's card | A fine edge | 1 |
 
-Everything else is unlit. Phone checks: the mini-player edge and the card light change colour with the song,
-easing rather than switching; paused is dimmer; turning on Like lights its button; none of it reads as an effect on
-first look.
+While a live station plays, its artwork is the light, for every lit surface in the app, as a song's is.
+
+Not lit, because the app doesn't draw them: the system tab bar and toolbars, the sheets' own backgrounds, and
+ForgeUI's controls (choice buttons, banners). Lighting those waits for the move into ForgeUI.
+
+Phone checks: the mini-player edge and the card light change colour with the song, easing rather than switching;
+paused is dimmer; turning on Like lights its button; none of it reads as an effect on first look. Then, on live
+radio: the station's artwork glows, its Play/Stop disc brightens while playing, Save lights when saved, and the
+mini-player takes the station's colour.
 
 ## Not yet
 
