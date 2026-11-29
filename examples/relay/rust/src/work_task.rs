@@ -930,7 +930,8 @@ pub(crate) fn receipts(c: &Connection) -> Result<Vec<Task>, RelayError> {
 pub(crate) enum Status {
     /// Its state and attempt; a tombstone answers too.
     Known { state: TaskState, attempt: u32 },
-    /// Never had it. A `not_known` tombstone is written as this is said.
+    /// Never had it. For a reconciliation a `not_known` tombstone is
+    /// written in the same transaction, before this is said.
     NotKnown,
     /// It may have, but its history for this requester was cleared.
     NoHistory,
@@ -940,13 +941,27 @@ fn cleared_key(origin: &str) -> String {
     format!("work_history_cleared:{origin}")
 }
 
+/// What a status ask is for (Reconciling).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ask {
+    /// An open task still in the requester's outbox: nothing is written,
+    /// so a submission on its way is never fenced.
+    Check,
+    /// A task the requester holds as OutcomeUnknown (its delivery ended):
+    /// a "not known" answer is fenced with a tombstone.
+    Reconcile,
+}
+
 /// Answers a status ask from `origin` about its task `id`, attempt
-/// `attempt`.
+/// `attempt`. Run inside one write transaction: the lookup and the
+/// tombstone are one check-and-write, ordered against a submission's
+/// receipt, and the answer goes only once it commits.
 pub(crate) fn status(
     c: &Connection,
     origin: &str,
     id: &str,
     attempt: u32,
+    ask: Ask,
     now_ms: i64,
 ) -> Result<Status, RelayError> {
     if let Some(t) = task(c, origin, id)? {
@@ -964,6 +979,9 @@ pub(crate) fn status(
         .optional()?;
     if cleared.is_some() {
         return Ok(Status::NoHistory);
+    }
+    if ask == Ask::Check {
+        return Ok(Status::NotKnown);
     }
     let tombstone = Task {
         origin: origin.to_string(),
@@ -1539,7 +1557,9 @@ mod tests {
         assert!(matches!(again, Arrival::Resume(_)));
         // Asked meanwhile, it is never "not known".
         assert_eq!(
-            store.write(|c| status(c, PHONE, ID, 1, 210)).unwrap(),
+            store
+                .write(|c| status(c, PHONE, ID, 1, Ask::Reconcile, 210))
+                .unwrap(),
             Status::Known {
                 state: TaskState::Receiving,
                 attempt: 1
@@ -1630,10 +1650,40 @@ mod tests {
     }
 
     #[test]
+    fn a_status_check_never_fences_a_submission_on_its_way() {
+        let store = Store::in_memory();
+        // Asked while the submission is still in the requester's outbox.
+        assert_eq!(
+            store
+                .write(|c| status(c, PHONE, ID, 1, Ask::Check, 100))
+                .unwrap(),
+            Status::NotKnown
+        );
+        assert_eq!(store.read(|c| task(c, PHONE, ID)).unwrap(), None);
+        // It arrives: taken, not refused.
+        assert!(matches!(
+            store.write(|c| arrive(c, &receipt(1))).unwrap(),
+            Arrival::New(_)
+        ));
+        // Asked once it is recorded, either way: its state, nothing new.
+        for ask in [Ask::Check, Ask::Reconcile] {
+            assert_eq!(
+                store.write(|c| status(c, PHONE, ID, 1, ask, 110)).unwrap(),
+                Status::Known {
+                    state: TaskState::Receiving,
+                    attempt: 1
+                }
+            );
+        }
+    }
+
+    #[test]
     fn a_tombstone_takes_only_the_very_next_attempt() {
         for skipped in [3, 10, 100] {
             let store = Store::in_memory();
-            store.write(|c| status(c, PHONE, ID, 1, 100)).unwrap();
+            store
+                .write(|c| status(c, PHONE, ID, 1, Ask::Reconcile, 100))
+                .unwrap();
             assert_eq!(
                 store.write(|c| arrive(c, &receipt(skipped))).unwrap(),
                 Arrival::Refused,
@@ -1654,7 +1704,9 @@ mod tests {
     #[test]
     fn a_malformed_submission_never_replaces_anything() {
         let store = Store::in_memory();
-        store.write(|c| status(c, PHONE, ID, 1, 100)).unwrap();
+        store
+            .write(|c| status(c, PHONE, ID, 1, Ask::Reconcile, 100))
+            .unwrap();
         let mut bad = Vec::new();
         let mut t = receipt(2);
         t.capability = String::new();
@@ -1688,7 +1740,9 @@ mod tests {
     fn not_known_is_true_and_fences_a_late_submission() {
         let store = Store::in_memory();
         assert_eq!(
-            store.write(|c| status(c, PHONE, ID, 1, 100)).unwrap(),
+            store
+                .write(|c| status(c, PHONE, ID, 1, Ask::Reconcile, 100))
+                .unwrap(),
             Status::NotKnown
         );
         // The original arrives late: refused, so it can't run beside a
@@ -1699,7 +1753,9 @@ mod tests {
         );
         // Asked again, the tombstone answers.
         assert_eq!(
-            store.write(|c| status(c, PHONE, ID, 1, 110)).unwrap(),
+            store
+                .write(|c| status(c, PHONE, ID, 1, Ask::Reconcile, 110))
+                .unwrap(),
             Status::Known {
                 state: TaskState::NotKnown,
                 attempt: 1
@@ -1752,7 +1808,9 @@ mod tests {
         // Whatever happened to trust since, it still says Completed: a
         // device trusted again can't be told "not known" and retry it.
         assert_eq!(
-            store.write(|c| status(c, PHONE, ID, 1, 200)).unwrap(),
+            store
+                .write(|c| status(c, PHONE, ID, 1, Ask::Reconcile, 200))
+                .unwrap(),
             Status::Known {
                 state: TaskState::Completed,
                 attempt: 1
@@ -1770,13 +1828,17 @@ mod tests {
         assert!(events(&store).is_empty());
         for id in [ID, "ffeeddccbbaa99887766554433221100"] {
             assert_eq!(
-                store.write(|c| status(c, PHONE, id, 1, 310)).unwrap(),
+                store
+                    .write(|c| status(c, PHONE, id, 1, Ask::Reconcile, 310))
+                    .unwrap(),
                 Status::NoHistory
             );
         }
         // Another requester's answers are unaffected.
         assert_eq!(
-            store.write(|c| status(c, LAPTOP, ID, 1, 320)).unwrap(),
+            store
+                .write(|c| status(c, LAPTOP, ID, 1, Ask::Reconcile, 320))
+                .unwrap(),
             Status::NotKnown
         );
     }
