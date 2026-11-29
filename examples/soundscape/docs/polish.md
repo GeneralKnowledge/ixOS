@@ -171,7 +171,8 @@ Order and gates (Reuben, 2026-11-29 18:15):
   foundations (navigation, playback, transitions, touch, haptics, accessibility behaviour) are frozen.
 - **S8 and S9 before anything else:** they shape every listening session. Then S10 and S11, which make it feel
   like a complete music app, then S12, then S13.
-- **One focused PR per stage,** never one enormous change: S8 one Now Playing PR; S9 one mini-player PR; S10
+- **Focused PRs, never one enormous change:** S8 one Now Playing PR; S9 one mini-player PR; the larger stages
+  split by topic, each PR still focused: S10
   artist and navigation PRs; S11 the Rust `queue_move` PR, then the SwiftUI queue PR; S12 loading, artwork and
   offline PRs; S13 the audit, then corrective PRs.
 - The aim of S8 is to make listening feel alive, not to add controls. "Six carefully finished milestones
