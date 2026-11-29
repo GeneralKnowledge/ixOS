@@ -78,7 +78,7 @@ public struct LightingIntensity: Equatable, Sendable {
     public static func at(_ level: LightingLevel) -> LightingIntensity {
         switch level {
         case .ambient:
-            LightingIntensity(edgeOpacity: 0.35, edgeWidth: 1, glowOpacity: 0.18, glowRadius: 24,
+            LightingIntensity(edgeOpacity: 0.5, edgeWidth: 1, glowOpacity: 0.27, glowRadius: 24,
                               iridescenceOpacity: 0.10, reflectionOpacity: 0.12, tintOpacity: 0.06,
                               animated: false, cycleSeconds: 14)
         case .interactive:
@@ -315,7 +315,7 @@ public final class AmbientLightingController {
 
     /// Light is this much dimmer while nothing plays.
     // swift-only: a drawing choice.
-    public static let pausedStrength = 0.7
+    public static let pausedStrength = 0.8
     /// At most this much stronger at full energy, and only from Level 2:
     /// Level 1 never reacts to sound.
     public static let energyBoost = 0.25
