@@ -390,10 +390,12 @@ Phone checks (about 5 minutes, Device Lab, dark mode):
 
 1. Play an album. Press Next five times with Now Playing open, then closed (watch the mini-player), then on
    Listen (the Now Playing card): words and artwork change together, the new line rising into place; the
-   colour follows a moment later. Nothing snaps or jumps; long titles don't clip.
+   colour follows a moment later. Nothing snaps or jumps; long titles don't clip. Then press Next rapidly:
+   no overlapping lines, flicker or stale text.
 2. Swipe-skip a few songs on the cover: the same change, no doubled movement.
 3. Press and hold an album tile on Listen, a grid cell in Library > Albums and a genre tile: each dims and
-   gives a little; scrolling a shelf sideways with a finger on a tile doesn't.
+   gives a little; scrolling a shelf sideways with a finger on a tile doesn't, and doesn't feel sticky.
+   Judge the 75% dim on pale artwork and on dark tiles; too heavy means 0.85.
 4. Heart a song in Now Playing, the mini-player and a song's page: one bounce and one tap; un-heart: no
    bounce, no tap.
 5. Settings > Accessibility > Motion > Reduce Motion on: a song change only cross-fades, tiles only dim, the
