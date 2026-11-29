@@ -15462,14 +15462,11 @@ public func skipAmounts() -> [UInt32]  {
 })
 }
 /**
- * Groups `stations` (most played first) into pins for the map in `view`:
- * each station joins the first pin drawn less than `PIN_SEPARATION_POINTS`
- * from it on screen, or becomes a pin of its own. Pins are drawn at their
- * first station, so no two pins are closer than that and none hides
- * another; stations without a location are left out. Grouping is by where
- * pins land on screen, so it changes with zoom and doesn't depend on any
- * grid line (it follows Mercator's stretch near the poles; on a 3D globe,
- * far out, it is an approximation).
+ * Groups `stations` (most played first) into pins for the map in `view`,
+ * with ForgeMap's grouping (`forge_map::group_pins`): by where pins land on
+ * screen, so no two pins overlap and the grouping follows the zoom. Each
+ * pin is drawn at, and led by, its first station; stations without a
+ * location are left out.
  */
 public func liveMapPins(view: LiveMapView, stations: [LiveStation]) -> [LivePinGroup]  {
     return try!  FfiConverterSequenceTypeLivePinGroup.lift(try! rustCall() {
@@ -15808,7 +15805,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_soundscape_core_checksum_func_skip_amounts() != 52756) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_soundscape_core_checksum_func_live_map_pins() != 19469) {
+    if (uniffi_soundscape_core_checksum_func_live_map_pins() != 51573) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_lyric_line_at() != 42627) {
