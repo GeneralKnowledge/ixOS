@@ -284,6 +284,9 @@ struct ExperienceView: View {
                     ForEach(Self.presets, id: \.id) { item in
                         let selected = item.id == presetId
                         Button {
+                            // Tell the director first, in the same step, so
+                            // nothing queued can come between.
+                            feed.choose(item.id)
                             presetId = item.id
                         } label: {
                             VStack(spacing: 2) {
