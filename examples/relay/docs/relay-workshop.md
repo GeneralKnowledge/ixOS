@@ -270,13 +270,20 @@ run next) is local and needs no protocol.
 The outbox drops duplicate deliveries; that isn't enough for execution,
 so the worker keeps an **execution journal** in `relay.db`:
 
-1. On arrival the worker first looks up (origin, `task_id`): a known task
-   (a receipt, a task or a tombstone) goes straight to rule 2, and no
-   input is fetched for it, since the requester may have released its
-   inputs after an earlier Done. For a new one, before fetching anything,
-   the worker writes a **receipt**:
-   the task's row in state `receiving` with only its key, so from then on
-   it never answers NotKnown for it (see Reconciling). It then fetches and
+1. On arrival the worker first looks up (origin, `task_id`): a task or a
+   tombstone goes straight to rule 2, and no input is fetched for it,
+   since the requester may have released its inputs after an earlier
+   Done. A receipt (below) means an earlier delivery of the same
+   submission was cut off before Done, so the requester still holds the
+   inputs: the worker carries on fetching them. For a new one, before
+   fetching anything, the worker writes a **receipt**: the task's full row
+   from the submission's own fields (role, peer, capability, version,
+   attempt, the input references, the times) in state `receiving`, so from
+   then on it never answers NotKnown for it (see Reconciling). On startup,
+   the worker carries on fetching every receipt whose requester is still
+   trusted and granted; a receipt whose fetch can't finish (the requester
+   gone, the inputs refused, or the delivery ended) ends Failed
+   (`InputUnavailable`), a final state the person may retry from. It then fetches and
    verifies the inputs, as it does a file today, and turns the receipt
    into the task (AwaitingApproval or Queued) with its first event in the
    same transaction that remembers the delivery id. A fetch that fails for
@@ -330,10 +337,17 @@ work status`). The worker answers one of:
   fetching the inputs (a receipt), and for a final one its result is
   queued again while it is kept;
 - **NotKnown**: it has no record, no receipt and no tombstone of that
-  task, and has never cleared its history for that requester. Only this
-  answer lets the requester record Expired, and only then may the person
-  retry (a retry of a task the worker never recorded travels as a fresh
-  `WorkSubmit` for attempt n+1, so rule 2 still applies to it);
+  task, and has never cleared its history for that requester. Answering
+  it, the worker writes a tombstone for that (origin, `task_id`) marked
+  `not_known`: a late `WorkSubmit` for the attempt it answered about is
+  refused from then on, so the original can never run beside a retry.
+  The requester acts on NotKnown only for a task that is OutcomeUnknown,
+  that is, after its own delivery has ended; for a task still Submitted it
+  ignores the answer (its submission may simply not have arrived yet).
+  Only this answer lets the requester record Expired, and only then may
+  the person retry (a retry of a task the worker never recorded travels as
+  a fresh `WorkSubmit` for attempt n+1, which the worker accepts over a
+  `not_known` tombstone; rule 2 still applies to it);
 - **NoHistory**: it has no record of that task but has cleared history
   for that requester, so it can't say. The requester leaves the task
   OutcomeUnknown and offers only deleting it.
