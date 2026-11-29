@@ -151,7 +151,7 @@ struct SearchTab: View {
         if !found.albums.isEmpty {
             Section("Albums") {
                 ForEach(found.albums) { album in
-                    NavigationLink(value: ListenRoute.album(album)) { AlbumRow(album: album, model: model) }
+                    NavigationLink(value: ListenRoute.album(album)) { AlbumRow(album: album, model: model, player: player) }
                         .accessibilityIdentifier("search.album")
                 }
             }
@@ -408,7 +408,7 @@ struct TrackRow: View {
         }
         .swipeActions(edge: .leading) {
             Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                player.add(model.queue([track]), next: true)
+                player.addToUpNext(model.queue([track]), next: true, name: track.title, model: model)
             }
             .tint(.indigo)
             .accessibilityIdentifier("library.swipePlayNext")
@@ -421,7 +421,7 @@ struct TrackRow: View {
                     .accessibilityIdentifier("playlist.swipeRemove")
             }
             Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                player.add(model.queue([track]), next: false)
+                player.addToUpNext(model.queue([track]), next: false, name: track.title, model: model)
             }
             .tint(.orange)
             .accessibilityIdentifier("library.swipeAddToQueue")
@@ -437,8 +437,10 @@ struct TrackRow: View {
 
 struct AlbumRow: View {
     let album: LibraryAlbum
-    /// Gives the row a long-press menu with Download.
+    /// Gives the row a long-press menu (`AlbumMenu`): Download and Add to
+    /// Playlist, and with `player` Play Next and Add to Queue.
     var model: ListenModel? = nil
+    var player: TakePlayer? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -458,7 +460,7 @@ struct AlbumRow: View {
         .accessibilityElement(children: .combine)
         .contextMenu {
             if let model {
-                DownloadMenuItem(model: model, tracks: model.tracks(of: album), identifier: "library.albumDownload")
+                AlbumMenu(model: model, player: player, album: album, identifier: "library.albumRow")
             }
         }
     }
@@ -638,7 +640,7 @@ struct TrackView: View {
                     .disabled(track.preferred == nil)
                     .accessibilityIdentifier("track.play")
                     Button {
-                        player.add(model.queue([track]), next: true)
+                        player.addToUpNext(model.queue([track]), next: true, name: track.title, model: model)
                     } label: {
                         Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
                             .font(.headline)
