@@ -6,7 +6,7 @@ This page answers "does it work yet?" in one place. It is made from the same rec
 
 The newcomer path (set up Linux, `forge init`, `forge run ios`) is described in [getting-started.md](getting-started.md); the *Forge Device* and *Forge UI Testing* rows below say how far the tools for running and testing on a phone have been proven. Publishing to the App Store is not supported yet ([first-app-store-release.md](first-app-store-release.md)).
 
-**Of 105 capabilities, 16 work on an iPhone, 29 partly work, 46 are built but haven't been run on an iPhone, and 14 aren't built yet.**
+**Of 105 capabilities, 16 work on an iPhone, 29 partly work, 47 are built but haven't been run on an iPhone, and 13 aren't built yet.**
 
 ## Works on an iPhone
 
@@ -76,7 +76,7 @@ The code exists and is tested on Linux, but nobody has recorded it working on a 
 - **Offline delivery:** Durable outgoing queue (sends, edits, deletes, reactions, uploads); Retry with exponential backoff and jitter; Deduplication of retried sends; Delivery state reconciliation after reconnect
 - **Networking:** Cancellable requests; Connectivity (online, Wi-Fi or cellular, metered, Low Data Mode, changes); Bonjour advertise and browse; Device identity and encrypted channel
 - **Native services and permissions:** Keychain secrets; Notification actions and grouping; Deep links (custom URL schemes); Web pages inside the app (WebKit web view, Safari view, HTML the app has, bundled help pages); Permission interface; Location, motion and Bluetooth permissions; Microphone, camera, local network permissions; Barcode and QR scanning; Face ID app lock; Background refresh and processing tasks
-- **Media, sensors and rendering:** Waveform summaries; Background location; Heading, altitude, motion; Bluetooth on or off; Forms with Rust validation; Apple Pencil (PencilKit)
+- **Media, sensors and rendering:** Waveform summaries; Background location; Heading, altitude, motion; Bluetooth on or off; Forms with Rust validation; Apple Pencil (PencilKit); Metal rendering
 - **Extensions and restricted frameworks:** HealthKit
 - **Forge Device:** Installed apps, profile expiry and free-team slots (`forge device apps`); The app's log and crash reports collected during a UI run (`forge ui run`); Which Apple team xtool signs with, free or paid (`forge doctor`, `forge run ios`); Over-the-air installs of development builds over Tailscale: one Install page with every build by branch and commit (`forge publish ios`)
 - **Forge UI Testing:** Swipe, long press, double tap, drag and keyboard keys on an element, scroll a lazy list until a row appears, and one-step `forge ui tap`, `type`, `scroll`, `swipe`, `long-press`, `double-tap`, `drag`, `key` and `expect` commands; Home, hardware buttons, open URL, system alerts and permission prompts, back, app state, permission reset, orientation, lock, settle, pickers, pinch, rotate, two-finger tap, tree filters, expect visible, hittable, selected and count, and terminal-only coordinate taps and swipes; Appearance and accessibility checks: dark or light mode at launch (`-ForgeAppearance`, `forge ui launch --appearance`), baselines per variant (`-dark`, `-ax5`), the audit of small tap targets and text cut off (`forge ui audit`); A person's acceptance: `forge verify --accept <ID> --note` records it as `kind = "human"`; `forge verify` shows twin, iPhone and person columns. (Run records moved to the forge-lab side project.)
@@ -88,7 +88,7 @@ Planned only. An app can still use the Apple framework directly from Swift.
 - **Offline delivery:** Interrupted upload recovery; Edit and delete conflict handling; Incoming alerts while suspended or terminated
 - **Networking:** Multicast discovery
 - **Native services and permissions:** Camera capture; Recurring schedules
-- **Media, sensors and rendering:** Real-time audio processing in Rust; Custom drawing and gestures; Metal rendering
+- **Media, sensors and rendering:** Real-time audio processing in Rust; Custom drawing and gestures
 - **Extensions and restricted frameworks:** Widgets; Share extension; Live Activities; ARKit; NFC
 
 ## Modules

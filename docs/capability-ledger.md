@@ -157,7 +157,7 @@ Chat's offline behaviour, tracked as its own capability because it tests the app
 | Charts (Swift Charts) | No | n/a | No | Partial: FieldKit's elevation and pace charts (`TripCharts.swift`), Swift Charts in the app's own code | Partial: FieldKit in Device Lab 1.29913703 and 1.29913748, 2026-11-16, recorded by Reuben in device-validation.md: the elevation and pace charts "look pretty good" (FK-2); one app | No | |
 | Custom drawing and gestures | No | n/a | No | No | No | No | |
 | Apple Pencil (PencilKit) | No | n/a | No | Partial: Sketchbook draws with a PKCanvasView per layer and the tool picker; its Rust core keeps the drawings, layers and one undo history (Swift app written, not yet built or run on a phone) | No | No | Finger drawing only on iPhone; Rust stores drawings as opaque data and never parses them; the canvas's own undo manager is turned off so Rust's undo is the only one |
-| Metal rendering | No | No | No | No | No | No | Precompiled shaders need a Mac; S3 |
+| Metal rendering | No | Partial: Soundscape's `VisualGovernor` chooses frame rate and resolution from thermal state, Low Power Mode, Reduce Motion and measured GPU time (app code) | Partial: `MTKView` with shaders compiled from Metal source on the phone (`makeLibrary(source:)`) | Partial: Soundscape's Flow world in the Experience (`MetalWorld.swift`; written, not yet built or run on a phone) | No | Partial: examples/soundscape/docs/visual-engine.md | Linux can't compile `.metal` files, so shaders ship as source and compile on the phone (errors show only at runtime); SwiftUI shader effects (`.colorEffect`) need a precompiled metallib from a Mac |
 
 ## Extensions and restricted frameworks (W9, W10)
 

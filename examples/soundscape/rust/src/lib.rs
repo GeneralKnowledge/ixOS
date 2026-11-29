@@ -35,6 +35,7 @@ pub mod smart;
 pub mod station;
 pub mod stretch;
 pub mod test_catalogue;
+pub mod visuals;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -5526,6 +5526,178 @@ public func FfiConverterTypeStretcher_lower(_ value: Stretcher) -> UInt64 {
 
 
 
+
+
+/**
+ * Decides how to draw, frame by frame.
+ */
+public protocol VisualGovernorProtocol: AnyObject, Sendable {
+    
+    /**
+     * A frame finished, taking `gpu_seconds` on the GPU. Returns the plan
+     * for the frames after it.
+     */
+    func frame(gpuSeconds: Double)  -> VisualPlan
+    
+    func plan()  -> VisualPlan
+    
+    /**
+     * New conditions take effect at once where they lower the ceiling;
+     * where they raise it, the plan climbs as the frames allow.
+     */
+    func setConditions(conditions: VisualConditions)  -> VisualPlan
+    
+}
+/**
+ * Decides how to draw, frame by frame.
+ */
+open class VisualGovernor: VisualGovernorProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_soundscape_core_fn_clone_visualgovernor(self.handle, $0) }
+    }
+public convenience init(conditions: VisualConditions) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_constructor_visualgovernor_new(
+        FfiConverterTypeVisualConditions_lower(conditions),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_soundscape_core_fn_free_visualgovernor(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * A frame finished, taking `gpu_seconds` on the GPU. Returns the plan
+     * for the frames after it.
+     */
+open func frame(gpuSeconds: Double) -> VisualPlan  {
+    return try!  FfiConverterTypeVisualPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_visualgovernor_frame(
+            self.uniffiCloneHandle(),
+        FfiConverterDouble.lower(gpuSeconds),uniffiCallStatus
+    )
+})
+}
+    
+open func plan() -> VisualPlan  {
+    return try!  FfiConverterTypeVisualPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_visualgovernor_plan(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * New conditions take effect at once where they lower the ceiling;
+     * where they raise it, the plan climbs as the frames allow.
+     */
+open func setConditions(conditions: VisualConditions) -> VisualPlan  {
+    return try!  FfiConverterTypeVisualPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_visualgovernor_set_conditions(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeVisualConditions_lower(conditions),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVisualGovernor: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = VisualGovernor
+
+    public static func lift(_ handle: UInt64) throws -> VisualGovernor {
+        return VisualGovernor(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: VisualGovernor) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VisualGovernor {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: VisualGovernor, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualGovernor_lift(_ handle: UInt64) throws -> VisualGovernor {
+    return try FfiConverterTypeVisualGovernor.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualGovernor_lower(_ value: VisualGovernor) -> UInt64 {
+    return FfiConverterTypeVisualGovernor.lower(value)
+}
+
+
+
+
 /**
  * Where the app may keep files. Absolute paths, given by the host
  * at launch. On iOS the container path changes between installs,
@@ -11575,6 +11747,228 @@ public func FfiConverterTypeTrackEdit_lower(_ value: TrackEdit) -> RustBuffer {
 
 
 /**
+ * What the governor knows about the phone and the person.
+ */
+public struct VisualConditions: Equatable, Hashable {
+    /**
+     * The screen's fastest refresh (`UIScreen.maximumFramesPerSecond`).
+     */
+    public var maxFps: UInt32
+    public var thermal: Thermal
+    public var lowPower: Bool
+    public var reduceMotion: Bool
+    /**
+     * Whether anything is playing (a stretch, Beats or a song).
+     */
+    public var soundPlaying: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The screen's fastest refresh (`UIScreen.maximumFramesPerSecond`).
+         */maxFps: UInt32, thermal: Thermal, lowPower: Bool, reduceMotion: Bool, 
+        /**
+         * Whether anything is playing (a stretch, Beats or a song).
+         */soundPlaying: Bool) {
+        self.maxFps = maxFps
+        self.thermal = thermal
+        self.lowPower = lowPower
+        self.reduceMotion = reduceMotion
+        self.soundPlaying = soundPlaying
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VisualConditions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVisualConditions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VisualConditions {
+        return
+            try VisualConditions(
+                maxFps: FfiConverterUInt32.read(from: &buf), 
+                thermal: FfiConverterTypeThermal.read(from: &buf), 
+                lowPower: FfiConverterBool.read(from: &buf), 
+                reduceMotion: FfiConverterBool.read(from: &buf), 
+                soundPlaying: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VisualConditions, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.maxFps, into: &buf)
+        FfiConverterTypeThermal.write(value.thermal, into: &buf)
+        FfiConverterBool.write(value.lowPower, into: &buf)
+        FfiConverterBool.write(value.reduceMotion, into: &buf)
+        FfiConverterBool.write(value.soundPlaying, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualConditions_lift(_ buf: RustBuffer) throws -> VisualConditions {
+    return try FfiConverterTypeVisualConditions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualConditions_lower(_ value: VisualConditions) -> RustBuffer {
+    return FfiConverterTypeVisualConditions.lower(value)
+}
+
+
+/**
+ * How to draw: frames a second and the share of the screen's pixels on
+ * each side (1 is full resolution).
+ */
+public struct VisualPlan: Equatable, Hashable {
+    public var fps: UInt32
+    public var scale: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fps: UInt32, scale: Double) {
+        self.fps = fps
+        self.scale = scale
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VisualPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVisualPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VisualPlan {
+        return
+            try VisualPlan(
+                fps: FfiConverterUInt32.read(from: &buf), 
+                scale: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VisualPlan, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.fps, into: &buf)
+        FfiConverterDouble.write(value.scale, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualPlan_lift(_ buf: RustBuffer) throws -> VisualPlan {
+    return try FfiConverterTypeVisualPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualPlan_lower(_ value: VisualPlan) -> RustBuffer {
+    return FfiConverterTypeVisualPlan.lower(value)
+}
+
+
+/**
+ * What the sound says to the picture, each 0 to 1.
+ */
+public struct VisualSignals: Equatable, Hashable {
+    /**
+     * The lowest third of the bands.
+     */
+    public var bass: Double
+    public var mid: Double
+    /**
+     * The highest third.
+     */
+    public var treble: Double
+    /**
+     * All bands together.
+     */
+    public var energy: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The lowest third of the bands.
+         */bass: Double, mid: Double, 
+        /**
+         * The highest third.
+         */treble: Double, 
+        /**
+         * All bands together.
+         */energy: Double) {
+        self.bass = bass
+        self.mid = mid
+        self.treble = treble
+        self.energy = energy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VisualSignals: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVisualSignals: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VisualSignals {
+        return
+            try VisualSignals(
+                bass: FfiConverterDouble.read(from: &buf), 
+                mid: FfiConverterDouble.read(from: &buf), 
+                treble: FfiConverterDouble.read(from: &buf), 
+                energy: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VisualSignals, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.bass, into: &buf)
+        FfiConverterDouble.write(value.mid, into: &buf)
+        FfiConverterDouble.write(value.treble, into: &buf)
+        FfiConverterDouble.write(value.energy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualSignals_lift(_ buf: RustBuffer) throws -> VisualSignals {
+    return try FfiConverterTypeVisualSignals.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVisualSignals_lower(_ value: VisualSignals) -> RustBuffer {
+    return FfiConverterTypeVisualSignals.lower(value)
+}
+
+
+/**
  * What a picture is for.
  */
 
@@ -14872,6 +15266,89 @@ public func FfiConverterTypeStretchState_lower(_ value: StretchState) -> RustBuf
 }
 
 
+
+/**
+ * How warm the phone says it is (`ProcessInfo.thermalState`).
+ */
+
+public enum Thermal: Equatable, Hashable {
+    
+    case nominal
+    case fair
+    case serious
+    case critical
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Thermal: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeThermal: FfiConverterRustBuffer {
+    typealias SwiftType = Thermal
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Thermal {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .nominal
+        
+        case 2: return .fair
+        
+        case 3: return .serious
+        
+        case 4: return .critical
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Thermal, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .nominal:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .fair:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .serious:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .critical:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThermal_lift(_ buf: RustBuffer) throws -> Thermal {
+    return try FfiConverterTypeThermal.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThermal_lower(_ value: Thermal) -> RustBuffer {
+    return FfiConverterTypeThermal.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -17021,6 +17498,20 @@ public func stretchedLength(songSeconds: Double, factor: Double) -> String  {
     )
 })
 }
+/**
+ * Turns the band levels of the block playing (RMS, lowest band first) into
+ * the signals the worlds read. Levels sit around 0.01 to 0.2, so each is
+ * lifted (square root) to move visibly with a quiet song. No bands give
+ * silence.
+ */
+public func visualSignals(bandLevels: [Float]) -> VisualSignals  {
+    return try!  FfiConverterTypeVisualSignals_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_visual_signals(
+        FfiConverterSequenceFloat.lower(bandLevels),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -17155,6 +17646,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_stretched_length() != 27353) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_visual_signals() != 20700) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_method_soundscapecore_add_catalogue_tracks() != 7908) {
@@ -17601,6 +18095,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_soundscape_core_checksum_method_stretcher_song_seconds() != 64761) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_soundscape_core_checksum_method_visualgovernor_frame() != 2975) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_visualgovernor_plan() != 12668) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_visualgovernor_set_conditions() != 25978) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_soundscape_core_checksum_constructor_soundscapecore_new() != 45) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17611,6 +18114,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_constructor_stretcher_new() != 63860) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_constructor_visualgovernor_new() != 6388) {
         return InitializationResult.apiChecksumMismatch
     }
 
