@@ -633,9 +633,10 @@ struct NowPlayingBackground: View {
     /// holds it in place and playing again carries on from there.
     @State private var driftStart = Date()
     @State private var heldAt: TimeInterval = 0
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     private var drifts: Bool {
-        moving && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        moving && !reduceMotion && !lowPower
     }
 
     var body: some View {
@@ -671,6 +672,13 @@ struct NowPlayingBackground: View {
             } else {
                 heldAt = Date().timeIntervalSince(driftStart)
             }
+        }
+        // Posted on a background queue, so hop to the main one.
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+                .receive(on: DispatchQueue.main)
+        ) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
     }
 
