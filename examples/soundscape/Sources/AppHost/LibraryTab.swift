@@ -14,6 +14,7 @@ struct LibraryTab: View {
     let editServer: () -> Void
 
     @Environment(LiveRadioModel.self) private var live
+    @State private var showingLightingLab = false
 
     private var collection: MusicCollection { model.collection }
     private var library: Library { model.library }
@@ -84,6 +85,16 @@ struct LibraryTab: View {
                        action: editServer)
                     .accessibilityIdentifier("listen.server")
             }
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Lighting Lab", systemImage: "light.max") { showingLightingLab = true }
+                    .accessibilityIdentifier("library.lightingLab")
+            }
+        }
+        .sheet(isPresented: $showingLightingLab) {
+            // A design prototype (docs/ambient-lighting.md), lit by what is playing.
+            LightingLab(song: player.current.map {
+                LightingLabSong(title: $0.song, artist: $0.artist, artworkUrl: $0.artworkUrl)
+            })
         }
         .overlay {
             if library.tracks.isEmpty {

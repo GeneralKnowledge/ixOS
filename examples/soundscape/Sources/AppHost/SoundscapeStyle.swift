@@ -135,6 +135,15 @@ enum ArtworkPaletteLoader {
         return palette
     }
 
+    /// A song's artwork as a tiny thumbnail's premultiplied RGBA bytes, for
+    /// the Lighting Lab; nil when there is none or it can't be read.
+    static func pixels(url: String?) async -> [UInt8]? {
+        guard let url, let link = URL(string: url),
+              let image = await ForgeImages.thumbnail(from: link, maxPixels: 24)
+        else { return nil }
+        return rgba(image)
+    }
+
     /// The image's pixels as premultiplied RGBA bytes.
     private static func rgba(_ image: CGImage) -> [UInt8] {
         let width = max(image.width, 1)
