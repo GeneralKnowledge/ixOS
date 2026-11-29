@@ -7154,6 +7154,286 @@ public func FfiConverterTypeTransferSink_lower(_ value: TransferSink) -> UInt64 
 
 
 /**
+ * One conversation with one model. Thread-safe.
+ */
+public protocol VoiceChatProtocol: AnyObject, Sendable {
+    
+    /**
+     * Starts a new conversation: the model forgets everything said.
+     */
+    func clear() 
+    
+    /**
+     * Asks the model again whether it can answer. Cheap.
+     */
+    func refreshModel()  -> AiModelInfo
+    
+    /**
+     * Answers what was heard. Returns the turn's id at once; the reply
+     * streams into [`VoiceChat::snapshot`] and, sentence by sentence, into
+     * [`VoiceChat::take_speech`].
+     * With `cut_in`, you were still talking ([`ListenDecision::CutIn`]):
+     * the model is asked for a one-line reaction.
+     */
+    func send(heard: String, cutIn: Bool) throws  -> UInt64
+    
+    /**
+     * Whether the model should speak up on its own after `quiet_ms` of
+     * nobody talking: after [`SPEAK_UP_AFTER_MS`], waiting longer each
+     * time you don't answer, and not at all after
+     * [`SPEAK_UP_UNANSWERED_LIMIT`] tries until you speak again.
+     */
+    func shouldSpeakUp(quietMs: UInt32)  -> Bool
+    
+    func snapshot()  -> VoiceChatSnapshot
+    
+    /**
+     * The model speaks without being asked: picks the conversation up,
+     * follows something said earlier, or starts something new.
+     */
+    func speakUp() throws  -> UInt64
+    
+    /**
+     * Stops the reply being written. What was written so far stays, and
+     * nothing more of it is spoken.
+     */
+    func stop() 
+    
+    /**
+     * The parts of the newest reply that are ready to be read aloud and
+     * haven't been handed out yet, in order, cleaned for a voice. While
+     * the model writes, only whole sentences; once it has finished, the
+     * rest. Each piece is handed out once.
+     */
+    func takeSpeech()  -> [String]
+    
+}
+/**
+ * One conversation with one model. Thread-safe.
+ */
+open class VoiceChat: VoiceChatProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_forge_ffi_fn_clone_voicechat(self.handle, $0) }
+    }
+    /**
+     * A conversation with `model` (iOS: `ForgeAppleModel()` or a
+     * `LlamaCppModel`).
+     */
+public convenience init(model: AiModel) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_constructor_voicechat_new(
+        FfiConverterTypeAiModel_lower(model),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_forge_ffi_fn_free_voicechat(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Starts a new conversation: the model forgets everything said.
+     */
+open func clear()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicechat_clear(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Asks the model again whether it can answer. Cheap.
+     */
+open func refreshModel() -> AiModelInfo  {
+    return try!  FfiConverterTypeAiModelInfo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicechat_refresh_model(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Answers what was heard. Returns the turn's id at once; the reply
+     * streams into [`VoiceChat::snapshot`] and, sentence by sentence, into
+     * [`VoiceChat::take_speech`].
+     * With `cut_in`, you were still talking ([`ListenDecision::CutIn`]):
+     * the model is asked for a one-line reaction.
+     */
+open func send(heard: String, cutIn: Bool)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeVoiceChatError_lift) {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicechat_send(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(heard),
+        FfiConverterBool.lower(cutIn),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Whether the model should speak up on its own after `quiet_ms` of
+     * nobody talking: after [`SPEAK_UP_AFTER_MS`], waiting longer each
+     * time you don't answer, and not at all after
+     * [`SPEAK_UP_UNANSWERED_LIMIT`] tries until you speak again.
+     */
+open func shouldSpeakUp(quietMs: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicechat_should_speak_up(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(quietMs),uniffiCallStatus
+    )
+})
+}
+    
+open func snapshot() -> VoiceChatSnapshot  {
+    return try!  FfiConverterTypeVoiceChatSnapshot_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicechat_snapshot(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The model speaks without being asked: picks the conversation up,
+     * follows something said earlier, or starts something new.
+     */
+open func speakUp()throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeVoiceChatError_lift) {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicechat_speak_up(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Stops the reply being written. What was written so far stays, and
+     * nothing more of it is spoken.
+     */
+open func stop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicechat_stop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The parts of the newest reply that are ready to be read aloud and
+     * haven't been handed out yet, in order, cleaned for a voice. While
+     * the model writes, only whole sentences; once it has finished, the
+     * rest. Each piece is handed out once.
+     */
+open func takeSpeech() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicechat_take_speech(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoiceChat: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = VoiceChat
+
+    public static func lift(_ handle: UInt64) throws -> VoiceChat {
+        return VoiceChat(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: VoiceChat) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoiceChat {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: VoiceChat, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceChat_lift(_ handle: UInt64) throws -> VoiceChat {
+    return try FfiConverterTypeVoiceChat.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceChat_lower(_ value: VoiceChat) -> UInt64 {
+    return FfiConverterTypeVoiceChat.lower(value)
+}
+
+
+
+
+
+
+/**
  * The person's projects. Thread-safe: every call goes to the disk.
  */
 public protocol WorkspaceProtocol: AnyObject, Sendable {
@@ -13629,6 +13909,224 @@ public func FfiConverterTypeVector3_lower(_ value: Vector3) -> RustBuffer {
 
 
 /**
+ * Everything on the Talk screen.
+ */
+public struct VoiceChatSnapshot: Equatable, Hashable {
+    public var model: AiModelInfo
+    /**
+     * Oldest first.
+     */
+    public var turns: [VoiceTurn]
+    /**
+     * True while the model is writing a reply.
+     */
+    public var answering: Bool
+    /**
+     * Earlier turns that no longer fit the model's context: it has
+     * forgotten them, though they stay on screen.
+     */
+    public var forgottenTurns: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(model: AiModelInfo, 
+        /**
+         * Oldest first.
+         */turns: [VoiceTurn], 
+        /**
+         * True while the model is writing a reply.
+         */answering: Bool, 
+        /**
+         * Earlier turns that no longer fit the model's context: it has
+         * forgotten them, though they stay on screen.
+         */forgottenTurns: UInt32) {
+        self.model = model
+        self.turns = turns
+        self.answering = answering
+        self.forgottenTurns = forgottenTurns
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VoiceChatSnapshot: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoiceChatSnapshot: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoiceChatSnapshot {
+        return
+            try VoiceChatSnapshot(
+                model: FfiConverterTypeAiModelInfo.read(from: &buf), 
+                turns: FfiConverterSequenceTypeVoiceTurn.read(from: &buf), 
+                answering: FfiConverterBool.read(from: &buf), 
+                forgottenTurns: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VoiceChatSnapshot, into buf: inout [UInt8]) {
+        FfiConverterTypeAiModelInfo.write(value.model, into: &buf)
+        FfiConverterSequenceTypeVoiceTurn.write(value.turns, into: &buf)
+        FfiConverterBool.write(value.answering, into: &buf)
+        FfiConverterUInt32.write(value.forgottenTurns, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceChatSnapshot_lift(_ buf: RustBuffer) throws -> VoiceChatSnapshot {
+    return try FfiConverterTypeVoiceChatSnapshot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceChatSnapshot_lower(_ value: VoiceChatSnapshot) -> RustBuffer {
+    return FfiConverterTypeVoiceChatSnapshot.lower(value)
+}
+
+
+/**
+ * One exchange: what you said and what the model replied.
+ */
+public struct VoiceTurn: Equatable, Hashable {
+    public var id: UInt64
+    /**
+     * The model spoke up on its own; `heard` is empty.
+     */
+    public var spontaneous: Bool
+    /**
+     * What speech recognition heard.
+     */
+    public var heard: String
+    /**
+     * The reply so far, as the model wrote it.
+     */
+    public var reply: String
+    public var state: VoiceTurnState
+    /**
+     * Why it failed or was refused.
+     */
+    public var error: String?
+    /**
+     * The reply ran long and was ended at a sentence end
+     * ([`WRAP_UP_CHARS`]).
+     */
+    public var wrappedUp: Bool
+    public var startedAtMs: Int64
+    /**
+     * From what you said to the model's first text.
+     */
+    public var firstTextMs: UInt64?
+    /**
+     * From what you said to the end of the reply (so far, while answering).
+     */
+    public var totalMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: UInt64, 
+        /**
+         * The model spoke up on its own; `heard` is empty.
+         */spontaneous: Bool, 
+        /**
+         * What speech recognition heard.
+         */heard: String, 
+        /**
+         * The reply so far, as the model wrote it.
+         */reply: String, state: VoiceTurnState, 
+        /**
+         * Why it failed or was refused.
+         */error: String?, 
+        /**
+         * The reply ran long and was ended at a sentence end
+         * ([`WRAP_UP_CHARS`]).
+         */wrappedUp: Bool, startedAtMs: Int64, 
+        /**
+         * From what you said to the model's first text.
+         */firstTextMs: UInt64?, 
+        /**
+         * From what you said to the end of the reply (so far, while answering).
+         */totalMs: UInt64) {
+        self.id = id
+        self.spontaneous = spontaneous
+        self.heard = heard
+        self.reply = reply
+        self.state = state
+        self.error = error
+        self.wrappedUp = wrappedUp
+        self.startedAtMs = startedAtMs
+        self.firstTextMs = firstTextMs
+        self.totalMs = totalMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VoiceTurn: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoiceTurn: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoiceTurn {
+        return
+            try VoiceTurn(
+                id: FfiConverterUInt64.read(from: &buf), 
+                spontaneous: FfiConverterBool.read(from: &buf), 
+                heard: FfiConverterString.read(from: &buf), 
+                reply: FfiConverterString.read(from: &buf), 
+                state: FfiConverterTypeVoiceTurnState.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf), 
+                wrappedUp: FfiConverterBool.read(from: &buf), 
+                startedAtMs: FfiConverterInt64.read(from: &buf), 
+                firstTextMs: FfiConverterOptionUInt64.read(from: &buf), 
+                totalMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VoiceTurn, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.id, into: &buf)
+        FfiConverterBool.write(value.spontaneous, into: &buf)
+        FfiConverterString.write(value.heard, into: &buf)
+        FfiConverterString.write(value.reply, into: &buf)
+        FfiConverterTypeVoiceTurnState.write(value.state, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+        FfiConverterBool.write(value.wrappedUp, into: &buf)
+        FfiConverterInt64.write(value.startedAtMs, into: &buf)
+        FfiConverterOptionUInt64.write(value.firstTextMs, into: &buf)
+        FfiConverterUInt64.write(value.totalMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceTurn_lift(_ buf: RustBuffer) throws -> VoiceTurn {
+    return try FfiConverterTypeVoiceTurn.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceTurn_lower(_ value: VoiceTurn) -> RustBuffer {
+    return FfiConverterTypeVoiceTurn.lower(value)
+}
+
+
+/**
  * The wheel to download for a package.
  */
 public struct WheelChoice: Equatable, Hashable {
@@ -15189,6 +15687,92 @@ public func FfiConverterTypeHighlightKind_lift(_ buf: RustBuffer) throws -> High
 #endif
 public func FfiConverterTypeHighlightKind_lower(_ value: HighlightKind) -> RustBuffer {
     return FfiConverterTypeHighlightKind.lower(value)
+}
+
+
+
+/**
+ * What the listener should do with what it has heard so far.
+ */
+
+public enum ListenDecision: Equatable, Hashable {
+    
+    /**
+     * Keep listening: nothing yet, or you are mid-thought.
+     */
+    case wait
+    /**
+     * You've finished: answer.
+     */
+    case answer
+    /**
+     * You're still going after a long stretch: take the next short pause
+     * to cut in, briefly ([`VoiceChat::send`] with `cut_in`).
+     */
+    case cutIn
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ListenDecision: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeListenDecision: FfiConverterRustBuffer {
+    typealias SwiftType = ListenDecision
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ListenDecision {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .wait
+        
+        case 2: return .answer
+        
+        case 3: return .cutIn
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ListenDecision, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .wait:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .answer:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .cutIn:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeListenDecision_lift(_ buf: RustBuffer) throws -> ListenDecision {
+    return try FfiConverterTypeListenDecision.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeListenDecision_lower(_ value: ListenDecision) -> RustBuffer {
+    return FfiConverterTypeListenDecision.lower(value)
 }
 
 
@@ -17285,6 +17869,182 @@ public func FfiConverterTypeTransferTestError_lower(_ value: TransferTestError) 
 
 
 public 
+enum VoiceChatError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Busy
+    case NothingHeard
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension VoiceChatError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoiceChatError: FfiConverterRustBuffer {
+    typealias SwiftType = VoiceChatError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoiceChatError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Busy
+        case 2: return .NothingHeard
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VoiceChatError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .Busy:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .NothingHeard:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceChatError_lift(_ buf: RustBuffer) throws -> VoiceChatError {
+    return try FfiConverterTypeVoiceChatError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceChatError_lower(_ value: VoiceChatError) -> RustBuffer {
+    return FfiConverterTypeVoiceChatError.lower(value)
+}
+
+
+/**
+ * Where a turn is.
+ */
+
+public enum VoiceTurnState: Equatable, Hashable {
+    
+    /**
+     * The model is writing the reply.
+     */
+    case answering
+    case done
+    /**
+     * Stopped by you (Stop, or speaking over it).
+     */
+    case stopped
+    /**
+     * The model declined.
+     */
+    case refused
+    case failed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension VoiceTurnState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVoiceTurnState: FfiConverterRustBuffer {
+    typealias SwiftType = VoiceTurnState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VoiceTurnState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .answering
+        
+        case 2: return .done
+        
+        case 3: return .stopped
+        
+        case 4: return .refused
+        
+        case 5: return .failed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: VoiceTurnState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .answering:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .done:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .stopped:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .refused:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceTurnState_lift(_ buf: RustBuffer) throws -> VoiceTurnState {
+    return try FfiConverterTypeVoiceTurnState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVoiceTurnState_lower(_ value: VoiceTurnState) -> RustBuffer {
+    return FfiConverterTypeVoiceTurnState.lower(value)
+}
+
+
+
+public 
 enum WorkspaceError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
@@ -18787,6 +19547,31 @@ fileprivate struct FfiConverterSequenceTypeTransferRow: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeVoiceTurn: FfiConverterRustBuffer {
+    typealias SwiftType = [VoiceTurn]
+
+    public static func write(_ value: [VoiceTurn], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeVoiceTurn.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [VoiceTurn] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [VoiceTurn]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeVoiceTurn.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeWorkspaceEntry: FfiConverterRustBuffer {
     typealias SwiftType = [WorkspaceEntry]
 
@@ -19516,6 +20301,36 @@ public func transferTestStart(megabytes: UInt32)throws  -> String  {
 })
 }
 /**
+ * Whether what the microphone heard while the reply was being read out
+ * (`heard`) is you talking over it, rather than the phone hearing its own
+ * voice (`being_said`, the reply's text): at least two words that aren't
+ * in the reply.
+ */
+public func voiceIsBargeIn(heard: String, beingSaid: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_func_voice_is_barge_in(
+        FfiConverterString.lower(heard),
+        FfiConverterString.lower(beingSaid),uniffiCallStatus
+    )
+})
+}
+/**
+ * Turn-taking while you speak: given what speech recognition has heard
+ * (`heard`), how long since it last changed (`silence_ms`) and how long
+ * you have been talking (`speaking_ms`), whether to answer now.
+ */
+public func voiceTurnDecision(heard: String, silenceMs: UInt32, speakingMs: UInt32) -> ListenDecision  {
+    return try!  FfiConverterTypeListenDecision_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_func_voice_turn_decision(
+        FfiConverterString.lower(heard),
+        FfiConverterUInt32.lower(silenceMs),
+        FfiConverterUInt32.lower(speakingMs),uniffiCallStatus
+    )
+})
+}
+/**
  * Moves the projects from the folder older builds used (`Application
  * Support/Python Lab/Projects`) to `new`, once: only when `new` doesn't
  * exist yet or holds nothing but an empty scratch project. Returns whether
@@ -19674,6 +20489,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_func_transfer_test_start() != 22227) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_func_voice_is_barge_in() != 48400) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_func_voice_turn_decision() != 38011) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_func_workspace_move_projects() != 34997) {
@@ -20000,6 +20821,30 @@ private let initializationResult: InitializationResult = {
     if (uniffi_forge_ffi_checksum_method_transfersink_reconcile() != 23410) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_forge_ffi_checksum_method_voicechat_clear() != 59505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicechat_refresh_model() != 34183) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicechat_send() != 56625) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicechat_should_speak_up() != 62349) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicechat_snapshot() != 56313) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicechat_speak_up() != 47041) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicechat_stop() != 58509) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicechat_take_speech() != 34011) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_forge_ffi_checksum_method_workspace_clear_runs() != 44125) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -20073,6 +20918,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_constructor_bonsaiharness_new() != 44261) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_constructor_voicechat_new() != 44054) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_constructor_workspace_new() != 46389) {
