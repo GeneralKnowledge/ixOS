@@ -1172,6 +1172,11 @@ impl BonsaiHarness {
                 }
                 let mut state = lock(&shared.state);
                 state.running = false;
+                if shared.stop.load(Ordering::SeqCst) {
+                    // A stop that came as the plan stopped to wait for
+                    // approval found the worker still running: end it now.
+                    stop_waiting_plan(&mut state);
+                }
                 state.phase = HarnessPhase::Idle;
                 state.finished_ms = state
                     .started
@@ -2195,8 +2200,11 @@ fn stop_waiting_plan(state: &mut State) {
         reason: Some("Stopped.".into()),
         at_ms: now_ms(),
     };
-    match Journal::open(&root).and_then(|mut journal| journal.append(&entry)) {
-        Ok(()) => state.entries.push(entry),
-        Err(err) => logging::warn!(target: "harness", "could not write the stop: {err}"),
+    // The plan ends here even if the journal can't record it, as on a
+    // restore: the person asked for it to stop, and the screen and Talk
+    // read the entries in memory.
+    if let Err(err) = Journal::open(&root).and_then(|mut journal| journal.append(&entry)) {
+        logging::warn!(target: "harness", "could not write the stop: {err}");
     }
+    state.entries.push(entry);
 }

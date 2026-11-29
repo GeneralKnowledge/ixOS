@@ -81,16 +81,20 @@ impl JobState {
     fn owns(&self, plan: &HarnessPlan) -> bool {
         // Another project open on the Bonsai screen: its plan isn't the
         // job's, even with the same request.
-        if let (Some(open), Some(project)) = (&self.open_project, &self.project) {
-            if open != project {
-                return false;
-            }
+        if self.elsewhere() {
+            return false;
         }
         match (&self.seen.plan, &self.request) {
             (Some(id), _) => *id == plan.id,
             (None, Some(request)) => plan.request.trim().eq_ignore_ascii_case(request.trim()),
             (None, None) => false,
         }
+    }
+
+    /// Whether the Bonsai screen has another project open than the job's.
+    /// Bonsai's controls act on the open project, so Talk leaves them be.
+    fn elsewhere(&self) -> bool {
+        matches!((&self.open_project, &self.project), (Some(open), Some(project)) if open != project)
     }
 
     fn moved_away(&self) -> VoiceJobAction {
@@ -116,6 +120,9 @@ enum Phase {
     Working,
     ConfirmingAnswer {
         answer: String,
+        /// The question it answers, so a different question that came up
+        /// meanwhile never gets this answer.
+        question: Option<String>,
     },
 }
 
@@ -245,10 +252,13 @@ impl VoiceJob {
                     VoiceJobAction::PassToChat
                 }
             }
-            Phase::ConfirmingAnswer { answer } => {
+            Phase::ConfirmingAnswer { answer, question } => {
                 // "Stop Bonsai" always wins, even over a waiting answer.
                 if is_stop(&heard) {
                     state.phase = Phase::Working;
+                    if state.elsewhere() {
+                        return state.moved_away();
+                    }
                     return VoiceJobAction::Stop {
                         say: "Stopping Bonsai.".into(),
                     };
@@ -257,6 +267,21 @@ impl VoiceJob {
                     state.phase = Phase::Working;
                     if plan.as_ref().is_some_and(|p| !state.owns(p)) {
                         return state.moved_away();
+                    }
+                    let still_asked = plan
+                        .as_ref()
+                        .is_some_and(|p| p.status == PlanState::Blocked && p.question == question);
+                    if !still_asked {
+                        // Answered on the Bonsai screen, or a new question
+                        // came up: this answer was for the old one.
+                        let text = match plan.as_ref().filter(|p| p.status == PlanState::Blocked) {
+                            Some(p) => format!(
+                                "Bonsai has a new question, so I didn't send that. {}",
+                                p.question.as_deref().unwrap_or("What should I tell it?")
+                            ),
+                            None => "Bonsai has moved on, so I didn't send that.".into(),
+                        };
+                        return VoiceJobAction::Say { text };
                     }
                     state.seen.question = None;
                     VoiceJobAction::Answer {
@@ -272,6 +297,9 @@ impl VoiceJob {
             }
             Phase::Working => {
                 if is_stop(&heard) {
+                    if state.elsewhere() {
+                        return state.moved_away();
+                    }
                     return VoiceJobAction::Stop {
                         say: "Stopping Bonsai.".into(),
                     };
@@ -305,7 +333,8 @@ impl VoiceJob {
                     let answer = heard.trim().to_string();
                     let text =
                         format!("I'll tell Bonsai: {}. Okay?", trim_end_punctuation(&answer));
-                    state.phase = Phase::ConfirmingAnswer { answer };
+                    let question = plan.as_ref().and_then(|p| p.question.clone());
+                    state.phase = Phase::ConfirmingAnswer { answer, question };
                     return VoiceJobAction::Say { text };
                 }
                 if is_status_question(&heard) {
@@ -1107,6 +1136,49 @@ mod tests {
         assert!(matches!(
             job.hear("go ahead".into(), Some(ready), false),
             VoiceJobAction::Approve { .. }
+        ));
+    }
+
+    #[test]
+    fn stop_leaves_another_open_project_alone() {
+        let job = working();
+        job.open_project(Some("snake-game".into()));
+        let VoiceJobAction::Say { text } = job.hear("stop Bonsai".into(), None, false) else {
+            panic!()
+        };
+        assert!(text.contains("Open prime checker there"), "{text}");
+        job.open_project(Some("prime-checker".into()));
+        assert!(matches!(
+            job.hear("stop Bonsai".into(), None, false),
+            VoiceJobAction::Stop { .. }
+        ));
+    }
+
+    #[test]
+    fn an_answer_only_goes_to_the_question_it_was_for() {
+        let job = working();
+        let mut blocked = plan(
+            PlanState::Blocked,
+            two_tasks(TaskStatus::Failed, TaskStatus::Ready),
+        );
+        blocked.question = Some("Pounds or pence?".into());
+        job.observe(Some(blocked.clone()));
+        job.hear("Pounds".into(), Some(blocked.clone()), false);
+        assert_eq!(job.phase(), VoiceJobPhase::ConfirmingAnswer);
+        // Answered on the Bonsai screen, and a new question came up.
+        blocked.question = Some("Round up or down?".into());
+        assert_eq!(
+            job.hear("yes".into(), Some(blocked.clone()), false),
+            VoiceJobAction::Say {
+                text: "Bonsai has a new question, so I didn't send that. Round up or down?".into()
+            }
+        );
+        assert_eq!(job.phase(), VoiceJobPhase::Working);
+        // The same question still waiting: the answer goes.
+        job.hear("Up".into(), Some(blocked.clone()), false);
+        assert!(matches!(
+            job.hear("yes".into(), Some(blocked), false),
+            VoiceJobAction::Answer { .. }
         ));
     }
 
