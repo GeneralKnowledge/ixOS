@@ -258,6 +258,9 @@ public final class VoiceChatModel {
         let heard = io.heard
         if hearing != heard { hearing = heard }
 
+        // Job lines queued since Talk last went quiet: all of them may
+        // still be playing, however many there are.
+        if !io.isSpeaking { jobSaid = "" }
         if talking {
             beingSaid = (snapshot.turns.last?.reply ?? "") + " " + jobSaid
             phase = io.isSpeaking ? .speaking : .thinking
@@ -407,8 +410,8 @@ public final class VoiceChatModel {
         jobLines.append(text)
         if jobLines.count > 6 { jobLines.removeFirst(jobLines.count - 6) }
         // Every line that may still be queued, so none of them counts as
-        // you talking over it.
-        jobSaid = jobLines.joined(separator: " ")
+        // you talking over it (cleared once Talk goes quiet, in tick).
+        jobSaid += " " + text
     }
 
     static let appleID = "apple"
