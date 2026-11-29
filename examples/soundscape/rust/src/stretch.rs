@@ -342,6 +342,10 @@ struct Band {
     pending: Vec<Vec<f64>>,
     /// Finished sound waiting to be handed out, one queue per channel.
     ready: Vec<VecDeque<f64>>,
+    /// How far through the song the sound in `ready` reaches, in frames:
+    /// each hop counts at the factor that rendered it, so a new factor
+    /// doesn't change where the queued sound came from.
+    ready_source: f64,
     /// Steps taken since the band passed the end of the song.
     tail: usize,
 }
@@ -364,6 +368,7 @@ impl Band {
             position: 0.0,
             pending: vec![vec![0.0; size]; channels],
             ready: vec![VecDeque::new(); channels],
+            ready_source: 0.0,
             tail: 0,
         }
     }
@@ -439,7 +444,7 @@ impl Engine {
             // Carry on from the sound already handed out, not from the
             // next window: what was rendered but not handed out is dropped
             // with the old bands.
-            let at = self.delivered_position(old.factor);
+            let at = self.delivered_position();
             self.bands = make_bands(&settings, self.sample_rate, self.channels);
             for band in &mut self.bands {
                 band.position = at;
@@ -456,9 +461,9 @@ impl Engine {
     /// Where in the song the sound handed out so far has reached, in
     /// frames: the lowest band's next window, less what it has rendered
     /// and not handed out.
-    fn delivered_position(&self, factor: f64) -> f64 {
+    fn delivered_position(&self) -> f64 {
         let band = &self.bands[0];
-        (band.position - band.ready[0].len() as f64 / factor).max(0.0)
+        (band.position - band.ready_source).max(0.0)
     }
 
     fn seek(&mut self, song_seconds: f64) {
@@ -467,6 +472,7 @@ impl Engine {
         for band in &mut self.bands {
             band.position = frame.min(last.max(0.0));
             band.tail = 0;
+            band.ready_source = 0.0;
             // Sound rendered from the old place is dropped, so the next
             // block is from the new one; the windows still being laid
             // fade out under it.
@@ -479,7 +485,7 @@ impl Engine {
 
     fn song_seconds(&self) -> f64 {
         let end = self.input_frames() as f64;
-        let at = self.delivered_position(self.settings.factor);
+        let at = self.delivered_position();
         at.min(end) / self.sample_rate as f64
     }
 
@@ -525,6 +531,10 @@ impl Engine {
         let channels = self.channels;
         let mut mixed = vec![0.0f64; frames * channels];
         for band in &mut self.bands {
+            let queued = band.ready[0].len();
+            if queued > 0 {
+                band.ready_source -= band.ready_source * frames.min(queued) as f64 / queued as f64;
+            }
             for (channel, ready) in band.ready.iter_mut().enumerate() {
                 for i in 0..frames {
                     mixed[i * channels + channel] += ready.pop_front().unwrap_or(0.0);
@@ -559,6 +569,7 @@ impl Engine {
         }
         if start < len {
             band.position += band.hop as f64 / factor;
+            band.ready_source += band.hop as f64 / factor;
             let wrap = looping && self.input_finished;
             add_window(band, &self.input, start, wrap, &mut self.rng);
         } else {
