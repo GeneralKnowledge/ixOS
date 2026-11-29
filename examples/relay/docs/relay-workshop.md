@@ -268,7 +268,11 @@ run next) is local and needs no protocol.
 The outbox drops duplicate deliveries; that isn't enough for execution,
 so the worker keeps an **execution journal** in `relay.db`:
 
-1. On arrival, before fetching anything, the worker writes a **receipt**:
+1. On arrival the worker first looks up (origin, `task_id`): a known task
+   (a receipt, a task or a tombstone) goes straight to rule 2, and no
+   input is fetched for it, since the requester may have released its
+   inputs after an earlier Done. For a new one, before fetching anything,
+   the worker writes a **receipt**:
    the task's row in state `receiving` with only its key, so from then on
    it never answers NotKnown for it (see Reconciling). It then fetches and
    verifies the inputs, as it does a file today, and turns the receipt
