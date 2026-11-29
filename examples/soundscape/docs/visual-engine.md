@@ -13,7 +13,7 @@ in [stretch.md](stretch.md).
 | 1 | A native Metal prototype on the iPhone, measured for battery, heat and sustained frame rate | Built: the **Flow** world, below. Works on the phone (Reuben, 29 November: "Flow did work"); the 30-minute benchmark is still to run |
 | 2 | Three polished worlds: fluid, fractal and particle | Started early, after Reuben's feedback (29 November: "very basic… it just pulses and spins"): the five thin scenes became three richer worlds, **Bloom**, **Flow** and **Tunnel**, below. Not yet run on the phone |
 | 3 | The audio analysis connected to their parameters (Rust signal layer: onsets, energy, beat phase) | Signal layer built (below), moved forward by Reuben's review of 29 November: integration before more worlds. Not yet run on the phone |
-| 4 | Touch, palettes and saved presets | Touch (swirl, steer) and four palettes built; saved presets not yet |
+| 4 | Touch, palettes and saved presets | Touch (swirl, steer) built. Presets as data with cross-fades, the Journey and seven palettes built (below); the last preset, Journey and palette are remembered. Presets of your own not yet |
 | 5 | Still images, recordings and seamless loops | |
 | 6 | More advanced 3D, simulations and effects | |
 
@@ -33,6 +33,48 @@ GPU worlds, each layering several ideas, and more of the music reaches them than
 
 A finger swirls Bloom and Flow and steers the far end of Tunnel. With nothing playing each keeps drifting.
 
+## Presets
+
+Reuben (29 November, on the phone): "Bloom and Tunnel are more of the look I am going for", with three images
+for inspiration: a dense psychedelic kaleidoscope, white particle streaks bursting from a meditating figure,
+and a deep-blue nebula with orange veins and out-of-focus stars. So the worlds gained settings, and a preset
+names a combination of them. Presets are data in Rust (`rust/src/presets.rs`): a world, a palette, the
+world's **shape** and its **feel**. The worlds stay three shaders; the looks are rows in a list.
+
+| Shape | Bloom | Tunnel | Flow |
+|---|---|---|---|
+| Symmetry | Petals in a ring (at least 3) | Sides: under 3 is round, else a polygon (a hexagonal corridor) | Mirror folds: under 2 is none, else a kaleidoscope |
+| Density | Rings of petals | Ribs along the walls | How far in the field is seen |
+| Detail | Lacy fractal texture (Kali's set, folded like the petals) filling the picture; the Flower of Life fades as it grows | The fractal's shape | How far the field warps |
+| Haze | The field behind | How brightly the fractal walls glow | Veins in the opposite colour (orange in a blue sky) and out-of-focus stars |
+| Streaks | Fine streaks of light flying out from the centre, more with more energy (every world) | | |
+
+The **feel** is how the director treats the music for that preset: **motion** scales the travel speed and
+**punch** the glow and shockwaves (capped as before with Dim Flashing Lights).
+
+Eleven presets, in the Journey's order, which never stays in one world from one to the next: Lotus (Bloom),
+Hyperspace (Tunnel, streaks), Kaleidoscope (Bloom, Psychedelic, full texture), Nebula (Flow, Cosmos), Hex
+Corridor (Tunnel, six sides), Rose Window (Bloom, sixteen petals), Lava Tube (Tunnel, Ember), Starburst (Bloom,
+Cosmos, streaks), Prism (Flow, six mirrors), Frost (Bloom, Ocean, six petals), Deep Dive (Tunnel, eight sides).
+Seven palettes: Spectrum, Psychedelic, Cosmos, Aurora, Ember, Ocean, Dusk.
+
+**Cross-fades.** The director keeps the look shown and the one it is fading from, and each frame lists the
+layers to draw: one, or two while fading (the old look underneath, the new over it at its opacity, eased over
+2.5 seconds, 5 with Dim Flashing Lights). The renderer builds a pipeline for each world once and draws the
+layers with the opacity as Metal's blend colour, so a fade between worlds costs a second pass for those
+seconds only. Motion and punch blend across the fade. A new choice mid-fade fades from whichever look was
+showing more.
+
+**The Journey** (a toggle under the presets) moves to the next preset when the music changes section (the same
+test that moves the hue), once the look has had 40 seconds, and after two minutes anyway. **The palette menu**
+draws every preset in one palette, or each in its own.
+
+Seven Rust tests pin the presets: a chosen preset fades in over the last; one chosen before the first frame shows
+at once; a chosen palette fades in and applies to every preset; Dim Flashing Lights fades more slowly; the
+Journey waits for a section after 40 seconds and moves on after two minutes, and stays put when off; a calmer
+preset travels more slowly. Three more check the list: unique ids, worlds alternating and leaning on Bloom and
+Tunnel, settings in range (whole petal counts), palettes within colour.
+
 **One director for every world.** Rust's `SceneDirector` (`rust/src/scene.rs`) turns the signal layer's
 features into a scene frame once a frame, so a world only decides how things look:
 
@@ -50,9 +92,8 @@ fast hits are spaced out, louder travels faster, Dim Flashing Lights keeps glow 
 one barely does, every new hit counts, even the first and across a change of source (the analyser's onset
 count runs on through resets), and nonsense input is harmless.
 
-**Palettes** (Spectrum, Ember, Ocean, Dusk) are cosine palettes that every world reads, picked under the
-scenes: the first piece of keeping presets apart from scenes. A full preset (a scene's own mappings and
-palette as data, crossfades between presets) is still to come.
+**Palettes** are cosine palettes (offset, amount, frequency and phase for each channel) that every world reads;
+they are data in Rust with the presets, above.
 
 **Built from Linux.** xtool can't compile `.metal` files, so the shaders are Metal source in
 `Sources/AppHost/WorldShaders.swift`, compiled on the phone when a world opens
@@ -113,27 +154,30 @@ afresh. Live radio (HLS) gives the tap nothing, so its visuals drift on their ow
 slow breath otherwise; with Dim Flashing Lights it is always the slow breath. Experience opens from Now Playing ›
 More too, so ordinary playback has visuals of its own.
 
-**Next.** Presets as data (each scene's mappings and palette), with crossfades between them.
+**Next.** Presets of your own (save the current shape, palette and feel), after Reuben has lived with these.
 
 ## Phone checks (Device Lab)
 
-1. Start a stretch or a song, open Experience, and try **Bloom**, **Flow** and **Tunnel**: each appears within a
-   second and moves with the sound; if instead a message says a world couldn't be built, send its text.
-2. Drag a finger across each: Bloom and Flow swirl under the finger, Tunnel's far end follows it; all settle
-   after you lift it. Try each palette.
-3. **The worlds with music.** With a song that has drums: louder passages move you faster through Bloom and
-   Tunnel, strong hits send rings out (not every tick), and the palette shifts when the song changes section.
-   Does it feel richer than before? Which world is best, and which palette?
-4. Turn on Show Performance: about 60 fps at 100% while cool (note each world's GPU time).
-5. Pause the stretch: it keeps drifting, at 30 fps.
-6. Turn on Low Power Mode: 30 fps.
-7. **The signal layer.** Play an ordinary song with a clear beat, open Now Playing › More › Experience: the
+1. Start a stretch or a song, open Experience, and tap through the presets: each cross-fades in over about
+   two seconds and moves with the sound; if instead a message says the worlds couldn't be built, send its text.
+2. Drag a finger across a few: Bloom and Flow swirl under the finger, Tunnel's far end follows it; all settle
+   after you lift it. Pick a palette from the palette menu: every preset takes it; Preset's Own puts them back.
+3. **The presets with music.** With a song that has drums: louder passages move you faster, strong hits send
+   rings out (not every tick). Kaleidoscope is dense and textured, Hyperspace and Starburst throw streaks,
+   Nebula is deep blue with orange veins. Which presets are the look, and which should go?
+4. **The Journey.** Turn it on and leave a song with clear sections playing: after the first change of
+   section past 40 seconds (or two minutes at most) it fades to the next preset, and the strip follows.
+   Close and reopen Experience: the same preset, Journey and palette come back.
+5. Turn on Show Performance: about 60 fps at 100% while cool (note each world's GPU time).
+6. Pause the stretch: it keeps drifting, at 30 fps.
+7. Turn on Low Power Mode: 30 fps.
+8. **The signal layer.** Play an ordinary song with a clear beat, open Now Playing › More › Experience: the
    scenes move with the song (bass at the centre, highs at the rim) and pulse on its beat within about five
    seconds. Pause it: the picture settles into a slow drift. A quiet song moves about as much as a loud one.
-8. Turn on Beats under the song: the pulse follows Beats. Turn on Dim Flashing Lights: a slow breath only,
+9. Turn on Beats under the song: the pulse follows Beats. Turn on Dim Flashing Lights: a slow breath only,
    rings faint and no bright flashes on hits.
-9. With live radio playing, open Beats › Experience (Beats off): it drifts on its own (no samples from a stream);
-   nothing breaks.
-10. **Benchmark (stage 1's purpose):** with a stretch playing and Tunnel (the heaviest world) showing, phone
+10. With live radio playing, open Beats › Experience (Beats off): it drifts on its own (no samples from a stream);
+    nothing breaks.
+11. **Benchmark (stage 1's purpose):** with a stretch playing and Tunnel (the heaviest world) showing, phone
     unplugged, note the battery percentage, leave it 30 minutes, then note the battery, whether the phone feels
     warm, the Show Performance line (fps, resolution, thermal) and whether the sound ever broke up.

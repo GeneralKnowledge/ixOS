@@ -2039,11 +2039,28 @@ public func FfiConverterTypePermissionProvider_lower(_ value: PermissionProvider
 public protocol SceneDirectorProtocol: AnyObject, Sendable {
     
     /**
+     * Shows the preset with this id, cross-fading to it (at once before
+     * the first frame). False, and nothing changes, for an unknown id.
+     */
+    func choosePreset(id: String)  -> Bool
+    
+    /**
      * The next frame, `seconds` after the last (at most a tenth of a
      * second counts). `heard` is the signal layer's features, or nothing
      * while nothing is heard.
      */
     func frame(heard: SoundFeatures?, seconds: Double, comfort: SceneComfort)  -> SceneFrame
+    
+    /**
+     * The Journey: move on to the next preset as the music changes
+     * section, or every two minutes.
+     */
+    func setJourney(on: Bool) 
+    
+    /**
+     * Draws every preset in this palette, or in its own with nothing.
+     */
+    func setPalette(palette: ScenePalette?) 
     
 }
 /**
@@ -2112,6 +2129,20 @@ public convenience init() {
 
     
     /**
+     * Shows the preset with this id, cross-fading to it (at once before
+     * the first frame). False, and nothing changes, for an unknown id.
+     */
+open func choosePreset(id: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_scenedirector_choose_preset(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * The next frame, `seconds` after the last (at most a tenth of a
      * second counts). `heard` is the signal layer's features, or nothing
      * while nothing is heard.
@@ -2126,6 +2157,31 @@ open func frame(heard: SoundFeatures?, seconds: Double, comfort: SceneComfort) -
         FfiConverterTypeSceneComfort_lower(comfort),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * The Journey: move on to the next preset as the music changes
+     * section, or every two minutes.
+     */
+open func setJourney(on: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_scenedirector_set_journey(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Draws every preset in this palette, or in its own with nothing.
+     */
+open func setPalette(palette: ScenePalette?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_scenedirector_set_palette(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeScenePalette.lower(palette),uniffiCallStatus
+    )
+}
 }
     
 
@@ -10748,6 +10804,15 @@ public struct SceneFrame: Equatable, Hashable {
      * Whether the frame follows sound (false while it drifts on its own).
      */
     public var hearing: Bool
+    /**
+     * What to draw, bottom first: one layer, or two while one look
+     * cross-fades into the next.
+     */
+    public var layers: [SceneLayer]
+    /**
+     * The preset being shown (or faded to).
+     */
+    public var presetId: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -10774,7 +10839,14 @@ public struct SceneFrame: Equatable, Hashable {
          */shockPowers: [Double], 
         /**
          * Whether the frame follows sound (false while it drifts on its own).
-         */hearing: Bool) {
+         */hearing: Bool, 
+        /**
+         * What to draw, bottom first: one layer, or two while one look
+         * cross-fades into the next.
+         */layers: [SceneLayer], 
+        /**
+         * The preset being shown (or faded to).
+         */presetId: String) {
         self.bands = bands
         self.bass = bass
         self.mid = mid
@@ -10786,6 +10858,8 @@ public struct SceneFrame: Equatable, Hashable {
         self.shockAges = shockAges
         self.shockPowers = shockPowers
         self.hearing = hearing
+        self.layers = layers
+        self.presetId = presetId
     }
 
     
@@ -10814,7 +10888,9 @@ public struct FfiConverterTypeSceneFrame: FfiConverterRustBuffer {
                 hue: FfiConverterDouble.read(from: &buf), 
                 shockAges: FfiConverterSequenceDouble.read(from: &buf), 
                 shockPowers: FfiConverterSequenceDouble.read(from: &buf), 
-                hearing: FfiConverterBool.read(from: &buf)
+                hearing: FfiConverterBool.read(from: &buf), 
+                layers: FfiConverterSequenceTypeSceneLayer.read(from: &buf), 
+                presetId: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -10830,6 +10906,8 @@ public struct FfiConverterTypeSceneFrame: FfiConverterRustBuffer {
         FfiConverterSequenceDouble.write(value.shockAges, into: &buf)
         FfiConverterSequenceDouble.write(value.shockPowers, into: &buf)
         FfiConverterBool.write(value.hearing, into: &buf)
+        FfiConverterSequenceTypeSceneLayer.write(value.layers, into: &buf)
+        FfiConverterString.write(value.presetId, into: &buf)
     }
 }
 
@@ -10846,6 +10924,279 @@ public func FfiConverterTypeSceneFrame_lift(_ buf: RustBuffer) throws -> SceneFr
 #endif
 public func FfiConverterTypeSceneFrame_lower(_ value: SceneFrame) -> RustBuffer {
     return FfiConverterTypeSceneFrame.lower(value)
+}
+
+
+/**
+ * One world to draw over what is below it.
+ */
+public struct SceneLayer: Equatable, Hashable {
+    public var world: SceneWorld
+    /**
+     * The palette's twelve terms (`ScenePalette::terms`).
+     */
+    public var palette: [Double]
+    public var shape: SceneShape
+    /**
+     * 0 to 1; the bottom layer is always 1.
+     */
+    public var opacity: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(world: SceneWorld, 
+        /**
+         * The palette's twelve terms (`ScenePalette::terms`).
+         */palette: [Double], shape: SceneShape, 
+        /**
+         * 0 to 1; the bottom layer is always 1.
+         */opacity: Double) {
+        self.world = world
+        self.palette = palette
+        self.shape = shape
+        self.opacity = opacity
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SceneLayer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSceneLayer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SceneLayer {
+        return
+            try SceneLayer(
+                world: FfiConverterTypeSceneWorld.read(from: &buf), 
+                palette: FfiConverterSequenceDouble.read(from: &buf), 
+                shape: FfiConverterTypeSceneShape.read(from: &buf), 
+                opacity: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SceneLayer, into buf: inout [UInt8]) {
+        FfiConverterTypeSceneWorld.write(value.world, into: &buf)
+        FfiConverterSequenceDouble.write(value.palette, into: &buf)
+        FfiConverterTypeSceneShape.write(value.shape, into: &buf)
+        FfiConverterDouble.write(value.opacity, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSceneLayer_lift(_ buf: RustBuffer) throws -> SceneLayer {
+    return try FfiConverterTypeSceneLayer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSceneLayer_lower(_ value: SceneLayer) -> RustBuffer {
+    return FfiConverterTypeSceneLayer.lower(value)
+}
+
+
+/**
+ * One look: a world, its palette, its shape and how the music moves it.
+ */
+public struct ScenePreset: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var world: SceneWorld
+    public var palette: ScenePalette
+    public var shape: SceneShape
+    /**
+     * How fast the music carries you through, around 1.
+     */
+    public var motion: Double
+    /**
+     * How strongly hits show (glow and shockwaves), around 1.
+     */
+    public var punch: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, world: SceneWorld, palette: ScenePalette, shape: SceneShape, 
+        /**
+         * How fast the music carries you through, around 1.
+         */motion: Double, 
+        /**
+         * How strongly hits show (glow and shockwaves), around 1.
+         */punch: Double) {
+        self.id = id
+        self.name = name
+        self.world = world
+        self.palette = palette
+        self.shape = shape
+        self.motion = motion
+        self.punch = punch
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ScenePreset: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeScenePreset: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScenePreset {
+        return
+            try ScenePreset(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                world: FfiConverterTypeSceneWorld.read(from: &buf), 
+                palette: FfiConverterTypeScenePalette.read(from: &buf), 
+                shape: FfiConverterTypeSceneShape.read(from: &buf), 
+                motion: FfiConverterDouble.read(from: &buf), 
+                punch: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ScenePreset, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeSceneWorld.write(value.world, into: &buf)
+        FfiConverterTypeScenePalette.write(value.palette, into: &buf)
+        FfiConverterTypeSceneShape.write(value.shape, into: &buf)
+        FfiConverterDouble.write(value.motion, into: &buf)
+        FfiConverterDouble.write(value.punch, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScenePreset_lift(_ buf: RustBuffer) throws -> ScenePreset {
+    return try FfiConverterTypeScenePreset.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScenePreset_lower(_ value: ScenePreset) -> RustBuffer {
+    return FfiConverterTypeScenePreset.lower(value)
+}
+
+
+/**
+ * A world's own settings. Each world reads them its own way
+ * (`docs/visual-engine.md` lists them); all are 0 to 1 except
+ * `symmetry`, a count, and `density`, a scale around 1.
+ */
+public struct SceneShape: Equatable, Hashable {
+    /**
+     * Bloom: petals in a ring. Tunnel: sides (under 3 is round). Flow:
+     * mirror folds (under 2 is none).
+     */
+    public var symmetry: Double
+    /**
+     * Bloom: rings. Tunnel: ribs. Flow: how far in the field is seen.
+     */
+    public var density: Double
+    /**
+     * Bloom: fractal texture in the petals. Tunnel: the fractal's shape.
+     * Flow: how far the field warps.
+     */
+    public var detail: Double
+    /**
+     * The light behind or around the world: Bloom's field, Tunnel's
+     * glowing walls, Flow's veins and stars.
+     */
+    public var haze: Double
+    /**
+     * Fine streaks of light flying out from the centre.
+     */
+    public var streaks: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Bloom: petals in a ring. Tunnel: sides (under 3 is round). Flow:
+         * mirror folds (under 2 is none).
+         */symmetry: Double, 
+        /**
+         * Bloom: rings. Tunnel: ribs. Flow: how far in the field is seen.
+         */density: Double, 
+        /**
+         * Bloom: fractal texture in the petals. Tunnel: the fractal's shape.
+         * Flow: how far the field warps.
+         */detail: Double, 
+        /**
+         * The light behind or around the world: Bloom's field, Tunnel's
+         * glowing walls, Flow's veins and stars.
+         */haze: Double, 
+        /**
+         * Fine streaks of light flying out from the centre.
+         */streaks: Double) {
+        self.symmetry = symmetry
+        self.density = density
+        self.detail = detail
+        self.haze = haze
+        self.streaks = streaks
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SceneShape: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSceneShape: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SceneShape {
+        return
+            try SceneShape(
+                symmetry: FfiConverterDouble.read(from: &buf), 
+                density: FfiConverterDouble.read(from: &buf), 
+                detail: FfiConverterDouble.read(from: &buf), 
+                haze: FfiConverterDouble.read(from: &buf), 
+                streaks: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SceneShape, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.symmetry, into: &buf)
+        FfiConverterDouble.write(value.density, into: &buf)
+        FfiConverterDouble.write(value.detail, into: &buf)
+        FfiConverterDouble.write(value.haze, into: &buf)
+        FfiConverterDouble.write(value.streaks, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSceneShape_lift(_ buf: RustBuffer) throws -> SceneShape {
+    return try FfiConverterTypeSceneShape.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSceneShape_lower(_ value: SceneShape) -> RustBuffer {
+    return FfiConverterTypeSceneShape.lower(value)
 }
 
 
@@ -14675,6 +15026,205 @@ public func FfiConverterTypeRepeatMode_lower(_ value: RepeatMode) -> RustBuffer 
 
 
 /**
+ * The colours a world is drawn in: cosine palettes (Iñigo Quilez),
+ * offset + amount × cos(2π(frequency × t + phase)), per channel.
+ */
+
+public enum ScenePalette: Equatable, Hashable {
+    
+    case spectrum
+    case ember
+    case ocean
+    case dusk
+    /**
+     * Greens, blues and violets.
+     */
+    case aurora
+    /**
+     * Saturated magentas, golds and turquoise, for the kaleidoscopes.
+     */
+    case psychedelic
+    /**
+     * Deep blue with orange lights, for the nebula.
+     */
+    case cosmos
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ScenePalette: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeScenePalette: FfiConverterRustBuffer {
+    typealias SwiftType = ScenePalette
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ScenePalette {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .spectrum
+        
+        case 2: return .ember
+        
+        case 3: return .ocean
+        
+        case 4: return .dusk
+        
+        case 5: return .aurora
+        
+        case 6: return .psychedelic
+        
+        case 7: return .cosmos
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ScenePalette, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .spectrum:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .ember:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .ocean:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .dusk:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .aurora:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .psychedelic:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .cosmos:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScenePalette_lift(_ buf: RustBuffer) throws -> ScenePalette {
+    return try FfiConverterTypeScenePalette.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeScenePalette_lower(_ value: ScenePalette) -> RustBuffer {
+    return FfiConverterTypeScenePalette.lower(value)
+}
+
+
+
+/**
+ * How a picture is made: one fragment shader each (`WorldShaders.swift`).
+ */
+
+public enum SceneWorld: Equatable, Hashable {
+    
+    /**
+     * A kaleidoscope of petal rings with the Flower of Life over it.
+     */
+    case bloom
+    /**
+     * Colour fields warped through noise.
+     */
+    case flow
+    /**
+     * A flight down a tunnel with fractal walls.
+     */
+    case tunnel
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SceneWorld: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSceneWorld: FfiConverterRustBuffer {
+    typealias SwiftType = SceneWorld
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SceneWorld {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .bloom
+        
+        case 2: return .flow
+        
+        case 3: return .tunnel
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SceneWorld, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .bloom:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .flow:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .tunnel:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSceneWorld_lift(_ buf: RustBuffer) throws -> SceneWorld {
+    return try FfiConverterTypeSceneWorld.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSceneWorld_lower(_ value: SceneWorld) -> RustBuffer {
+    return FfiConverterTypeSceneWorld.lower(value)
+}
+
+
+
+/**
  * Something the user can share through the system share sheet.
  * The host presents it (on iOS `ForgeShareLink`).
  */
@@ -16451,6 +17001,30 @@ fileprivate struct FfiConverterOptionTypeFeeling: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeScenePalette: FfiConverterRustBuffer {
+    typealias SwiftType = ScenePalette?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeScenePalette.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeScenePalette.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
     typealias SwiftType = [UInt32]
 
@@ -17276,6 +17850,56 @@ fileprivate struct FfiConverterSequenceTypeRecording: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSceneLayer: FfiConverterRustBuffer {
+    typealias SwiftType = [SceneLayer]
+
+    public static func write(_ value: [SceneLayer], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSceneLayer.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SceneLayer] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SceneLayer]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSceneLayer.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeScenePreset: FfiConverterRustBuffer {
+    typealias SwiftType = [ScenePreset]
+
+    public static func write(_ value: [ScenePreset], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeScenePreset.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ScenePreset] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ScenePreset]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeScenePreset.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSmartEntry: FfiConverterRustBuffer {
     typealias SwiftType = [SmartEntry]
 
@@ -17518,6 +18142,31 @@ fileprivate struct FfiConverterSequenceTypeJamendoShelf: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeJamendoShelf.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeScenePalette: FfiConverterRustBuffer {
+    typealias SwiftType = [ScenePalette]
+
+    public static func write(_ value: [ScenePalette], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeScenePalette.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ScenePalette] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ScenePalette]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeScenePalette.read(from: &buf))
         }
         return seq
     }
@@ -17971,6 +18620,27 @@ public func keepsPosition(lengthSeconds: Double) -> Bool  {
 })
 }
 /**
+ * Every palette, in menu order.
+ */
+public func scenePalettes() -> [ScenePalette]  {
+    return try!  FfiConverterSequenceTypeScenePalette.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_scene_palettes(uniffiCallStatus
+    )
+})
+}
+/**
+ * The presets, in the order the Journey visits them, which alternates
+ * the worlds so each step is a real change.
+ */
+public func scenePresets() -> [ScenePreset]  {
+    return try!  FfiConverterSequenceTypeScenePreset.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_scene_presets(uniffiCallStatus
+    )
+})
+}
+/**
  * Adds songs to play next (right after the current one) or last.
  */
 public func queueAdd(queue: PlayQueue, tracks: [QueueTrack], next: Bool) -> PlayQueue  {
@@ -18252,6 +18922,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_keeps_position() != 48442) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_scene_palettes() != 39424) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_scene_presets() != 51372) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_queue_add() != 65046) {
@@ -18719,7 +19395,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_soundscape_core_checksum_method_httptransport_cancel() != 42409) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_soundscape_core_checksum_method_scenedirector_choose_preset() != 63596) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_soundscape_core_checksum_method_scenedirector_frame() != 2460) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_scenedirector_set_journey() != 13288) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_scenedirector_set_palette() != 45711) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_method_soundanalyser_features() != 30030) {
