@@ -121,7 +121,7 @@ struct ExperienceView: View {
             let now = Date()
             let t = now.timeIntervalSinceReferenceDate
             let heard = listener.isHearing ? listener.features(at: now) : nil
-            let raw = heard.map { [$0.bass, $0.mid, min($0.treble + 0.4 * $0.onset, 1), $0.energy] }
+            let raw: [Double] = heard.map { [$0.bass, $0.mid, min($0.treble + 0.4 * $0.onset, 1), $0.energy] }
                 ?? [0, 0, 0, 0]
             let eased = smoothSignals.ease(raw, at: t, maxChangePerSecond: calm ? 0.4 : 2.5)
             return WorldSample(
