@@ -939,12 +939,16 @@ struct Artwork: View {
     var circle = false
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.redactionReasons) private var redaction
 
     var body: some View {
         // The coloured initial is Soundscape's own stand-in (its look), in
-        // ForgeUI's thumbnail frame.
+        // ForgeUI's thumbnail frame. A placeholder (S12: something still
+        // loading) is a plain shape in the thumbnail's frame.
         ForgeThumbnail(width: size, shape: circle ? .circle : .rounded) {
-            if let url, let link = URL(string: url) {
+            if redaction.contains(.placeholder) {
+                Rectangle().fill(.quaternary)
+            } else if let url, let link = URL(string: url) {
                 ForgeRemoteImage(url: link, maxPixels: ForgeImages.pixels(size, scale: displayScale)) { image in
                     image.resizable().scaledToFill()
                 } placeholder: { _ in
@@ -956,18 +960,44 @@ struct Artwork: View {
         }
     }
 
+    /// A song with no artwork (S12): its hue's gradient lit from one
+    /// corner, a large soft shape in a neighbouring hue and a small light
+    /// one, and the initial in the rounded face, all from the title
+    /// (`ArtworkPalette.standInComposition`), so each song keeps its look.
+    /// Radial gradients, not blurs: as soft, and cheap in a long list.
     private var standIn: some View {
-        let hue = ArtworkPalette.standInHue(title)
+        let art = ArtworkPalette.standInComposition(title)
         return LinearGradient(
-            colors: [Color(hue: hue, saturation: 0.55, brightness: 0.85),
-                     Color(hue: hue, saturation: 0.75, brightness: 0.45)],
-            startPoint: .topLeading, endPoint: .bottomTrailing
+            colors: [Color(hue: art.hue, saturation: 0.55, brightness: 0.85),
+                     Color(hue: art.hue, saturation: 0.75, brightness: 0.45)],
+            startPoint: UnitPoint(x: art.lightX, y: art.lightY),
+            endPoint: UnitPoint(x: 1 - art.lightX, y: 1 - art.lightY)
         )
+        .overlay {
+            ZStack {
+                ForEach(art.shapes.indices, id: \.self) { index in
+                    softShape(art.shapes[index], in: art)
+                }
+            }
+        }
         .overlay {
             Text(title.first.map { String($0).uppercased() } ?? "♪")
                 .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.9))
+                .shadow(color: .black.opacity(0.12), radius: size * 0.02, y: size * 0.01)
         }
+    }
+
+    private func softShape(_ shape: StandInComposition.Shape, in art: StandInComposition) -> some View {
+        let colour = shape.accent
+            ? Color(hue: art.accentHue, saturation: 0.6, brightness: 0.8).opacity(0.65)
+            : Color(hue: art.hue, saturation: 0.3, brightness: 1).opacity(0.35)
+        let diameter = shape.diameter * size
+        return Circle()
+            .fill(RadialGradient(colors: [colour, colour.opacity(0)], center: .center,
+                                 startRadius: 0, endRadius: diameter / 2))
+            .frame(width: diameter, height: diameter)
+            .position(x: shape.x * size, y: shape.y * size)
     }
 }
 

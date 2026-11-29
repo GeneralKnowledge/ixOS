@@ -30,6 +30,7 @@ struct DiscoverView: View {
     @State private var attempt = 0
     @State private var opened = false
     @State private var showingTestCatalogue = false
+    @Environment(\.songActions) private var actions
 
     /// Opens on `search` when given (More in Discover, from the library's
     /// search), else on the source's popular list.
@@ -66,14 +67,22 @@ struct DiscoverView: View {
             opened = true
         }
         .safeAreaInset(edge: .top) {
-            Picker("Source", selection: $source) {
-                ForEach(Source.allCases) { Text($0.rawValue).tag($0) }
+            VStack(spacing: 8) {
+                Picker("Source", selection: $source) {
+                    ForEach(Source.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("discover.source")
+                // A refresh that failed while the last answer still shows
+                // (S12): the one notice, not a whole-screen failure.
+                if let problem, !empty, source != .radio {
+                    ForgeNotice.unreachable(problem, action: ForgeStateAction(
+                        "Try Again", identifier: "discover.noticeRetry") { attempt += 1 })
+                }
             }
-            .pickerStyle(.segmented)
             .padding(.horizontal)
             .padding(.bottom, 6)
             .background(.bar)
-            .accessibilityIdentifier("discover.source")
         }
         .navigationTitle("Discover")
         .toolbar {
@@ -117,6 +126,9 @@ struct DiscoverView: View {
                 LiveRadioHome(query: query)
             } else if source == .jamendo && query.isEmpty && !results.isEmpty {
                 DiscoverHome(model: model, player: player, popular: results)
+            } else if source == .jamendo && query.isEmpty && problem == nil {
+                // Still asking (S12): the page's shape, not a spinner.
+                DiscoverHomePlaceholder()
             } else {
                 List {
                     switch source {
@@ -132,12 +144,15 @@ struct DiscoverView: View {
         .task(id: "\(source.rawValue)|\(model.jamendoClientId ?? "")|\(query)|\(attempt)") { await find() }
         .overlay {
             if let problem, empty {
+                // Offline or the catalogue down (S12): try again, or play
+                // what is already on the phone.
                 ForgeStateView.failed(
                     "Can't Search \(source.rawValue)", message: problem,
-                    retry: ForgeStateAction("Try Again", identifier: "discover.retry") { attempt += 1 }
+                    retry: ForgeStateAction("Try Again", identifier: "discover.retry") { attempt += 1 },
+                    secondary: ForgeStateAction.onThisIPhone(model, identifier: "discover.onThisIPhone") {
+                        actions.go(.downloads)
+                    }
                 )
-            } else if searching && empty {
-                ForgeStateView.loading("Searching \(source.rawValue)")
             } else if !searching && empty && !query.isEmpty {
                 ForgeStateView.noResults(for: query)
             }
@@ -166,6 +181,9 @@ struct DiscoverView: View {
                 player.play(model.queue(results), shuffle: shuffle)
             }
         }
+        if searching && results.isEmpty {
+            searchingRows
+        }
         Section {
             ForEach(Array(results.enumerated()), id: \.element.id) { index, track in
                 CatalogueRow(model: model, player: player, track: track) {
@@ -183,7 +201,18 @@ struct DiscoverView: View {
         }
     }
 
+    /// A search still running (S12): rows waiting where the results go.
+    private var searchingRows: some View {
+        Section {
+            PlaceholderRows()
+                .loadingPlaceholder(Text("Searching \(source.rawValue)"), identifier: "discover.loading")
+        }
+    }
+
     @ViewBuilder private var archive: some View {
+        if searching && items.isEmpty {
+            searchingRows
+        }
         Section {
             ForEach(items, id: \.identifier) { item in
                 NavigationLink(value: ListenRoute.archiveItem(item)) {
@@ -274,6 +303,13 @@ struct ArchiveItemView: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
             }
+            if tracks == nil && problem == nil {
+                // Still asking (S12): its rows waiting under its header.
+                Section {
+                    PlaceholderRows(count: 6)
+                        .loadingPlaceholder(Text("Loading its recordings"), identifier: "archive.loading")
+                }
+            }
             if let tracks, !tracks.isEmpty {
                 Section {
                     PlayShuffleButtons(disabled: false) { shuffle in
@@ -319,8 +355,6 @@ struct ArchiveItemView: View {
                     "Can't Open This", message: problem,
                     retry: ForgeStateAction("Try Again", identifier: "archive.retry") { attempt += 1 }
                 )
-            } else if tracks == nil {
-                ForgeStateView.loading("Asking the Internet Archive")
             } else if tracks?.isEmpty == true {
                 ForgeStateView.empty(
                     "Nothing to Play", systemImage: "music.note",
@@ -612,9 +646,17 @@ struct JamendoTracksView: View {
         List {
             if let problem, tracks != nil {
                 Section {
-                    Label(problem, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.secondary)
+                    ForgeNotice.unreachable(problem)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                         .accessibilityIdentifier("jamendoTracks.problem")
+                }
+            }
+            if tracks == nil && problem == nil {
+                // Still asking (S12): rows waiting where the songs go.
+                Section {
+                    PlaceholderRows()
+                        .loadingPlaceholder(Text("Loading songs"), identifier: "jamendoTracks.loading")
                 }
             }
             if let tracks, !tracks.isEmpty {
@@ -650,8 +692,6 @@ struct JamendoTracksView: View {
                     "Can't Ask Jamendo", message: problem,
                     retry: ForgeStateAction("Try Again", identifier: "jamendoTracks.retry") { attempt += 1 }
                 )
-            } else if tracks == nil {
-                ForgeStateView.loading("Asking Jamendo")
             } else if tracks?.isEmpty == true && problem == nil {
                 ForgeStateView.empty(
                     "Nothing More on Jamendo", systemImage: "music.note",
