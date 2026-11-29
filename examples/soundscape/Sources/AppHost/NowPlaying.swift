@@ -221,6 +221,8 @@ struct NowPlayingView: View {
                 .foregroundStyle(.white.opacity(ArtworkPalette.secondaryTextOpacity))
                 .lineLimit(1)
         }
+        // The words change with the song, together with the artwork.
+        .songChange(current.id)
         .accessibilityElement(children: .combine)
     }
 

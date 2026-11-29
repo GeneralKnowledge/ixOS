@@ -78,7 +78,7 @@ struct DiscoverHome: View {
                                     .padding(10)
                             }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityLabel("\(genre.name) Station")
                     .accessibilityHint("Starts nonstop music")
                     .accessibilityIdentifier("discover.station")
@@ -106,7 +106,7 @@ struct DiscoverHome: View {
                         ArtworkTile(title: track.title, subtitle: track.artist, url: track.artworkUrl,
                                     download: DownloadBadge(model: model, track: track).state)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityHint("Plays it")
                     .accessibilityIdentifier("discover.recentSong")
                     .contextMenu {
@@ -181,7 +181,7 @@ struct DiscoverHome: View {
         } label: {
             ArtworkTile(title: track.title, subtitle: track.artist, url: track.artworkUrl)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.soundscapeTile)
         .accessibilityHint("Plays it")
         .accessibilityIdentifier(identifier)
         .contextMenu {
@@ -255,7 +255,7 @@ private struct FeaturedSong: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.soundscapeTile)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Top this week: \(track.title), \(track.artist ?? "Unknown Artist")")
         .accessibilityHint("Plays this week's popular songs")

@@ -101,8 +101,13 @@ item gap 12, section gap 24, Now Playing edges 28.
 | Moment | Motion | Reduce Motion |
 |---|---|---|
 | Mini-player opens Now Playing | Zoom transition from the mini-player's artwork (iOS 18+); a cover slide before | Plain cover |
-| Track changes | Artwork cross-fades; palette animates 0.6 s | Instant swap |
+| Song changes (S7.1) | Artwork cross-fades; the title and artist fade, the old line rising away and the new one rising 6 pt into place, on the same `standard` timing (`songChange`), in Now Playing, the mini-player and Listen's card; the palette follows over 0.6 s, trailing slightly | Words and artwork cross-fade, no movement; palette instant |
 | Swipe to skip | The cover (or the mini-player's song) follows the finger, springs back | Follows the finger, no spring |
+| Tile press (S7.2) | Artwork tiles, shelf cells, grid cells and Listen's cards dim to 75% and give to 97% (0.12 s, touch feedback) | Dim only |
+| Favourite on (S7.3) | The heart morphs to filled and bounces once; turning it off morphs back, no bounce | Morph only |
+| Playing mark | Three bars bounce at 20 fps while playing, rest low while paused | Still bars |
+| Ambient light | The playing song's glow and edge follow its palette (`AmbientLighting`) | Instant colour; solid under Reduce Transparency |
+| Time flip | The right-hand time changes with a numeric text transition | Same (text, not movement) |
 | Pause | Artwork eases to 86% size with a spring (`response 0.45, damping 0.8`); play brings it back | No scaling |
 | Scrubbing | The bar thickens from 6 to 12 pt while dragging; times brighten | Same, no animation |
 | Transport taps | SF Symbol bounce on next / previous | No bounce |
@@ -117,6 +122,18 @@ Under Reduce Motion the scrubber change is instant and the press keeps only its 
 Haptics stay ForgeAppKit's small vocabulary (success / failure / selection) for outcomes; no new kinds. The one
 addition (2026-11-29) is a light impact as touch feedback where a gesture lands: letting go of the scrubber and
 a swipe that changes song, the way the system's own sliders tick.
+
+### Haptic map (S7.4)
+
+Kept small: a new moment fits one of these rows or has no haptic.
+
+| Moment | Feedback |
+|---|---|
+| Something kept (favourite on, Play Next, Add to Queue, saved, downloaded, added to a playlist) | success |
+| A choice among a few (sleep timer, repeat, shuffle, Between Songs) | selection |
+| A gesture landing (scrub release, swipe skip) | light impact |
+| Something failed, with its message | error |
+| Everything else (play, pause, next, favourite off, scrolling, opening screens) | none: the system's own |
 
 ## Navigation (S2)
 
@@ -333,7 +350,8 @@ the queue are unchanged.
   marks, at 20 frames a second, and none while paused.
 - **Haptics where nothing else answers.** Play Next and Add to Queue tap success; setting or turning off the
   sleep timer taps selection (`TakePlayer.feedback`, played with `ForgeFeedback`); letting go of the
-  scrubber and a swipe skip tap lightly. Like, favourites and saves already had theirs.
+  scrubber and a swipe skip tap lightly. Like, favourites and saves already had theirs (since S7, a favourite
+taps only when it is added).
 - **Live radio over its station's colours.** The live player takes its backdrop from the station's logo the
   way songs take theirs from the cover (`NowPlayingBackground`, shared), always dark with white text, so its
   lit glass buttons and logo glow read as they do in Now Playing. No new cards or glass.
@@ -350,9 +368,36 @@ Phone checks (about 5 minutes, Device Lab):
 4. Library and Discover: the playing song shows moving bars; pause and they rest; Up Next shows the same.
 5. Haptics: Play Next on a song, set a 15-minute sleep timer (from Now Playing and from elsewhere), let go
    of the scrubber, swipe a skip: each taps once, never twice.
-7. VoiceOver on Now Playing: on Position, swipe up or down for actions: "Show Song Length" flips the time.
 6. Live radio: open a station with a colourful logo: the player is dark over the logo's colours; text
    reads clearly; play/stop and save still glow.
+7. VoiceOver on Now Playing: on Position, swipe up or down for actions: "Show Song Length" flips the time.
+
+## Polish S7: motion and touch (Reuben, 2026-11-29)
+
+From [polish.md](polish.md#s7-motion-and-interaction-foundations): one song change, every tile answering a
+touch, and the heart. The haptic map and the Motion table above are S7.4 and S7.5.
+
+- **One song change.** Title and artist change with the artwork on one animation (`songChange`) in Now
+  Playing, the mini-player and Listen's Now Playing card, so the screen changes rather than being replaced.
+  The mini-player's and the card's artwork now cross-fade too (before they swapped).
+- **Tiles answer a touch** (`SoundscapeTilePress`, `.buttonStyle(.soundscapeTile)`): 17 artwork tiles, genre
+  and station tiles, grid cells and Listen's cards. List rows keep the system highlight; the mini-player and
+  inline links keep theirs.
+- **The heart** bounces once when a song, album or artist becomes a favourite, with the success tap;
+  removing one only morphs back, with no tap.
+
+Phone checks (about 5 minutes, Device Lab, dark mode):
+
+1. Play an album. Press Next five times with Now Playing open, then closed (watch the mini-player), then on
+   Listen (the Now Playing card): words and artwork change together, the new line rising into place; the
+   colour follows a moment later. Nothing snaps or jumps; long titles don't clip.
+2. Swipe-skip a few songs on the cover: the same change, no doubled movement.
+3. Press and hold an album tile on Listen, a grid cell in Library > Albums and a genre tile: each dims and
+   gives a little; scrolling a shelf sideways with a finger on a tile doesn't.
+4. Heart a song in Now Playing, the mini-player and a song's page: one bounce and one tap; un-heart: no
+   bounce, no tap.
+5. Settings > Accessibility > Motion > Reduce Motion on: a song change only cross-fades, tiles only dim, the
+   heart doesn't bounce.
 
 ## Milestones
 
@@ -369,7 +414,7 @@ Phone checks (about 5 minutes, Device Lab):
 | R1 | Radio (above): station mixer in Rust, Like and Dislike, Hear Nonstop Music on Listen, continuous queue | In this PR |
 | R2 | Radio: cache songs ahead (downloadable rights only); live open radio (Radio Browser) | Next |
 | D1 | Small details, first batch (above) | Compiled for iOS (2026-11-29); phone checks owed |
-| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 specified |
+| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 built (above); phone checks owed |
 
 ## Phone checks (next combined Device Lab sitting, about 10 minutes)
 

@@ -145,7 +145,7 @@ struct JamendoReleases: View {
                     ArtworkTile(title: release.title, subtitle: release.summary, url: release.artworkUrl)
                         .forgeSurfaceSource(ListenRoute.jamendoRelease(release, artist: page.artist))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.soundscapeTile)
                 .accessibilityHint(release.grouped ? "Singles that share a cover" : "Opens it")
                 .accessibilityIdentifier("\(identifier).release")
             }
@@ -330,7 +330,7 @@ struct JamendoArtistTile: View {
             ArtworkTile(title: artist.name, subtitle: nil, url: artist.imageUrl, circle: true)
                 .forgeSurfaceSource(route)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.soundscapeTile)
         .accessibilityHint("Opens the artist")
         .accessibilityIdentifier(identifier)
     }
@@ -353,7 +353,7 @@ struct JamendoArtistsView: View {
                         ForgeSurfaceLink(ListenRoute.jamendoArtist(.id(artist.id, name: artist.name))) {
                             ArtworkTile(title: artist.name, subtitle: nil, url: artist.imageUrl, size: nil, circle: true)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.soundscapeTile)
                         .accessibilityHint("Opens the artist")
                         .accessibilityIdentifier("jamendoArtists.artist")
                     }

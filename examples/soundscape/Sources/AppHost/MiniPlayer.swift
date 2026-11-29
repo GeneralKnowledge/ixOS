@@ -132,9 +132,12 @@ struct MiniPlayer: View {
     @ViewBuilder private var artwork: some View {
         let side: CGFloat = inline ? 28 : 36
         if let current = player.current {
-            Artwork(title: current.song, url: current.artworkUrl, size: side)
-                .id(current.id)
-                .transition(.opacity)
+            ZStack {
+                Artwork(title: current.song, url: current.artworkUrl, size: side)
+                    .id(current.id)
+                    .transition(.opacity)
+            }
+            .animation(SoundscapeMotion.songChange, value: current.id)
         } else {
             ForgeThumbnail(width: side) {
                 ForgeThumbnailPlaceholder(.empty, systemImage: "music.note")
@@ -155,6 +158,7 @@ struct MiniPlayer: View {
                         .lineLimit(1)
                 }
             }
+            .songChange(current.id)
         } else {
             Text("Not Playing")
                 .font(.subheadline.weight(.semibold))
@@ -185,7 +189,7 @@ struct MiniPlayer: View {
                 Image(systemName: on ? "heart.fill" : "heart")
                     .font(.body)
                     .foregroundStyle(on ? Color.pink : Color.primary)
-                    .contentTransition(.symbolEffect(.replace))
+                    .heartBounce(on: on)
                     .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
             }

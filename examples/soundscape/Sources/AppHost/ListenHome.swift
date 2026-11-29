@@ -53,7 +53,7 @@ struct ListenHome: View {
                                 }
                             }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityHint("Starts nonstop music")
                     .accessibilityIdentifier("listen.station")
                     .contextMenu {
@@ -85,7 +85,7 @@ struct ListenHome: View {
                         .accessibilityElement(children: .combine)
                         .forgeSurfaceSource(ListenRoute.playlist(list.id))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("listen.playlist")
                 }
                 Shelf(title: "Recently Added", items: recentAlbums, seeAll: .albums,
@@ -95,7 +95,7 @@ struct ListenHome: View {
                                     download: model.downloadState(of: model.tracks(of: album)))
                             .forgeSurfaceSource(ListenRoute.album(album))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("listen.album")
                 }
                 Shelf(title: "Favourite Songs", items: collection.favouriteTracks, seeAll: .favourites,
@@ -110,7 +110,7 @@ struct ListenHome: View {
                     } label: {
                         ArtworkTile(title: track.title, subtitle: track.artist, url: track.artworkUrl)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("listen.popularSong")
                     .contextMenu {
                         SongMenu(model: model, player: player, song: SongRef(track, model: model),
@@ -179,7 +179,7 @@ struct ListenHome: View {
             ArtworkTile(title: track.title, subtitle: track.artist, url: track.artworkUrl,
                         download: DownloadBadge(model: model, track: track).state)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.soundscapeTile)
         .accessibilityHint("Plays it")
         .accessibilityIdentifier(identifier)
         .contextMenu {
@@ -249,6 +249,9 @@ private struct ContinueCard: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// Which song the card shows, for its change and its colours.
+    private var song: String { "\(title)|\(artworkUrl ?? "")" }
+
     var body: some View {
         // At the accessibility sizes the words go under the artwork, so
         // they keep their room.
@@ -258,27 +261,36 @@ private struct ContinueCard: View {
         HStack(spacing: 14) {
             Button(action: open) {
                 layout {
-                    Artwork(title: title, url: artworkUrl, size: 72)
+                    ZStack {
+                        Artwork(title: title, url: artworkUrl, size: 72)
+                            .id(song)
+                            .transition(.opacity)
+                    }
+                    .animation(SoundscapeMotion.songChange, value: song)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(caption.uppercased())
                             .font(.caption2.weight(.semibold))
                             .tracking(0.8)
                             .foregroundStyle(.white.opacity(0.7))
-                        Text(title)
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1)
+                        // The song's words change with it; the caption stays.
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title)
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                            Text(subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.7))
+                                .lineLimit(1)
+                        }
+                        .songChange(song)
                     }
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.soundscapeTile)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("listen.continue")
             Button(action: toggle) {
@@ -301,7 +313,7 @@ private struct ContinueCard: View {
         // The song playing: a fine edge and a faint glow in its light.
         .ambientLight(.ambient, treatments: playing ? AmbientLighting.everyday : [],
                       in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .task(id: "\(title)|\(artworkUrl ?? "")") {
+        .task(id: song) {
             let found = await ArtworkPaletteLoader.palette(title: title, url: artworkUrl)
             withAnimation(SoundscapeMotion.palette(reduced: reduceMotion)) { palette = found }
         }

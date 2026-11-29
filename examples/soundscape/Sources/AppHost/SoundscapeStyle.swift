@@ -29,6 +29,76 @@ enum SoundscapeMotion {
 
     static func spring(reduced: Bool) -> Animation? { ForgeMotion.emphasised.animation(reduceMotion: reduced) }
     static func palette(reduced: Bool) -> Animation? { ForgeMotion.ambient.animation(reduceMotion: reduced) }
+    /// A new song's words and artwork arriving together. It runs under
+    /// Reduce Motion too, where the words only cross-fade (see `songChange`).
+    static var songChange: Animation { ForgeMotion.standard.animation }
+}
+
+extension View {
+    /// The words of the song playing, changing with the song: the old
+    /// line fades up and away as the new one rises into place, on the same
+    /// timing as the artwork. Under Reduce Motion they only cross-fade.
+    func songChange<ID: Hashable>(_ id: ID) -> some View {
+        modifier(SongChange(id: id))
+    }
+
+    /// A heart that bounces when something becomes a favourite, and only
+    /// then: losing one gets the fill change alone. No bounce under Reduce
+    /// Motion.
+    func heartBounce(on: Bool) -> some View {
+        modifier(HeartBounce(on: on))
+    }
+}
+
+private struct SongChange<ID: Hashable>: ViewModifier {
+    let id: ID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .leading) {
+            content
+                .id(id)
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .opacity.combined(with: .offset(y: 6)),
+                    removal: .opacity.combined(with: .offset(y: -6))))
+        }
+        .animation(SoundscapeMotion.songChange, value: id)
+    }
+}
+
+private struct HeartBounce: ViewModifier {
+    let on: Bool
+    @State private var bounces = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(.symbolEffect(.replace))
+            .symbolEffect(.bounce, value: bounces)
+            .onChange(of: on) { was, now in
+                if now, !was, !reduceMotion { bounces += 1 }
+            }
+    }
+}
+
+/// How an artwork tile, card or grid cell answers a touch: it dims and
+/// gives a little under the finger, and comes back when let go. No give
+/// under Reduce Motion, only the dimming. Rows in a List keep the system
+/// highlight instead.
+struct SoundscapeTilePress: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == SoundscapeTilePress {
+    /// See `SoundscapeTilePress`.
+    static var soundscapeTile: SoundscapeTilePress { SoundscapeTilePress() }
 }
 
 extension Font {
