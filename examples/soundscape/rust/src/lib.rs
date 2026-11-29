@@ -30,6 +30,7 @@ pub mod offline;
 pub mod playback;
 pub mod playlist_plan;
 pub mod queue;
+pub mod scene;
 pub mod search;
 pub mod signal;
 pub mod smart;

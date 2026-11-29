@@ -85,6 +85,8 @@ pub struct SoundFeatures {
     pub onset: f64,
     /// How strong the last onset was against recent ones.
     pub accent: f64,
+    /// Onsets heard since the analyser started; a new one means a new hit.
+    pub onsets: u64,
     /// Beats a minute, 0 while there's no steady beat.
     pub tempo_bpm: f64,
     /// How fast the picture may pulse with the beat: the tempo halved until
@@ -110,6 +112,7 @@ impl SoundFeatures {
             loudness: 0.0,
             onset: 0.0,
             accent: 0.0,
+            onsets: 0,
             tempo_bpm: 0.0,
             pulse_hz: 0.0,
             pulse_phase: 0.0,
@@ -429,6 +432,7 @@ impl Analyser {
             loudness,
             onset: self.onset,
             accent: self.accent,
+            onsets: self.features.onsets + u64::from(is_onset),
             tempo_bpm: self.tempo,
             pulse_hz,
             pulse_phase,
@@ -635,6 +639,7 @@ mod tests {
         let onsets = listen(&a, &clicks(120.0, 8.0), 256);
         assert!((15..=16).contains(&onsets), "{onsets} onsets");
         assert!(!a.features().silent);
+        assert_eq!(a.features().onsets, onsets as u64);
     }
 
     #[test]

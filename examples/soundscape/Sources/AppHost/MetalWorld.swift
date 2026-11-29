@@ -5,22 +5,20 @@
 import SwiftUI
 import UIKit
 
-// The Experience's GPU worlds (docs/visual-engine.md), stage 1: one world,
-// Flow, drawn by a fragment shader. The shader is Metal source compiled on
-// the phone when the world opens (`makeLibrary(source:)`), because a Linux
+// The Experience's GPU worlds (docs/visual-engine.md): Bloom, Flow and
+// Tunnel, each a fragment shader in `WorldShaders.swift`, compiled on the
+// phone when the world opens (`makeLibrary(source:)`), because a Linux
 // build can't compile `.metal` files ahead of time. Rust's `VisualGovernor`
 // sets the frame rate and resolution from the phone's temperature, Low
 // Power Mode, Reduce Motion and the measured GPU time.
 
 /// What a world draws from at one moment, gathered by the Experience.
 struct WorldSample {
-    /// Bass, mid, treble and energy, each 0...1, already smoothed.
-    var bass: Double = 0
-    var mid: Double = 0
-    var treble: Double = 0
-    var energy: Double = 0
-    /// 0...1, in time with Beats (or a slow breath).
+    /// Rust's scene frame: eased levels, travel, glow, hue, shockwaves.
+    var frame: SceneFrame
+    /// 0...1, in time with Beats or the music's beat (or a slow breath).
     var pulse: Double = 0.5
+    var palette: ExperiencePalette = .spectrum
     /// Dim Flashing Lights: brightness may only drift.
     var calm = false
     var reduceMotion = false
@@ -52,8 +50,9 @@ final class WorldStats {
     }
 }
 
-/// The Flow world in a view.
+/// A GPU world in a view. Give it a new identity to change the scene.
 struct MetalWorldView: UIViewRepresentable {
+    let scene: ExperienceScene
     let sample: @MainActor () -> WorldSample
     let touch: WorldTouch
     let stats: WorldStats
@@ -79,11 +78,12 @@ struct MetalWorldView: UIViewRepresentable {
         }
         view.device = device
         do {
-            let renderer = try WorldRenderer(device: device, view: view, sample: sample, touch: touch, stats: stats)
+            let renderer = try WorldRenderer(device: device, view: view, scene: scene, sample: sample,
+                                             touch: touch, stats: stats)
             context.coordinator.renderer = renderer
             view.delegate = renderer
         } catch {
-            report("The Flow world couldn't be built: \(error.localizedDescription)")
+            report("The \(scene.title) world couldn't be built: \(error.localizedDescription)")
             view.isPaused = true
         }
         return view
@@ -159,12 +159,13 @@ final class WorldRenderer: NSObject, MTKViewDelegate {
     private var lastStats = CACurrentMediaTime()
     private var plan = VisualPlan(fps: 30, scale: 1)
 
-    init(device: MTLDevice, view: MTKView, sample: @escaping @MainActor () -> WorldSample,
-         touch: WorldTouch, stats: WorldStats) throws {
+    init(device: MTLDevice, view: MTKView, scene: ExperienceScene,
+         sample: @escaping @MainActor () -> WorldSample, touch: WorldTouch, stats: WorldStats) throws {
         guard let queue = device.makeCommandQueue() else { throw Failure.noQueue }
-        let library = try device.makeLibrary(source: FlowShader.source, options: nil)
+        let library = try device.makeLibrary(source: WorldShader.source, options: nil)
         guard let vertex = library.makeFunction(name: "world_vertex") else { throw Failure.noFunction("world_vertex") }
-        guard let fragment = library.makeFunction(name: "flow_fragment") else { throw Failure.noFunction("flow_fragment") }
+        let name = scene.fragment
+        guard let fragment = library.makeFunction(name: name) else { throw Failure.noFunction(name) }
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = vertex
         descriptor.fragmentFunction = fragment
@@ -203,11 +204,8 @@ final class WorldRenderer: NSObject, MTKViewDelegate {
               let encoder = buffer.makeRenderCommandEncoder(descriptor: pass)
         else { return }
         let size = view.drawableSize
-        var inputs: [SIMD4<Float>] = [
-            SIMD4(Float(time), Float(size.width / max(size.height, 1)), Float(sample.bass), Float(sample.mid)),
-            SIMD4(Float(sample.treble), Float(sample.energy), Float(sample.pulse), sample.calm ? 1 : 0),
-            SIMD4(touchPoint.x, touchPoint.y, Float(touchStrength), 0),
-        ]
+        var inputs = Self.inputs(sample, time: time, aspect: size.width / max(size.height, 1),
+                                 touch: SIMD4(touchPoint.x, touchPoint.y, Float(touchStrength), 0))
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&inputs, length: MemoryLayout<SIMD4<Float>>.stride * inputs.count, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -230,6 +228,33 @@ final class WorldRenderer: NSObject, MTKViewDelegate {
             framesSinceStats = 0
             lastStats = now
         }
+    }
+
+    /// The shader's `Inputs`, in its order (WorldShaders.swift).
+    private static func inputs(_ sample: WorldSample, time: Double, aspect: Double,
+                               touch: SIMD4<Float>) -> [SIMD4<Float>] {
+        let frame = sample.frame
+        func four(_ values: [Double], from start: Int) -> SIMD4<Float> {
+            func at(_ i: Int) -> Float { i < values.count ? Float(values[i]) : 0 }
+            return SIMD4(at(start), at(start + 1), at(start + 2), at(start + 3))
+        }
+        var withTravel = touch
+        withTravel.w = Float(frame.travel)
+        let palette = sample.palette.terms
+        return [
+            SIMD4(Float(time), Float(aspect), Float(frame.bass), Float(frame.mid)),
+            SIMD4(Float(frame.treble), Float(frame.energy), Float(sample.pulse), sample.calm ? 1 : 0),
+            withTravel,
+            SIMD4(Float(frame.glow), Float(frame.hue), 0, 0),
+            four(frame.bands, from: 0),
+            four(frame.bands, from: 4),
+            four(frame.shockAges, from: 0),
+            four(frame.shockPowers, from: 0),
+            SIMD4(palette.offset, 0),
+            SIMD4(palette.amount, 0),
+            SIMD4(palette.frequency, 0),
+            SIMD4(palette.phase, 0),
+        ]
     }
 
     /// A finger swirls the flow where it is; the swirl fades after it lifts.
@@ -299,110 +324,5 @@ final class WorldRenderer: NSObject, MTKViewDelegate {
         case .critical: "Critical"
         }
     }
-}
-
-/// The Flow world's shader, as Metal source. Colour fields warped through
-/// layered noise (domain warping): bass warps further, mid adds detail,
-/// treble shifts the colours and lights the ridges, energy brightens, the
-/// pulse breathes, and a finger swirls the field. With `calm` (Dim Flashing
-/// Lights) the ridge light and the breathing are kept small.
-enum FlowShader {
-    static let source = """
-    #include <metal_stdlib>
-    using namespace metal;
-
-    struct VOut {
-        float4 position [[position]];
-        float2 uv;
-    };
-
-    // One triangle that covers the screen.
-    vertex VOut world_vertex(uint id [[vertex_id]]) {
-        float2 p = float2(float((id << 1) & 2), float(id & 2));
-        VOut out;
-        out.position = float4(p * 2.0 - 1.0, 0.0, 1.0);
-        out.uv = float2(p.x, 1.0 - p.y);
-        return out;
-    }
-
-    // a: time, aspect, bass, mid. b: treble, energy, pulse, calm.
-    // c: touch x, touch y, touch strength.
-    struct Inputs {
-        float4 a;
-        float4 b;
-        float4 c;
-    };
-
-    static float hash(float2 p) {
-        p = fract(p * float2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-    }
-
-    static float noise(float2 p) {
-        float2 i = floor(p);
-        float2 f = fract(p);
-        float2 u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + float2(1.0, 0.0)), u.x),
-                   mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x), u.y);
-    }
-
-    static float layered(float2 p, int octaves) {
-        float value = 0.0;
-        float amplitude = 0.5;
-        float2x2 turn = float2x2(float2(1.6, 1.2), float2(-1.2, 1.6));
-        for (int i = 0; i < octaves; i++) {
-            value += amplitude * noise(p);
-            p = turn * p;
-            amplitude *= 0.5;
-        }
-        return value;
-    }
-
-    static float3 palette(float t, float shift) {
-        return 0.5 + 0.5 * cos(6.28318 * (t + float3(0.0, 0.33, 0.67) + shift));
-    }
-
-    fragment float4 flow_fragment(VOut in [[stage_in]], constant Inputs &k [[buffer(0)]]) {
-        float time = k.a.x;
-        float aspect = k.a.y;
-        float bass = k.a.z;
-        float mid = k.a.w;
-        float treble = k.b.x;
-        float energy = k.b.y;
-        float pulse = k.b.z;
-        float calm = k.b.w;
-
-        float2 scale = float2(aspect, 1.0) * 3.0;
-        float2 p = (in.uv - 0.5) * scale;
-
-        // A finger swirls the field around it.
-        float2 t = (k.c.xy - 0.5) * scale;
-        float2 d = p - t;
-        float swirl = k.c.z * exp(-dot(d, d) * 1.5) * 2.5;
-        float s = sin(swirl);
-        float c = cos(swirl);
-        p = t + float2(c * d.x - s * d.y, s * d.x + c * d.y);
-
-        int octaves = 4 + int(clamp(mid, 0.0, 1.0) * 2.0);
-        float slow = time * 0.05;
-        float2 q = float2(layered(p + slow, octaves),
-                          layered(p + float2(5.2, 1.3) - slow, octaves));
-        float warp = 1.5 + bass * 2.5;
-        float2 r = float2(layered(p + warp * q + float2(1.7, 9.2) + 0.015 * time, octaves),
-                          layered(p + warp * q + float2(8.3, 2.8) - 0.0126 * time, octaves));
-        float f = layered(p + warp * r, octaves);
-
-        float3 colour = palette(f + length(q) * 0.5, time * 0.01 + treble * 0.3);
-        colour *= 0.35 + 0.9 * f * f + 0.25 * energy;
-        float ridge = pow(saturate(1.0 - abs(f - 0.5) * 6.0), 6.0);
-        colour += ridge * treble * mix(0.6, 0.15, calm);
-        colour *= 1.0 + (pulse - 0.5) * mix(0.12, 0.03, calm);
-
-        float edge = length((in.uv - 0.5) * float2(aspect, 1.0));
-        colour *= 1.0 - smoothstep(0.3, 1.2, edge);
-        return float4(colour, 1.0);
-    }
-    """
 }
 #endif

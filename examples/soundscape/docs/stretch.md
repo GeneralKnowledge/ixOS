@@ -91,13 +91,12 @@ Ideas he raised the same night; each its own PR once the stretch passes on the p
    it plays: they glide, no click; (c) start a stretch or a song: beats keep going underneath; (d) Stop Beats
    fades out. Not yet: beats on the lock screen, and picking up again after a call.
 2. **Experience** (built, the PR after Beats; Reuben 29 November: "an entire experience"). Full-screen live
-   visuals moved by the sound, opened from Stretch or Beats › Experience. Four scenes: Spiral (golden-angle
-   Fibonacci phyllotaxis), Flower (Flower of Life with Metatron's Cube), Mandala (twelve-fold kaleidoscope, a
-   ring per band), Tree (five fractal trees). Rust's signal layer (`SoundAnalyser`, `docs/visual-engine.md`)
+   visuals moved by the sound, opened from Stretch or Beats › Experience. Three GPU worlds (Bloom, Flow,
+   Tunnel; `docs/visual-engine.md`) replaced the first four Canvas scenes (Spiral, Flower, Mandala, Tree) after
+   Reuben found them too basic; Canvas now draws Garden, all of them in one, only if Metal can't. Rust's signal layer (`SoundAnalyser`, `docs/visual-engine.md`)
    hears whatever plays and gives each band's level, so bass moves the centre and highs the rim; scenes pulse
    with the music's beat, or with Beats when they're on. Also from Now Playing › More › Experience.
-   SwiftUI `Canvas` at 30 fps (no Metal shaders: they don't compile on Linux); the screen stays awake. Tap to
-   hide the controls.
+   The screen stays awake. Tap to hide the controls.
    Gentle on the eyes: the pulse never runs faster than 2 Hz (a fast beat is halved until it fits, so the
    picture stays in time without flickering; WCAG 2.3.1 allows three flashes a second), and levels can change
    only so fast, which caps how quickly the picture brightens. With **Dim Flashing Lights** on, brightness

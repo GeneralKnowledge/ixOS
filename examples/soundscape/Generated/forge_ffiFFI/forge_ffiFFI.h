@@ -1167,6 +1167,27 @@ RustBuffer uniffi_soundscape_core_fn_method_httptransport_open_stream(uint64_t p
 void uniffi_soundscape_core_fn_method_httptransport_cancel(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CLONE_SCENEDIRECTOR
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CLONE_SCENEDIRECTOR
+uint64_t uniffi_soundscape_core_fn_clone_scenedirector(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FREE_SCENEDIRECTOR
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FREE_SCENEDIRECTOR
+void uniffi_soundscape_core_fn_free_scenedirector(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CONSTRUCTOR_SCENEDIRECTOR_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CONSTRUCTOR_SCENEDIRECTOR_NEW
+uint64_t uniffi_soundscape_core_fn_constructor_scenedirector_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_FRAME
+RustBuffer uniffi_soundscape_core_fn_method_scenedirector_frame(uint64_t ptr, RustBuffer heard, double seconds, RustBuffer comfort, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CLONE_SOUNDANALYSER
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CLONE_SOUNDANALYSER
 uint64_t uniffi_soundscape_core_fn_clone_soundanalyser(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -2833,6 +2854,12 @@ uint16_t uniffi_soundscape_core_checksum_method_httptransport_cancel(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_FRAME
+uint16_t uniffi_soundscape_core_checksum_method_scenedirector_frame(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SOUNDANALYSER_FEATURES
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SOUNDANALYSER_FEATURES
 uint16_t uniffi_soundscape_core_checksum_method_soundanalyser_features(void
@@ -2938,6 +2965,12 @@ uint16_t uniffi_soundscape_core_checksum_constructor_soundscapecore_start_fresh(
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_BEATGENERATOR_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_BEATGENERATOR_NEW
 uint16_t uniffi_soundscape_core_checksum_constructor_beatgenerator_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_SCENEDIRECTOR_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_SCENEDIRECTOR_NEW
+uint16_t uniffi_soundscape_core_checksum_constructor_scenedirector_new(void
     
 );
 #endif
