@@ -278,14 +278,14 @@ private struct Hairline: View {
     var body: some View {
         GeometryReader { proxy in
             Capsule()
-                .fill(.primary.opacity(0.12))
+                .fill(.primary.opacity(0.2))
                 .overlay(alignment: .leading) {
                     Capsule()
-                        .fill(.primary.opacity(0.55))
+                        .fill(.primary.opacity(0.9))
                         .frame(width: proxy.size.width * min(max(fraction, 0), 1))
                 }
         }
-        .frame(height: 2)
+        .frame(height: 3)
         .padding(.bottom, 3)
         .accessibilityHidden(true)
     }
