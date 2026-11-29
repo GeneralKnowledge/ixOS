@@ -6,9 +6,12 @@ Requested 2026-11-29: Relay leaves `examples/relay` for a new
 
 The rule for the whole move: **move, don't redesign.** Every file arrives
 byte-for-byte; the only edits are the paths and dependency lines that a new
-home forces. The crate layout Reuben proposed (`relay-core`,
-`relay-identity`, `relay-network`, ...) is the destination, not part of this
-move: `relay-core` stays one crate until there is a reason to split it.
+home forces. The layout Reuben proposed (`apps/relay-daemon`, `relay-cli`,
+`relay-desktop`, `relay-iphone`; `crates/core`, `identity`, `network`,
+...) is the destination. This move uses its names where something already
+exists (`crates/core`, `apps/relay-iphone`) and creates nothing empty:
+`relay-core` stays one crate until there is a reason to split it
+([overview](../architecture/overview.md#the-code)).
 
 ## 1. What moves, what stays
 
@@ -18,20 +21,23 @@ is by directory:
 
 | Today in ixOS | In `GeneralKnowledge/relay` | Notes |
 |---|---|---|
-| `examples/relay/rust` | `crates/relay-core` | The crate is already called `relay-core`; it keeps the `relay` and `relay-mailbox` binaries (features `cli`, `server`) |
+| `examples/relay/rust` | `crates/core` | The package keeps its name, `relay-core`; it keeps the `relay` and `relay-mailbox` binaries (features `cli`, `server`) |
 | `examples/relay/messaging` | `crates/messaging` | chat-core, chat-server, chat-cli; stays its own Cargo workspace, so `relay-core`'s `../messaging/chat-core` path still works |
-| `examples/relay/{Package.swift, Sources, Tests, Generated, Xcode, forge.toml, Info.plist, App.entitlements, xtool.yml, uitests, requirements.toml, ACCEPTANCE.md, README.md}` | `apps/mobile/ios` | The SwiftUI app |
-| `examples/relay-android` | `apps/mobile/android` | Relay on Android (and open PR #435) |
-| `examples/relay/docs` (30 pages) | `docs/` | Flat at first; a `docs/README.md` groups them under architecture / protocol / security / roadmap. Subfolders when a page is next touched |
+| `examples/relay/{Package.swift, Sources, Tests, Generated, Xcode, forge.toml, Info.plist, App.entitlements, xtool.yml, uitests, requirements.toml, ACCEPTANCE.md, README.md}` | `apps/relay-iphone` | The SwiftUI app |
+| `examples/relay-android` | `apps/relay-android` | Relay on Android (and open PR #435) |
+| `examples/relay/docs` | `docs/` | The new `architecture/`, `security/`, `migration/` pages and `roadmap.md` (drafted in this PR) keep their folders; the 30 older pages stay flat, indexed by a `docs/README.md`, and move into folders when next touched |
+| `examples/relay/docs/repository-README.md` | `README.md` | The repository's front page, drafted in this PR |
 | `examples/relay/deploy` | `deploy/` | `relay-mailbox.service` |
 | `examples/relay/spike` | `research/stage0-spike` | The M0 iroh spike, its own workspace |
 | `verification/relay` | `verification/` | The Lean model of a code session |
 | `docs/design/RELAY_DESIGN_SPEC.md` | `docs/design/RELAY_DESIGN_SPEC.md` | Relay-only design page |
 | Relay jobs in `.github/workflows/rust.yml`, `android.yml` (`relay-emulator`), `lean.yml` (`relay`) | `.github/workflows/` | Copied, then removed from ixOS |
 
-Not created yet (Reuben's layout, later): `apps/desktop`, `apps/cli` (the
-`relay` command stays a binary of `relay-core`), `examples/`, `tests/`, a
-root Cargo workspace (see the lockfile note in step 3).
+Not created yet (Reuben's layout, later): `apps/relay-daemon` and
+`apps/relay-cli` (today both are the `relay` binary of `relay-core`:
+`relay listen` is the daemon), `apps/relay-desktop`, the subsystem crates,
+`protocols/`, `tests/`, and a root Cargo workspace (see the lockfile note
+in step 3).
 
 **Stays in ixOS:**
 
@@ -76,13 +82,14 @@ docs/relay-platform-plan.md  docs/relay-transfer-plan.md
 docs/research/relay-rooms-protocols.md  docs/research/relay-stage0-spike.md
 
 # renames, first match wins
-examples/relay/rust/        -> crates/relay-core/
+examples/relay/docs/repository-README.md -> README.md
+examples/relay/rust/        -> crates/core/
 examples/relay/messaging/   -> crates/messaging/
 examples/relay/spike/       -> research/stage0-spike/
 examples/relay/docs/        -> docs/
 examples/relay/deploy/      -> deploy/
-examples/relay/             -> apps/mobile/ios/
-examples/relay-android/     -> apps/mobile/android/
+examples/relay/             -> apps/relay-iphone/
+examples/relay-android/     -> apps/relay-android/
 verification/relay/         -> verification/
 ```
 
@@ -99,7 +106,7 @@ Relay finds the framework:
   `git = "https://github.com/GeneralKnowledge/ixOS", rev = "<pin>"`, as
   forge-lab does and as `forge init` pins apps (`forge-release.toml`).
   `relay-android`'s `path = "../../relay/rust"` becomes the new relative
-  path to `crates/relay-core`.
+  path to `crates/core`.
 - **Swift:** `.package(path: "../../forgekit")` becomes the ForgeKit
   release, `GeneralKnowledge/ForgeKit`. SwiftPM cannot depend on a
   subfolder of the ixOS repository, so this needs a ForgeKit release that
@@ -107,7 +114,7 @@ Relay finds the framework:
   framework commits behind main. **Step 0 cuts ForgeKit 0.8.0** and sets
   `forge-release.toml`'s `ixos_rev`, and the relay repository pins exactly
   that pair.
-- `apps/mobile/ios/forge.toml`: `[rust] path = "../../../crates/relay-core"`
+- `apps/relay-iphone/forge.toml`: `[rust] path = "../../crates/core"`
   (relative paths outside the app are allowed).
 - **Lockfiles kept.** `relay-core` and `messaging` keep their own Cargo
   workspaces and `Cargo.lock` files, so no third-party version moves (the
@@ -121,7 +128,7 @@ Relay finds the framework:
   Apache-2.0, as now), `rust-toolchain.toml` (1.91, iroh's minimum),
   CI workflows copied from ixOS's Relay jobs.
 
-No Relay source file changes. Bindings in `apps/mobile/ios/Generated` stay
+No Relay source file changes. Bindings in `apps/relay-iphone/Generated` stay
 as they are; `forge bindings generate` is run once against the pinned ixOS
 to prove they match.
 
@@ -136,9 +143,9 @@ consumer local and almost every path the same:
 | Where | Change |
 |---|---|
 | `.gitmodules` | `examples/relay` -> `https://github.com/GeneralKnowledge/relay` |
-| `examples/device-lab/rust/Cargo.toml` | `relay-core = { path = "../../relay/crates/relay-core" }`, plus `[patch."https://github.com/GeneralKnowledge/ixOS"]` mapping each forge crate back to `../../../crates/...`, so Device Lab builds Relay against ixOS's own framework (one copy of each crate, no duplicate UniFFI symbols) |
-| `examples/device-lab/Package.swift` | `.package(path: "../relay/apps/mobile/ios")`; Device Lab's own `../../forgekit` path wins over Relay's ForgeKit URL (both are the package `forgekit`) |
-| `examples/device-lab/forge.toml` | `"../relay"` -> `"../relay/apps/mobile/ios"` in `[host] apps` |
+| `examples/device-lab/rust/Cargo.toml` | `relay-core = { path = "../../relay/crates/core" }`, plus `[patch."https://github.com/GeneralKnowledge/ixOS"]` mapping each forge crate back to `../../../crates/...`, so Device Lab builds Relay against ixOS's own framework (one copy of each crate, no duplicate UniFFI symbols) |
+| `examples/device-lab/Package.swift` | `.package(path: "../relay/apps/relay-iphone")`; Device Lab's own `../../forgekit` path wins over Relay's ForgeKit URL (both are the package `forgekit`) |
+| `examples/device-lab/forge.toml` | `"../relay"` -> `"../relay/apps/relay-iphone"` in `[host] apps` |
 | `Makefile` | chat-server / chat-cli / relay-android targets point into the submodule, or move to the relay repo |
 | CI (`rust.yml`, `android.yml`, `lean.yml`, `ci-macos.sh`, `test-swift-host.sh`, `forge check`) | Relay's own jobs removed (they run in the relay repo); `actions/checkout` gets `submodules: true` where Device Lab builds |
 | `scripts/check-app-parity.sh`, `docs/app-parity.toml` | Keep checking `examples/relay` when it is checked out (see risks) |
