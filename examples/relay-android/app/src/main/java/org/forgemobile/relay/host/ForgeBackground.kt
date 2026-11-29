@@ -82,8 +82,11 @@ class ForgeBackgroundWorker(context: Context, params: WorkerParameters) : Corout
         running[identifier] = name
         try {
             // Started with the app closed: its cores open first, so Rust has the task's handler.
+            // If they don't (another open was cancelled, or Chats couldn't open), Rust never
+            // started this run, so it never asked for the next one: WorkManager tries this
+            // one again later (with its backoff) rather than ending the catch-up for good.
             val open = prepare
-            if (open != null && !open()) return Result.failure()
+            if (open != null && !open()) return Result.retry()
             val finished = CompletableDeferred<Boolean>()
             val run = runNativeBackgroundTask(
                 identifier,
