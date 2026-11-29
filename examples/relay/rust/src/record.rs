@@ -69,6 +69,11 @@ pub struct Record {
     /// it arrives. At most a few (`group`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub early_updates: Vec<(String, crate::group::SavedGroup)>,
+    /// The Workshop capabilities this device offers, by name (W1,
+    /// `workshop`): none until the person turns one on. A name this build
+    /// doesn't have is kept, and offers nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub work_offered: Vec<String>,
 }
 
 /// What couldn't be read, in words, and where it is kept on this device.

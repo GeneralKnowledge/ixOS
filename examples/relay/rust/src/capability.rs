@@ -40,9 +40,106 @@ impl Capability {
     }
 }
 
+/// What a `work:` grant lets a device do with one Workshop capability
+/// (W1, docs/relay-workshop.md, "Permissions"). Saved in the same list as
+/// the other grants, as `work:<capability>` (each task waits for this
+/// device's person to approve it) or `work:<capability>:auto` (tasks run
+/// once accepted), so it needs no field and no migration of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum WorkLevel {
+    /// May not see or use it.
+    #[default]
+    Off,
+    /// May see it and submit tasks; each waits for approval here.
+    EachTask,
+    /// May see it and submit tasks that run without asking.
+    Automatic,
+}
+
+const WORK: &str = "work:";
+const AUTO: &str = ":auto";
+
+impl WorkLevel {
+    /// The grant name for `capability` at this level, or `None` for
+    /// `Off`, which is saved as no name at all.
+    pub fn grant_name(self, capability: &str) -> Option<String> {
+        match self {
+            WorkLevel::Off => None,
+            WorkLevel::EachTask => Some(format!("{WORK}{capability}")),
+            WorkLevel::Automatic => Some(format!("{WORK}{capability}{AUTO}")),
+        }
+    }
+
+    /// The level that `grants` give for `capability`: the highest one
+    /// named. Any other name, a capability's or a newer version's, gives
+    /// nothing here.
+    pub fn of(grants: &[String], capability: &str) -> WorkLevel {
+        grants
+            .iter()
+            .filter_map(|g| work_grant(g))
+            .filter(|(name, _)| *name == capability)
+            .map(|(_, level)| level)
+            .max_by_key(|level| *level as u8)
+            .unwrap_or_default()
+    }
+
+    /// Whether this level lets the device see and submit.
+    pub fn allows(self) -> bool {
+        self != WorkLevel::Off
+    }
+}
+
+/// The capability and level a saved grant name gives, if it is a `work:`
+/// grant this version reads.
+pub fn work_grant(name: &str) -> Option<(&str, WorkLevel)> {
+    let rest = name.strip_prefix(WORK)?;
+    let (capability, level) = match rest.strip_suffix(AUTO) {
+        Some(capability) => (capability, WorkLevel::Automatic),
+        None => (rest, WorkLevel::EachTask),
+    };
+    crate::workshop::valid_name(capability).then_some((capability, level))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn work_grants_name_a_capability_and_a_level() {
+        assert_eq!(WorkLevel::Off.grant_name("file.inspect"), None);
+        assert_eq!(
+            WorkLevel::EachTask.grant_name("file.inspect").as_deref(),
+            Some("work:file.inspect")
+        );
+        assert_eq!(
+            WorkLevel::Automatic.grant_name("file.inspect").as_deref(),
+            Some("work:file.inspect:auto")
+        );
+        let grants: Vec<String> = vec!["sites".into(), "work:file.inspect".into()];
+        assert_eq!(WorkLevel::of(&grants, "file.inspect"), WorkLevel::EachTask);
+        assert_eq!(WorkLevel::of(&grants, "ai.inference"), WorkLevel::Off);
+        let both: Vec<String> = vec!["work:file.inspect:auto".into(), "work:file.inspect".into()];
+        assert_eq!(WorkLevel::of(&both, "file.inspect"), WorkLevel::Automatic);
+        // Anything else grants nothing.
+        for name in [
+            "work:",
+            "work::auto",
+            "work:File.Inspect",
+            "work:file.inspect:later",
+            "work:../x",
+            "work:file",
+            "sites",
+            "workfile.inspect",
+        ] {
+            assert_eq!(work_grant(name), None, "{name}");
+        }
+        // A capability's grant isn't a Sites grant, or the other way round.
+        assert_eq!(Capability::from_name("work:file.inspect"), None);
+        assert_eq!(
+            WorkLevel::of(&["sites".to_string()], "sites"),
+            WorkLevel::Off
+        );
+    }
 
     #[test]
     fn names_round_trip_and_unknown_names_grant_nothing() {

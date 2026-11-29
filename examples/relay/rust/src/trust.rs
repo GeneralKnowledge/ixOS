@@ -15,9 +15,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::capability::Capability;
+use crate::capability::{Capability, WorkLevel};
 use crate::mailbox::PeerMailbox;
 use crate::resolver::{ConnectionMode, RelayServers, RouteKind};
+use crate::workshop::WorkError;
 
 /// What happens after a word-code transfer with a device (Settings).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq, uniffi::Enum)]
@@ -286,7 +287,7 @@ impl Devices {
     /// Marks a trusted device as a person's (`Some(name)`) or as one of
     /// the person's own devices (`None`) (N4 step 1). Marking it a
     /// person's turns off introducing and seeing the device list, which a
-    /// person's device never has. Returns false for a device that isn't
+    /// person's device never has, and takes away its Workshop grants. Returns false for a device that isn't
     /// trusted, or an empty name.
     pub fn set_person(&mut self, endpoint_id: &str, person: Option<&str>) -> bool {
         let person = person.map(str::trim);
@@ -299,6 +300,9 @@ impl Devices {
                 if d.person.is_some() {
                     d.introduces = false;
                     d.sees_devices = false;
+                    // Workshop is for the person's own devices (W1).
+                    d.grants
+                        .retain(|g| crate::capability::work_grant(g).is_none());
                 }
                 true
             }
@@ -448,6 +452,45 @@ impl Devices {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// Grants a Workshop capability to the device at `level`, or takes it
+    /// away with `WorkLevel::Off` (W1, docs/relay-workshop.md). Only for a
+    /// trusted device that is one of the person's own: never a person's.
+    /// Any earlier level for the same capability is replaced.
+    pub fn set_work_grant(
+        &mut self,
+        endpoint_id: &str,
+        capability: &str,
+        level: WorkLevel,
+    ) -> Result<(), WorkError> {
+        let d = match self.get_mut(endpoint_id) {
+            Some(d) if d.trust == SavedTrust::Trusted => d,
+            _ => {
+                return Err(WorkError::UnknownDevice {
+                    id: endpoint_id.to_string(),
+                })
+            }
+        };
+        if d.person.is_some() && level.allows() {
+            return Err(WorkError::PersonsDevice);
+        }
+        d.grants
+            .retain(|g| crate::capability::work_grant(g).is_none_or(|(c, _)| c != capability));
+        d.grants.extend(level.grant_name(capability));
+        Ok(())
+    }
+
+    /// What the device may do with a Workshop capability here now:
+    /// nothing unless it is trusted, one of the person's own, and granted
+    /// it.
+    pub fn work_level(&self, endpoint_id: &str, capability: &str) -> WorkLevel {
+        match self.get(endpoint_id) {
+            Some(d) if d.trust == SavedTrust::Trusted && d.person.is_none() => {
+                WorkLevel::of(&d.grants, capability)
+            }
+            _ => WorkLevel::Off,
         }
     }
 
@@ -849,5 +892,70 @@ mod tests {
         assert!(devices.get("tablet").unwrap().capabilities().is_empty());
         assert!(devices.set_grant("tablet", Capability::Sites, true));
         assert_eq!(devices.get("tablet").unwrap().grants, ["terminal", "sites"]);
+    }
+
+    #[test]
+    fn a_work_grant_is_per_capability_own_devices_only_and_never_by_trust() {
+        let mut devices = Devices::default();
+        devices.trust("laptop", "Laptop", 1);
+        devices.trust("sam", "iPhone", 1);
+        assert!(devices.set_person("sam", Some("Sam")));
+        let inspect = "file.inspect";
+        assert_eq!(devices.work_level("laptop", inspect), WorkLevel::Off);
+
+        devices
+            .set_work_grant("laptop", inspect, WorkLevel::EachTask)
+            .unwrap();
+        assert_eq!(devices.work_level("laptop", inspect), WorkLevel::EachTask);
+        assert_eq!(devices.work_level("laptop", "ai.inference"), WorkLevel::Off);
+        assert!(!devices.granted("laptop", Capability::Sites));
+        // A new level replaces the old one; Off removes it.
+        devices
+            .set_work_grant("laptop", inspect, WorkLevel::Automatic)
+            .unwrap();
+        assert_eq!(
+            devices.get("laptop").unwrap().grants,
+            ["work:file.inspect:auto"]
+        );
+        assert!(devices.set_grant("laptop", Capability::Sites, true));
+        devices
+            .set_work_grant("laptop", inspect, WorkLevel::Off)
+            .unwrap();
+        assert_eq!(devices.get("laptop").unwrap().grants, ["sites"]);
+
+        // Never a person's device, and never an unknown one.
+        assert_eq!(
+            devices.set_work_grant("sam", inspect, WorkLevel::EachTask),
+            Err(WorkError::PersonsDevice)
+        );
+        devices
+            .set_work_grant("sam", inspect, WorkLevel::Off)
+            .unwrap();
+        assert!(matches!(
+            devices.set_work_grant("nobody", inspect, WorkLevel::EachTask),
+            Err(WorkError::UnknownDevice { .. })
+        ));
+        // A device that becomes a person's loses what it had.
+        devices
+            .set_work_grant("laptop", inspect, WorkLevel::EachTask)
+            .unwrap();
+        assert!(devices.set_person("laptop", Some("Alex")));
+        assert_eq!(devices.work_level("laptop", inspect), WorkLevel::Off);
+        assert!(devices.set_person("laptop", None));
+        assert_eq!(
+            devices.work_level("laptop", inspect),
+            WorkLevel::Off,
+            "and doesn't get it back"
+        );
+
+        // Revoking clears it, and trusting again doesn't bring it back.
+        assert!(devices.revoke("laptop"));
+        assert_eq!(devices.work_level("laptop", inspect), WorkLevel::Off);
+        assert!(matches!(
+            devices.set_work_grant("laptop", inspect, WorkLevel::EachTask),
+            Err(WorkError::UnknownDevice { .. })
+        ));
+        devices.trust("laptop", "Laptop", 2);
+        assert_eq!(devices.work_level("laptop", inspect), WorkLevel::Off);
     }
 }
