@@ -360,11 +360,8 @@ struct CatalogueRow: View {
                             Text(track.title)
                                 .foregroundStyle(isCurrent ? Color.accentColor : .primary)
                                 .lineLimit(1)
-                            if isCurrent && player.isPlaying {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.tint)
-                                    .accessibilityLabel("Playing")
+                            if isCurrent {
+                                PlayingMark(playing: player.isPlaying)
                             }
                         }
                         Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -375,7 +372,7 @@ struct CatalogueRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(track.title), \(subtitle), \(facts)")
+            .accessibilityLabel("\(track.title), \(subtitle), \(facts)" + (isCurrent ? (player.isPlaying ? ", Playing" : ", Paused") : ""))
             .accessibilityHint("Plays it")
             .accessibilityIdentifier("discover.track")
             if added {

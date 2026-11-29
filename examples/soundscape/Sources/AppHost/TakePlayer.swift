@@ -1,6 +1,7 @@
 #if os(iOS)
 @preconcurrency import SoundscapeFFI
 @preconcurrency import ForgeKit
+import ForgeAppKit
 import AVFoundation
 import UIKit
 import Observation
@@ -107,6 +108,10 @@ final class TakePlayer {
     private(set) var sleepAtEndOfSong = false
     /// How long the fade before a sleep timer's pause takes.
     static let sleepFade: TimeInterval = 10
+    /// A small tap for what has no screen of its own to answer: songs
+    /// added to the queue, the sleep timer set or cancelled. Played by
+    /// `.forgeFeedback(player.feedback)` at the app's root.
+    private(set) var feedback = ForgeFeedback()
     @ObservationIgnored private var counted = false
     /// Seconds the end of one song overlaps the start of the next; 0 plays
     /// them back to back with no gap. Set from Rust's saved setting.
@@ -151,6 +156,12 @@ final class TakePlayer {
     var shuffle: Bool { queue?.shuffle ?? false }
     var repeatMode: RepeatMode { queue?.repeat ?? .off }
     var hasPrevious: Bool { queue != nil }
+    /// A song before this one to swipe back to: not on the first song
+    /// unless repeat All wraps round to the last (Rust's `queue_back`).
+    var hasSongBefore: Bool {
+        guard let queue else { return false }
+        return queue.position > 0 || (queue.repeat == .all && !queue.order.isEmpty)
+    }
     var hasNext: Bool {
         guard let queue else { return false }
         return queue.repeat != .off || Int(queue.position) + 1 < queue.order.count
@@ -251,6 +262,7 @@ final class TakePlayer {
             return
         }
         self.queue = queueAdd(queue: queue, tracks: tracks, next: next)
+        feedback.play(.success)
     }
 
     /// Loads two takes to compare, A heard first, both from the start.
@@ -490,9 +502,11 @@ final class TakePlayer {
     }
 
     /// Back to the start of the song, or, near its start, the song before.
-    func previous() {
+    /// `restartFirst: false` (a swipe across the artwork) always goes to
+    /// the song before.
+    func previous(restartFirst: Bool = true) {
         guard let queue, !isComparing else { return }
-        if time > 3, switching == nil {
+        if restartFirst, time > 3, switching == nil {
             seek(to: 0)
             return
         }
@@ -618,15 +632,18 @@ final class TakePlayer {
     func sleep(after minutes: Int) {
         sleepAtEndOfSong = false
         sleepAt = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        feedback.play(.selection)
     }
 
     /// Pauses when the playing song ends; the next one is ready to play.
     func sleepAtEndOfThisSong() {
         sleepAt = nil
         sleepAtEndOfSong = true
+        feedback.play(.selection)
     }
 
     func cancelSleep() {
+        if sleepAt != nil || sleepAtEndOfSong { feedback.play(.selection) }
         sleepAt = nil
         sleepAtEndOfSong = false
         if handoverStart == nil { applyVolumes() } else { mixVolumes() }

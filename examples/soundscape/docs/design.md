@@ -102,6 +102,7 @@ item gap 12, section gap 24, Now Playing edges 28.
 |---|---|---|
 | Mini-player opens Now Playing | Zoom transition from the mini-player's artwork (iOS 18+); a cover slide before | Plain cover |
 | Track changes | Artwork cross-fades; palette animates 0.6 s | Instant swap |
+| Swipe to skip | The cover (or the mini-player's song) follows the finger, springs back | Follows the finger, no spring |
 | Pause | Artwork eases to 86% size with a spring (`response 0.45, damping 0.8`); play brings it back | No scaling |
 | Scrubbing | The bar thickens from 6 to 12 pt while dragging; times brighten | Same, no animation |
 | Transport taps | SF Symbol bounce on next / previous | No bounce |
@@ -113,7 +114,9 @@ Reduce Motion, with one documented exception: touch feedback (the transport pres
 a finger lands) runs at 0.15 s, faster than any ForgeMotion kind, as ForgeUI's own press styles do (0.12 s).
 Under Reduce Motion the scrubber change is instant and the press keeps only its fade, which isn't movement.
 
-Haptics stay ForgeAppKit's small vocabulary (success / failure); no new kinds.
+Haptics stay ForgeAppKit's small vocabulary (success / failure / selection) for outcomes; no new kinds. The one
+addition (2026-11-29) is a light impact as touch feedback where a gesture lands: letting go of the scrubber and
+a swipe that changes song, the way the system's own sliders tick.
 
 ## Navigation (S2)
 
@@ -307,6 +310,50 @@ Done without the phone:
 Needs the phone: VoiceOver reading order on Now Playing and Listen, the largest sizes on every screen,
 and light and dark mode.
 
+## Small details, first batch (Reuben, 2026-11-29)
+
+Picked from a shortlist of small touches (items 1, 2, 3, 5, 7, 11 and 12). SwiftUI only; Rust, AVPlayer and
+the queue are unchanged.
+
+- **Swipe the artwork to skip.** On Now Playing, the cover follows a sideways drag: left for the next song,
+  right for the one before (always the song before, not back to the start, unlike the button). Against an
+  edge with no song beyond it stretches a quarter as far and springs back: the last song with repeat off,
+  and the first song unless repeat All wraps round (`TakePlayer.hasSongBefore`). Off during an A/B comparison and
+  while a song loads. Pulling down still closes the player. A skip taps lightly (`SkipSwipe` in
+  `PlayerGestures.swift`).
+- **Swipe the mini-player.** The same swipe on the mini-player's artwork and title; a flick up opens Now
+  Playing. The buttons stay the way to do it with VoiceOver.
+- **Tap the time to flip it.** The right-hand time under the scrubber switches between the time left and the
+  song's length; the choice is kept (`soundscape.nowPlaying.showsLength`). VoiceOver hears both times in the
+  Position value already; the flip is offered there as a named action ("Show Song Length" / "Show Time
+  Left"), so it is reachable without a second element.
+- **A moving playing mark.** The song playing carries three bars in Library, Discover and Up Next: moving
+  while it plays, resting low while paused, still under Reduce Motion (`PlayingMark`). Before, the mark
+  disappeared when paused. Only the playing song's row has one, so a screen redraws at most one or two
+  marks, at 20 frames a second, and none while paused.
+- **Haptics where nothing else answers.** Play Next and Add to Queue tap success; setting or turning off the
+  sleep timer taps selection (`TakePlayer.feedback`, played with `ForgeFeedback`); letting go of the
+  scrubber and a swipe skip tap lightly. Like, favourites and saves already had theirs.
+- **Live radio over its station's colours.** The live player takes its backdrop from the station's logo the
+  way songs take theirs from the cover (`NowPlayingBackground`, shared), always dark with white text, so its
+  lit glass buttons and logo glow read as they do in Now Playing. No new cards or glass.
+
+Phone checks (about 5 minutes, Device Lab):
+
+1. Now Playing: swipe the cover left, then right: next song, then the one before. At the last song of a
+   queue with repeat off, a swipe left stretches and springs back; on the first song a swipe right does
+   too (with repeat All it goes to the last song). Pull down still closes the player; tapping the heart,
+   More and the title menu still works; a vertical scroll of lyrics doesn't skip.
+2. Mini-player: swipe the song left and right to change it; flick up to open Now Playing; a tap still opens it.
+3. Tap the time on the right under the scrubber: it flips between "-1:42" and the length; close and reopen
+   the player and it stays as you left it.
+4. Library and Discover: the playing song shows moving bars; pause and they rest; Up Next shows the same.
+5. Haptics: Play Next on a song, set a 15-minute sleep timer (from Now Playing and from elsewhere), let go
+   of the scrubber, swipe a skip: each taps once, never twice.
+7. VoiceOver on Now Playing: on Position, swipe up or down for actions: "Show Song Length" flips the time.
+6. Live radio: open a station with a colourful logo: the player is dark over the logo's colours; text
+   reads clearly; play/stop and save still glow.
+
 ## Milestones
 
 | Step | What | State |
@@ -321,6 +368,7 @@ and light and dark mode.
 | S6 | Native finish, first pass (below); the rest needs the phone | In this PR |
 | R1 | Radio (above): station mixer in Rust, Like and Dislike, Hear Nonstop Music on Listen, continuous queue | In this PR |
 | R2 | Radio: cache songs ahead (downloadable rights only); live open radio (Radio Browser) | Next |
+| D1 | Small details, first batch (above) | Compiled for iOS (2026-11-29); phone checks owed |
 | S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 specified |
 
 ## Phone checks (next combined Device Lab sitting, about 10 minutes)
