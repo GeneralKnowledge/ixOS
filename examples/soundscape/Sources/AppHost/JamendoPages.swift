@@ -94,24 +94,9 @@ struct JamendoArtistView: View {
     }
 
     private func header(_ artist: JamendoArtist) -> some View {
-        VStack(spacing: 8) {
-            Artwork(title: artist.name, url: artist.imageUrl, size: 180, circle: true)
-                .shadow(color: .black.opacity(0.25), radius: 18, y: 10)
-                .padding(.bottom, 8)
-            Text(artist.name)
-                .font(.system(.title2, design: .rounded).weight(.bold))
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            if let joined = artist.joined?.prefix(4) {
-                Text("On Jamendo since \(String(joined))")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 8)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        ArtistHero(name: artist.name,
+                   detail: artist.joined.map { "On Jamendo since \(String($0.prefix(4)))" },
+                   url: artist.imageUrl)
     }
 
     private func load() async {
