@@ -1,256 +1,280 @@
-# Workshop confidential compute (C0)
+# Workshop privacy tiers and confidential compute (C0)
 
-Status: C0 security specification, 2026-11-29. A research track; nothing
-here is built. Reuben's architecture of 2026-11-29 is the basis, checked
-against the Relay code on main and the [Workshop
-specification](relay-workshop.md). It doesn't change Workshop's W1 to W7,
-which stay on the person's own devices with the ordinary (Standard)
-profile. It is what would make W8 (other people's devices) safe, and it
-waits for evidence before it becomes a commitment
-([open-ended design principles](relay-open-ended-design-principles.md)).
+Status: C0 security specification, documentation only. Revised
+2026-11-29 15:44 to Reuben's privacy-tier model, which makes tiered
+privacy a **core principle of Relay Workshop** rather than a security
+feature added later. Nothing here is built. It sits beside the
+[Workshop specification](relay-workshop.md) and the [compute pool
+(W0.5)](relay-workshop-pool.md), and changes neither: P1 to P5 build
+Tiers 0 and 1 exactly as agreed, and nothing in this document is a
+dependency of theirs.
 
-## Decisions (Reuben, 2026-11-29)
+## What changed on 2026-11-29
 
-1. **The contributor must not see the work:** not the person who owns the
-   computer, and not its operating system or administrator.
-2. **Any ordinary device may contribute,** a PC, a laptop or a phone, so
-   the design can't rely on trusted hardware.
-3. **Privacy before speed.**
+The first version of C0 (earlier the same day) assumed any ordinary
+device must be able to take confidential work, so it made fully
+homomorphic encryption (FHE) and secure multi-party computation (MPC) the
+core and a trusted execution environment (TEE) optional. The tier model
+replaces that:
 
-So Workshop's confidential mode is **untrusted compute**. Fully
-homomorphic encryption (FHE) and secure multi-party computation (MPC) are
-the core mechanisms. A trusted execution environment (TEE) is optional
-extra assurance or speed, never the default assumption, since most
-consumer machines don't have one and GPU support is narrower still.
-
-## What Workshop promises, and what it doesn't
-
-Relay's first confidential promise is narrow and exact:
-
-> A contributor can't read a confidential task's input, its intermediate
-> values or its result, and never holds the owner's decryption key.
-
-It does **not** promise:
-
-| Not promised | Why |
+| Before | Now |
 |---|---|
-| That the contributor can't tell what kind of work it is | Ordinary FHE hides the data, not the computation: the worker knows which circuit it evaluates. Function privacy is a research item (C6) |
-| That nothing leaks through metadata | Run time, input and output sizes, memory, CPU and traffic patterns are visible to the contributor. Minimised and documented, not hidden |
-| That the work gets done | A contributor can refuse, disconnect or withhold. Encryption isn't availability |
-| That the result is right | A signature proves who sent it, encryption hides it; neither proves the computation was done correctly. Redundant evaluation first, verifiable computation later |
-| That an output can't reveal its input | The owner decides what the result discloses: an output policy, below |
+| Confidential work = FHE or MPC on any device | Confidential work = **Tier 2**, an attested TEE, on hardware that proves it has one |
+| TEE optional, never assumed | TEE is the first-class confidential path; a device without one contributes at Tier 1 only |
+| FHE and MPC the core, built first | FHE and MPC are **Tier 3, research**, for work where even hardware-backed trust isn't enough |
+| "Any ordinary device may contribute" | Still true, at Tier 1. Tier 2 needs verified hardware |
 
-The app says exactly which properties a task got, per task, and never
-calls a task "private" without naming them.
+Kept from the first version: the contributor must not see Tier 2 and
+Tier 3 work; privacy before speed; no fallback; Relay never writes its
+own cryptography; built-in workloads only.
+
+## The four tiers
+
+| Tier | Name | Who can see the work | Use for |
+|---|---|---|---|
+| **0** | Local only | Only the requester's own devices. Nothing goes to a contributor | Personal files, credentials, sensitive documents, anything that can't leave your devices |
+| **1** | Standard donation | The contributor's device and its operator can inspect inputs and results. The worker is isolated, but isolation protects the donor, not the task | Public datasets, public models, non-sensitive inference, general compute |
+| **2** | Confidential donation | Nobody outside an attested confidential environment: not the contributor, its operating system, its administrator, the pool authority or Relay's servers. Data and keys are released only after the environment is verified | Private inference and sensitive processing, on supported hardware and workloads |
+| **3** | Cryptographic computation (research) | The worker computes on ciphertext or shares and never holds the data | Work where hardware trust isn't enough, where it is practical at all |
+
+How the tiers map onto what exists:
+
+- **Tier 0** is Workshop W1 to W7 today: tasks between the person's own
+  devices, `PrivacyProfile::Standard`, placement limited to devices of the
+  same person (My Devices). It is a rule about *where*, not a different
+  worker.
+- **Tier 1** is the pool's standard donation (W0.5, P1 to P5): the same
+  Standard profile, placed on a donor, with the "Task content is visible
+  to you" screens already in the pool specification.
+- **Tier 2** is the profile that W1 named `TrustedHardware` (PR #507).
+- **Tier 3** is the profiles named `Homomorphic` and `MultiParty`. Their
+  code comments call FHE "the core confidential mode"; that wording is
+  out of date and is corrected in the first C1 code PR, not here (C0
+  stays documentation only).
+
+A tier is a **requirement on the task**, set by the requester. A
+worker's descriptor says which tiers it can provide; a worker meeting a
+higher tier than asked may take the task (Tier 2 hardware can run a Tier
+1 task), never a lower one.
+
+## Five non-negotiable rules
+
+Each is a test (see Acceptance tests).
+
+1. **No silent downgrades.** A Tier 2 task never falls back to Tier 1
+   execution, and a Tier 1 task never quietly runs at a lower tier.
+   Running at a lower tier is a new task the requester creates, never a
+   retry.
+2. **The requester controls privacy.** The tier is in the requester's
+   signed task record. A contributor can't lower it to receive work, and
+   a result reporting a lower tier than asked is refused.
+3. **Capability is verified.** A contributor's claim to have confidential
+   hardware isn't enough: Tier 2 needs a fresh attestation the
+   requester's device checks itself, every attempt.
+4. **Explicit consent.** Both sides see the tier and what it means before
+   anything is sent: the requester before submitting, the contributor on
+   the approval screen of every task.
+5. **Privacy follows the task.** Inputs, intermediate files, outputs, logs,
+   crash reports and temporary artifacts all inherit the task's tier. A
+   Tier 2 task's temporary file is as protected as its input.
 
 ## Threat model
 
-**Contributor (the worker device's owner):** owns and controls the
-machine, its operating system, its memory, disk, logs and network. May be
-curious or actively malicious: inspect everything, change the worker,
-replay, return wrong answers, collude with other contributors, disconnect.
+Who can see what, per tier. "Sees" means can read the content, not merely
+observe that work happens.
 
-**Owner (the task's requester):** trusted with its own data and keys.
+| Party | Tier 0 | Tier 1 | Tier 2 | Tier 3 |
+|---|---|---|---|---|
+| The requester's own devices | Everything | Everything | Everything | Everything |
+| The contributor (the donor device's person) | Not involved | Inputs, outputs, temp files | Metadata only (below) | Metadata, ciphertext or one share |
+| The contributor's operating system, hypervisor, administrator or malware (a **compromised host**) | Not involved | Everything the contributor sees | Metadata only, as long as the TEE and its attestation hold | Metadata, ciphertext or one share |
+| The pool authority | Not involved | Who asked whom for what workload class; never content | The same | The same |
+| Relay's servers (relay, lookup, mailbox) | Nothing; transit is iroh-encrypted | Nothing | Nothing | Nothing |
+| Another task on the same donor | Not involved | Nothing (W2's per-task folders, the donor's isolation) | Nothing (separate confidential environment per task) | Nothing |
 
-**Relay's servers (relay, lookup, mailbox):** never see plaintext, as
-today. Device connections are already encrypted end to end (iroh), the
-mailbox holds only sealed items (N3).
+**Metadata always visible to a contributor:** that a task arrived, its
+workload class and version, input and output sizes, run time, memory and
+GPU use, and traffic timing. Tiers 2 and 3 hide content, not the fact of
+the work. This is documented on the approval screens, not hidden.
 
-| Objective | How |
+**What Tier 2 doesn't protect against:** a flaw in the TEE itself or its
+vendor's signing keys (a published vulnerability revokes that hardware's
+eligibility, below); physical attacks the vendor doesn't claim to resist;
+side channels the vendor doesn't claim to close; a contributor refusing,
+withholding or delaying (encryption isn't availability); an output that
+reveals its input (the output policy, below).
+
+### The whole execution path
+
+Tier 2 must protect the entire path, not only CPU memory. Each step
+inherits the task's tier:
+
+| Step | Requirement |
 |---|---|
-| Input confidentiality | Encrypted (FHE) or secret-shared (MPC) on the owner's device before anything leaves it |
-| Key confidentiality | The decryption key never leaves the owner; workers get only evaluation keys or shares |
-| Intermediate confidentiality | Computed on ciphertext or shares only |
-| Result confidentiality | Returned encrypted or as shares; decrypted or reconstructed only on the owner |
-| In transit | iroh, as all Relay traffic |
-| At rest | Workers store only ciphertext; the owner's keys live in the platform's secret store (below) |
-| Replay | Workshop's task id, attempt and journal (W2), plus a manifest bound to the worker's endpoint id |
-| Integrity | Signed receipts; redundant evaluation where chosen; malformed ciphertext refused |
-| Revocation | The owner stops future work and releases no more keys; revoking a device works as today |
+| Input transfer | Sealed to the attested environment's key (below); the host's Relay process only relays ciphertext |
+| Host-side preprocessing | None outside the environment. Decoding, resizing, tokenising happen inside it |
+| Temporary storage | Inside encrypted memory, or on disk encrypted with a key that exists only inside the environment and dies with the task |
+| GPU transfers | Only to a GPU in confidential mode, attested together with the CPU environment, over encrypted transfer buffers. A GPU that can't be attested means the task runs CPU-only or not at all, never on a plain GPU |
+| Logs and journal | Counts and states only (Relay's rule 5 already); nothing from inside the environment reaches host logs except the result envelope and the receipt |
+| Crash dumps | Off for the environment; a crash reports a code, never memory |
+| Output | Sealed to the requester's key inside the environment before it leaves |
+| Clean-up | The environment is destroyed after the task; its keys with it |
 
-## Three modes
+## Protocol and task metadata
 
-| Mode | Profile in code | Role | Contributor holds |
-|---|---|---|---|
-| A. Homomorphic | `PrivacyProfile::Homomorphic` | The core single-worker mode, built first | Ciphertext, evaluation keys |
-| B. Multi-party | `PrivacyProfile::MultiParty` | Several independent workers; second | One share each |
-| C. Trusted hardware | `PrivacyProfile::TrustedHardware` | Optional, later, never assumed | Plaintext inside an attested enclave |
-| (Ordinary) | `PrivacyProfile::Standard` | W1 to W7, your own devices | Plaintext |
+No new transport, identity or queue (the 2026-11-21 constraint). Tiers
+ride on what Workshop already has:
 
-The profile enum is already on every capability's descriptor (W1, PR
-#507); only `Standard` is built. **There is no fallback:** a task that
-asks for a profile the worker doesn't offer is refused, and an owner
-never accepts a result reporting a weaker profile than it asked for.
-Choosing a weaker profile is a new decision by the owner, never a retry.
+- **Descriptor (work/1 catalog, W1):** each capability lists its
+  `tiers` (today, Standard covers Tiers 0 and 1). A Tier 2 descriptor
+  adds the TEE kind (`tdx`, `sev-snp`; `gpu-cc` for a confidential GPU)
+  and the measurement of the built-in worker image it runs.
+- **Task record (W2 body):** a `privacy` section signed with the
+  requester's device key: the tier, the output policy, and, for Tier 2,
+  the accepted measurements and the task's attestation nonce. The worker
+  stores it unchanged; any change breaks the signature.
+- **Receipt:** states the tier the task actually ran at and, for Tier 2,
+  the attestation it was released under (its digest). The requester
+  refuses a receipt whose tier is lower than its record.
+- **Journal:** gains `attested`, `attestation_failed` and `keys_released`
+  events, holding no values.
 
-### Mode A: FHE
+### The output policy
 
-The owner encrypts locally; the worker evaluates an **approved
-computation** on ciphertext and returns ciphertext; the owner decrypts.
-FHE doesn't run existing software unchanged: a computation must be
-written in the operations its scheme supports (CKKS for approximate
-arithmetic on vectors, BFV/BGV for exact integers, TFHE/FHEW for boolean
-and lookup-table functions). So confidential capabilities are a short
-catalogue of built-in workloads, each a descriptor with a version, the
-same as `file.inspect`, never an uploaded program.
+Every Tier 2 or Tier 3 task carries what its result may reveal and to
+whom: recipient (the requester only, by default), largest output size,
+and whether the contributor may learn anything from the result (never,
+by default). No mechanism stops a requester from asking for an output
+that discloses its input, so the policy is explicit and shown before
+submitting.
 
-### Mode B: MPC
+## Hardware capability discovery and attestation
 
-The owner splits the input into shares, one per worker; the workers run a
-protocol together and return result shares that only the owner
-recombines. Rules:
+A device's descriptor is only a claim. For Tier 2 the requester verifies:
 
-- At least three workers, with the collusion threshold stated per task
-  (for example "safe unless two of three collude").
-- Workers must be **independent trust domains**. Three devices of one
-  person are one domain. Relay knows who a device belongs to
-  (`SavedDevice::person`, and My Devices' introducer); MPC uses that to
-  refuse placing two shares with one owner. Until W8 every device is the
-  person's own, so on own devices MPC is a test of the mechanism, not a
-  privacy gain, and the app says so.
-- Malicious-secure protocols for sensitive tasks where the cost allows.
+1. **Discovery:** the catalog says which devices *offer* Tier 2, so the
+   person can choose (manual choice, as in W0.5). Offering isn't proof.
+2. **Fresh attestation per attempt:** before any data moves, the
+   requester sends a nonce bound to `(task id, attempt, worker's iroh
+   key)`. The worker's environment returns an attestation report (an
+   Intel TDX quote, an AMD SEV-SNP report; for a GPU, the GPU's own
+   report alongside) whose report data contains that nonce and the
+   environment's ephemeral public key.
+3. **The requester checks, on its own device:** the vendor's signature
+   chain up to the vendor's root; the TCB level against revocation (a
+   vulnerable firmware level fails); the measurement against the
+   accepted list for that workload and version; the nonce; and that the
+   ephemeral key is the one inside the report.
+4. **The pool authority may publish** accepted measurements and minimum
+   TCB levels in its signed policy, as a convenience. It is never the one
+   that verifies: the requester's device does (rule 3), so a compromised
+   authority can't vouch for a bad worker.
 
-### Mode C: TEE (optional, later)
+Open: verifying vendor certificate chains and revocation lists offline
+from Linux and iPhone, and whether NVIDIA's GPU attestation can be
+checked locally or needs NVIDIA's service (which would tell NVIDIA a
+check happened; to be decided before C2).
 
-Attested enclaves (Intel TDX, AMD SEV-SNP) where a worker has one, used as
-extra assurance or speed. Mostly servers, rarely laptops, and confidential
-GPU support is limited to a few data-centre cards. Not built before A and
-B are proven.
+## Encryption and key release
 
-## The output policy
+- The requester makes a **fresh data key per task attempt**. Inputs are
+  encrypted with it before leaving the requester's device.
+- The data key is **released only after attestation passes**, sealed
+  (HPKE, which relay-core already uses) to the ephemeral public key from
+  the verified report. Without a passing attestation the worker holds
+  only ciphertext.
+- Inside the environment, outputs, intermediate files and the receipt are
+  sealed to the requester's key before they leave.
+- Keys never go into `relay.db`, logs or a backup; on the requester they
+  live in the platform's secret store (Keychain on iPhone; on Linux a 0600
+  file, as `device.key` is today).
+- A new attempt is a new attestation and a new key; a released key is
+  never reused.
 
-Every confidential task carries what its result may reveal and to whom:
-recipient (the owner only, by default), largest output size, and whether
-the worker may learn anything from the result (never, by default).
-Cryptography can't stop an owner from asking for a result that discloses
-its input, so the policy is explicit and shown before submitting.
+## When confidential execution is unavailable or fails
 
-## Built from what exists
-
-| Need | From | Note |
-|---|---|---|
-| Identity, trust, grants | `trust.rs`, `capability.rs`; `work:` grants (W1) | A confidential capability is granted like any other |
-| Discovery | `forge-relay/work/1` catalog (W1) | Descriptors carry their profile; later the scheme and parameter sets too |
-| Task record, journal, no reruns | W2 (`work_tasks`, `work_events`) | The privacy section lives in the task body |
-| Moving ciphertext | iroh-blobs, as task inputs and outputs | Ciphertexts and evaluation keys are large; the outbox already moves big blobs resumably |
-| Signed receipts | The device's iroh key (Ed25519), which already proves who is who on every connection | A stored receipt is signed with it, so it can be checked after the connection is gone |
-| MPC workers talking to each other | A new protocol on the same iroh endpoint, or MP-SPDZ's own sockets carried over iroh the way `relay web` already carries a loopback port (`web.rs`) | Never its own open ports or transport (the 2026-11-21 constraint) |
-| The owner's keys | The iPhone Keychain, as for the device key (#348); on Linux a file in Relay's data directory (0600), as `device.key` is today | Headless Linux has no OS secret store by default; an encrypted file needs a passphrase. C0's open question |
-
-**Not** taken from Reuben's list yet: separate tables for profiles,
-capabilities, disclosure policies and verification records. A task's
-privacy section, policy and receipt fit in its body, as W2 keeps the rest;
-one table, `work_crypto_sessions`, comes when MPC (C4) needs session
-state across restarts. Keys and shares never go into `relay.db`.
-
-## Libraries, honestly
-
-Relay owns orchestration, permissions, lifecycle and policy, and never
-its own cryptography.
-
-| | Candidate | What C0 must check |
-|---|---|---|
-| FHE | OpenFHE (C++, BSD-2) | It is C++: a Rust worker needs a binding (an early `openfhe` crate exists) or a separate worker process. Cross-compiling it for iOS through xtool is unknown |
-| FHE, Rust | tfhe-rs (Zama) | Native Rust and TFHE only; its licence allows non-commercial use, and commercial use needs a patent licence from Zama, which matters for a product Reuben may sell |
-| FHE, owner on iPhone | Apple's swift-homomorphic-encryption (BFV, Apache-2.0) | Swift, iOS and Linux. Its ciphertexts aren't OpenFHE's, so owner and worker would need the same library |
-| MPC | MP-SPDZ | Research software; its own docs warn against assuming a production security review. It runs its own TCP between parties (to be carried over iroh) |
-
-So the first prototypes stay **out of the Relay app**: a spike crate or
-binary beside `examples/relay/spike`, so a C++ dependency never enters the
-iPhone build until C0's numbers justify it.
-
-## What it costs: the feasibility questions C0 answers
-
-Measured on Reuben's own machines (the laptop's CPU, the GTX 1060 box's
-CPU), CPU only:
-
-1. **Time:** an encrypted sum, a dot product of 1,024 values, and a cosine
-   similarity against 1,000 stored vectors (CKKS), against the same in
-   plaintext.
-2. **Size:** ciphertext per input, evaluation keys (rotation keys can run
-   to hundreds of MB), and the result. That decides whether keys are made
-   per task (Reuben's rule, safest) or per owner and worker for a short
-   period (much less to send), which is a trade-off to decide on numbers.
-3. **Memory** at 128-bit security, which decides which devices may
-   advertise a confidential capability at all.
-4. **Owner side on the iPhone:** whether encrypting and decrypting there is
-   practical, or the phone hands the owner's role to one of the person's
-   own computers (which is then trusted with the plaintext, as it is
-   today).
-
-AI is a limit to state plainly: encrypted inference of a 4B to 8B
-language model on ordinary laptops isn't practical. Feasible first
-experiments are small: encrypted vector similarity (private search over
-your own embeddings), scoring and classification, small neural networks,
-each checked against a plaintext baseline.
-
-## Non-negotiable rules (each becomes a test)
-
-| Rule | Test |
+| Case | What happens |
 |---|---|
-| No plaintext fallback | A task asking for Homomorphic to a Standard-only worker is refused, not run |
-| No owner keys on workers | The worker's disk and memory dump hold no secret key (searched for by its bytes) |
-| No sensitive logs | Logs, journal and crash reports hold counts and states only (already Relay's rule 5) |
-| No plaintext crash dumps | Core dumps off for the worker process |
-| No unrestricted execution | Only built-in workloads by name and version; no shell, scripts or uploaded programs |
-| No implicit output release | Only the owner decrypts; the result never goes anywhere else |
-| No silent downgrade | A weaker profile needs a new task from the owner |
-| No share co-location | Two shares of one computation never go to one owner's devices (C4) |
-| No endless sessions | Abandoned tasks and sessions expire (Workshop's deadlines and 30 days) |
-| No unverifiable claims | Each task records which properties it actually got |
+| No device offers the tier | The task can't be submitted. The app offers: wait, run it locally (Tier 0, which is never a downgrade), or cancel. It never offers a lower tier as a button on that task |
+| Attestation fails (bad signature, revoked TCB, wrong measurement, stale nonce) | No key is released; `attestation_failed` is journalled; the task goes back to the requester to choose another verified worker, run locally, or cancel. The failing device isn't offered for Tier 2 until it attests again |
+| The environment crashes or the device leaves mid-run | W2's ordinary failure rules; a retry is a new attempt with a new attestation and key |
+| A receipt reports a lower tier, or no attestation digest | The result is refused and discarded unread; the task is marked failed |
+| A vendor vulnerability is published | Accepted TCB levels move up (in the authority's policy, and in the app's defaults); devices below them stop qualifying |
 
-Attacks to try: reading the worker's memory and files; capturing traffic;
-replaying a task; returning corrupted or substituted ciphertext; running a
-different computation; dropping out of an MPC session; two MPC workers
-colluding; cancelling mid-run; the owner restarting; one task reaching
-another's artifacts; collecting a result after revocation; malformed
-ciphertext and oversized keys sent to parsers.
+## Tier 3: cryptographic computation (research)
+
+The material from the first version of C0, now a research track:
+
+- **FHE:** the requester encrypts, the worker evaluates an approved
+  computation on ciphertext, the requester decrypts. Computations must be
+  written in a scheme's operations (CKKS for approximate vectors, BFV/BGV
+  for exact integers, TFHE for boolean and lookup functions), so only a
+  short catalogue of built-in workloads, never uploaded programs.
+- **MPC:** shares to at least three **independent trust domains** (three
+  devices of one person are one domain; Relay knows who a device belongs
+  to), collusion threshold stated per task, malicious-secure where the
+  cost allows.
+- **Libraries, honestly:** OpenFHE (C++, BSD-2; Rust binding or a separate
+  worker process; iOS cross-compiling unknown); tfhe-rs (Rust, TFHE only;
+  commercial use needs a patent licence from Zama); Apple's
+  swift-homomorphic-encryption (BFV, Apache-2.0; ciphertexts not
+  compatible with OpenFHE); MP-SPDZ (research software, its own sockets to
+  be carried over iroh). Prototypes stay out of the Relay app, in a spike
+  beside `examples/relay/spike`.
+- **Questions to measure on Reuben's machines:** time for an encrypted
+  sum, a 1,024-value dot product and cosine similarity against 1,000
+  vectors; ciphertext and evaluation-key sizes; memory at 128-bit
+  security; whether the iPhone can encrypt and decrypt practically.
+- **A limit to state plainly:** encrypted inference of a 4B to 8B language
+  model on ordinary laptops isn't practical. First experiments are small:
+  encrypted similarity search over your own embeddings, scoring, small
+  classifiers.
+
+## Acceptance tests
+
+Each must pass before the tier it covers is offered; the Tier 2 ones
+before C1 ends.
+
+| Test | Expected |
+|---|---|
+| A Tier 2 task, only Tier 1 workers available | Not submitted; offered wait, local, or cancel; never a Tier 1 run |
+| A worker alters the task's tier in its stored record | Signature check fails; the task is refused |
+| A worker returns a receipt saying Tier 1 for a Tier 2 task | The result is discarded unread; the task fails |
+| A device claims Tier 2 with no attestation, a replayed one, or another task's nonce | No key released |
+| An attestation with a revoked TCB level or an unknown measurement | No key released; `attestation_failed` journalled |
+| A Tier 2 run, then the host's disk, logs, journal and crash folder searched for the input's bytes and the data key | Neither found |
+| A Tier 2 task on a host whose GPU isn't in confidential mode | Runs CPU-only or not at all; never on the plain GPU |
+| A retry after a crash | New attestation, new key; the old key is never accepted |
+| The pool authority's policy lists a bad measurement | The requester still refuses it if it isn't in the requester's own accepted list |
+| Both approval screens | Show the tier and what the contributor can and can't see |
+| Tier 1 task's temp files and logs | Inherit Tier 1 (W2's per-task folder, removed with the task) |
 
 ## Roadmap
 
-A separate experimental track; it doesn't delay Relay's device, identity
-and delivery work, or Workshop's W1 to W3.
+C0 to C3 are a separate track. P1 to P5 build Tiers 0 and 1 and wait on
+nothing here.
 
 | Stage | Work | Exit |
 |---|---|---|
-| **C0** | This specification; benchmarks of the four questions above; library and licence choice | Numbers on Reuben's machines, and a written choice of library and first workload |
-| C1 | Standalone FHE prototype (spike, not the app): encrypt on device A, compute on B, decrypt on A, compare with plaintext | Two Linux devices; B never holds the secret key |
-| C2 | Into Workshop: the Homomorphic profile on a real capability, the task lifecycle, ciphertext as blobs | Confidential tasks managed like any other, needing W2 and W3 first |
-| C3 | Hardening: signed receipts, task binding, malformed input, limits, no-fallback tests | The rules table above, all as tests |
-| C4 | MPC prototype (MP-SPDZ behind an adapter, over iroh), three parties | A three-device computation; dropout and collusion tested |
-| C5 | Privacy-aware choice of device (with Workshop W7) | Only devices meeting the profile are offered |
-| C6 | Research: function privacy, verifiable computation, threshold FHE, GPU acceleration, optional TEE | Written findings |
-
-## The first end-to-end test (end of C1)
-
-Two of the person's Linux devices, treated as if neither trusts the other.
-
-1. A makes a numeric input and encrypts it (the chosen library).
-2. A sends the computation's name and version, the ciphertext and the
-   evaluation keys to B.
-3. B computes and returns ciphertext with a receipt signed by its device
-   key.
-4. A checks the receipt, decrypts, and compares with the plaintext result.
-
-Passes when: B never had the secret key; B's disk holds no plaintext
-input; a capture of the traffic shows none (it is iroh-encrypted anyway,
-so the capture is taken inside B's process); B's logs hold no values; a
-flipped byte in the returned ciphertext is detected; restarting either
-side loses or duplicates nothing (after C2, through W2's journal).
+| **C0** | This specification: tiers, threat model, protocol, attestation, key release, failure handling, tests | Agreed by Reuben; documentation only |
+| C1 | Confidential CPU execution: one built-in workload in an attested TDX or SEV-SNP environment, the attestation and key-release flow, the tests above | Passes on real confidential hardware. None of Reuben's machines has a TEE today, so C1 needs a confidential VM or a server with one; which is his call |
+| C2 | Confidential GPU inference: investigation of GPUs with a confidential mode and attesting them with the CPU environment | A written finding. The GTX 1060 has no confidential mode; this means data-centre GPUs |
+| C3 | Cryptographic computation research (Tier 3): the FHE and MPC questions above | Written findings and numbers |
 
 ## Not building
 
-A marketplace or payments; encrypted shell or encrypted virtual machines;
-distributed GPU memory; splitting a language model across other people's
-machines; our own cryptography; a promise that every task is invisible to
-everyone; a required TEE.
+A marketplace or payments; encrypted shells or virtual machines that run
+arbitrary code; uploaded programs at any tier; distributed GPU memory;
+splitting a language model across other people's machines; our own
+cryptography; trusting a pool authority's word instead of verifying
+attestation; any "private" label that doesn't name its tier.
 
 ## Open questions
 
-- Owner keys on headless Linux: a passphrase-protected file, or the
-  owner role only on devices with a secret store.
-- Per-task keys against the size of evaluation keys (answered by C0's
-  numbers).
-- Which first workload is worth having for its own sake: encrypted
-  similarity search over your own notes' embeddings is the current
-  favourite.
+- C1's hardware: a cloud confidential VM, a rented server, or a machine of
+  Reuben's own with TDX or SEV-SNP.
+- Offline checking of vendor certificate chains and revocation on iPhone
+  and Linux.
+- GPU attestation without telling the vendor each check (before C2).
+- Whether a Tier 2 donor needs its own `tier2` donate grant from the pool
+  authority, beyond its offer, when P5 admits outside contributors.
