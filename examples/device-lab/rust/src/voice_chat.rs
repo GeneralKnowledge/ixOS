@@ -552,16 +552,14 @@ pub fn voice_turn_decision(heard: String, silence_ms: u32, speaking_ms: u32) -> 
 #[uniffi::export]
 pub fn voice_is_barge_in(heard: String, being_said: String) -> bool {
     let said: std::collections::HashSet<String> = words(&being_said).into_iter().collect();
-    // The voice reads "12:30" as "twelve thirty": when the reply has
-    // numbers, number words heard are its own voice too.
-    let has_numbers = being_said.chars().any(|c| c.is_ascii_digit());
+    // The voice reads "12:30" as "twelve thirty": the words for the numbers
+    // the reply wrote as digits are its own voice too (only those numbers,
+    // so "wait a second" still counts).
+    let spoken = spoken_numbers(&being_said);
     words(&heard)
         .iter()
-        .filter(|w| !said.contains(*w))
-        .filter(|w| {
-            !(has_numbers
-                && (NUMBER_WORDS.contains(&w.as_str()) || w.chars().all(|c| c.is_ascii_digit())))
-        })
+        .filter(|w| !said.contains(*w) && !spoken.contains(w.as_str()))
+        .filter(|w| !(!spoken.is_empty() && w.chars().all(|c| c.is_ascii_digit())))
         .count()
         >= 2
 }
@@ -591,10 +589,8 @@ fn fit_utterance(heard: String, context_tokens: u32) -> String {
     format!("… {}", tail.trim())
 }
 
-/// Words a recogniser may write for numbers the reply wrote as digits.
-const NUMBER_WORDS: &[&str] = &[
+const ONES: [&str; 20] = [
     "zero",
-    "oh",
     "one",
     "two",
     "three",
@@ -614,35 +610,129 @@ const NUMBER_WORDS: &[&str] = &[
     "seventeen",
     "eighteen",
     "nineteen",
-    "twenty",
-    "thirty",
-    "forty",
-    "fifty",
-    "sixty",
-    "seventy",
-    "eighty",
-    "ninety",
-    "hundred",
-    "thousand",
-    "million",
-    "billion",
-    "point",
-    "percent",
-    "per",
-    "cent",
-    "and",
-    "a",
-    "half",
-    "quarter",
-    "first",
-    "second",
-    "third",
-    "fourth",
-    "fifth",
-    "o'clock",
-    "am",
-    "pm",
 ];
+const TENS: [&str; 10] = [
+    "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+];
+
+/// Words a recogniser may write for the numbers `text` wrote as digits:
+/// each number spelled out ("2026": "two thousand twenty six"), read in
+/// pairs ("twenty twenty six"), digit by digit ("oh", "four"), as an
+/// ordinal when written "4th", and the words that go with numbers
+/// ("point", "percent", "o'clock").
+fn spoken_numbers(text: &str) -> std::collections::HashSet<&'static str> {
+    let mut out = std::collections::HashSet::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        let run: String = chars[start..i].iter().collect();
+        for d in run.chars() {
+            out.insert(ONES[d.to_digit(10).unwrap_or(0) as usize]);
+        }
+        out.insert("oh");
+        if let Ok(n) = run.parse::<u64>() {
+            spell(n, &mut out);
+            if run.len() == 4 {
+                spell(n / 100, &mut out);
+                spell(n % 100, &mut out);
+            }
+            let suffix: String = chars[i..].iter().take(2).collect::<String>().to_lowercase();
+            if ["st", "nd", "rd", "th"].contains(&suffix.as_str()) {
+                if let Some(ordinal) = ordinal(n % 100) {
+                    out.insert(ordinal);
+                }
+            }
+        }
+        for word in [
+            "point", "percent", "per", "cent", "o'clock", "am", "pm", "and",
+        ] {
+            out.insert(word);
+        }
+    }
+    out
+}
+
+/// `n` in English words, into `out` (up to the billions).
+fn spell(n: u64, out: &mut std::collections::HashSet<&'static str>) {
+    for (size, name) in [
+        (1_000_000_000, "billion"),
+        (1_000_000, "million"),
+        (1_000, "thousand"),
+    ] {
+        if n >= size {
+            spell(n / size % 1000, out);
+            out.insert(name);
+        }
+    }
+    let n = n % 1000;
+    if n >= 100 {
+        out.insert(ONES[(n / 100) as usize]);
+        out.insert("hundred");
+    }
+    let n = n % 100;
+    if n < 20 {
+        if n > 0 || out.is_empty() {
+            out.insert(ONES[n as usize]);
+        }
+    } else {
+        out.insert(TENS[(n / 10) as usize]);
+        if !n.is_multiple_of(10) {
+            out.insert(ONES[(n % 10) as usize]);
+        }
+    }
+}
+
+/// The ordinal word ending `n` (below 100): "fourth", "twenty-first" ends
+/// in "first".
+fn ordinal(n: u64) -> Option<&'static str> {
+    const ORDINALS: [&str; 20] = [
+        "zeroth",
+        "first",
+        "second",
+        "third",
+        "fourth",
+        "fifth",
+        "sixth",
+        "seventh",
+        "eighth",
+        "ninth",
+        "tenth",
+        "eleventh",
+        "twelfth",
+        "thirteenth",
+        "fourteenth",
+        "fifteenth",
+        "sixteenth",
+        "seventeenth",
+        "eighteenth",
+        "nineteenth",
+    ];
+    const TENTHS: [&str; 10] = [
+        "",
+        "",
+        "twentieth",
+        "thirtieth",
+        "fortieth",
+        "fiftieth",
+        "sixtieth",
+        "seventieth",
+        "eightieth",
+        "ninetieth",
+    ];
+    match n {
+        0..=19 => Some(ORDINALS[n as usize]),
+        _ if n.is_multiple_of(10) => Some(TENTHS[(n / 10) as usize]),
+        _ => Some(ORDINALS[(n % 10) as usize]),
+    }
+}
 
 /// Lower-case words, apostrophes kept.
 fn words(text: &str) -> Vec<String> {
@@ -1181,6 +1271,16 @@ mod tests {
             said.into()
         ));
         assert!(voice_is_barge_in("hang on what".into(), said.into()));
+        // Only the reply's own numbers are its voice.
+        assert!(voice_is_barge_in("wait a second".into(), said.into()));
+        assert!(!voice_is_barge_in(
+            "twenty twenty six on the 4th".into(),
+            "It opens in 2026 on the 4th.".into()
+        ));
+        assert!(!voice_is_barge_in(
+            "two thousand and twenty six fourth".into(),
+            "It opens in 2026 on the 4th.".into()
+        ));
     }
 
     #[test]
