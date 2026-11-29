@@ -61,7 +61,8 @@ fn main() {
     );
 
     // A plain WAV holds at most 4 GiB of sound; stop there.
-    let most = (u32::MAX as u64 - 36) / 2;
+    // Whole frames only, so the data stays a multiple of the block size.
+    let most = (u32::MAX as u64 - 36) / 2 / channels_out as u64 * channels_out as u64;
     let wanted = (minutes * 60.0 * rate as f64) as u64 * channels_out as u64;
     if wanted > most {
         eprintln!("only the first 4 GiB fit in a WAV file; writing that much");

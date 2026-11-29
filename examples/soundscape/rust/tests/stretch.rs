@@ -149,16 +149,20 @@ fn turning_loop_on_after_the_last_block_starts_again() {
     let stretcher = Stretcher::seeded(RATE, 1, settings(1.0, StretchMethod::Single), 11);
     stretcher.append(tone(440.0, 0.5, 1, 0.5));
     stretcher.finish_input();
-    // Play right through, stopping before asking past the end.
-    let mut last = stretcher.next_block();
-    for _ in 0..40 {
-        let block = stretcher.next_block();
-        if block.state == StretchState::Ended {
-            break;
-        }
-        last = block;
+    // A twin with the same seed counts the Playing blocks, so the real
+    // one stops on its last Playing block without asking for the Ended
+    // one: Loop is turned on while the stretch hasn't ended yet.
+    let twin = Stretcher::seeded(RATE, 1, settings(1.0, StretchMethod::Single), 11);
+    twin.append(tone(440.0, 0.5, 1, 0.5));
+    twin.finish_input();
+    let mut playing = 0;
+    while twin.next_block().state == StretchState::Playing {
+        playing += 1;
+        assert!(playing < 40);
     }
-    assert_eq!(last.state, StretchState::Playing);
+    for _ in 0..playing {
+        assert_eq!(stretcher.next_block().state, StretchState::Playing);
+    }
     let mut looping = stretcher.settings();
     looping.loop_at_end = true;
     stretcher.set_settings(looping);
@@ -167,7 +171,12 @@ fn turning_loop_on_after_the_last_block_starts_again() {
 
 #[test]
 fn a_new_texture_carries_on_from_what_was_heard() {
-    let stretcher = Stretcher::seeded(RATE, 1, settings(2.0, StretchMethod::Bands), 12);
+    // A 1.5 s window lays 16,384 frames a step, so half a step is still
+    // queued after the first block when the texture changes.
+    let stretcher = Stretcher::seeded(RATE, 1, settings(2.0, StretchMethod::Single), 12);
+    let mut first_settings = stretcher.settings();
+    first_settings.window_seconds = 1.5;
+    stretcher.set_settings(first_settings);
     stretcher.append(tone(440.0, 4.0, 1, 0.5));
     stretcher.finish_input();
     let first = stretcher.next_block();
@@ -177,9 +186,16 @@ fn a_new_texture_carries_on_from_what_was_heard() {
     let next = stretcher.next_block();
     // One block of 8,192 frames at 2× is 4,096 frames of song.
     let heard = 8192.0 / 2.0 / RATE as f64;
-    assert!(first.song_seconds <= heard + 0.2);
     assert!(
-        (next.song_seconds - heard).abs() < 0.2,
+        (first.song_seconds - heard).abs() < 0.05,
+        "{}",
+        first.song_seconds
+    );
+    // The second block carries on from there: two blocks heard. Starting
+    // the new texture where the old one's next window was would put it
+    // about 0.09 s further on.
+    assert!(
+        (next.song_seconds - 2.0 * heard).abs() < 0.05,
         "{}",
         next.song_seconds
     );
@@ -264,4 +280,27 @@ fn renders_quickly() {
     let made = out[0].len() as f64 / RATE as f64;
     eprintln!("rendered {made:.1} s of sound in {took:.2} s");
     assert!(took < made * 4.0, "{took} s to render {made} s");
+}
+
+#[test]
+fn a_new_factor_keeps_the_place_in_the_song() {
+    // Sound queued at 2× still counts at 2× after a change to 8×.
+    let stretcher = Stretcher::seeded(RATE, 1, settings(2.0, StretchMethod::Single), 13);
+    let mut start = stretcher.settings();
+    start.window_seconds = 6.0;
+    stretcher.set_settings(start);
+    stretcher.append(tone(440.0, 8.0, 1, 0.5));
+    stretcher.finish_input();
+    stretcher.next_block();
+    let mut faster = stretcher.settings();
+    faster.factor = 8.0;
+    stretcher.set_settings(faster);
+    let second = stretcher.next_block();
+    // Both blocks came from the queue rendered at 2×.
+    let heard = 2.0 * 8192.0 / 2.0 / RATE as f64;
+    assert!(
+        (second.song_seconds - heard).abs() < 0.05,
+        "{}",
+        second.song_seconds
+    );
 }
