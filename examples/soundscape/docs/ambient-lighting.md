@@ -32,8 +32,8 @@ Each card's play button is an illuminated control: tapping it turns it on (lit o
 holding it lights it one level up again. Nothing plays.
 
 It is SwiftUI only. All five treatments are gradients over and behind native glass; none needed Metal at Levels 1
-and 2. Light colours come from `LightingPalette` (`Sources/AppHost/AmbientLighting.swift`, Foundation only and
-tested on Linux in `AmbientLightingTests`); the drawing is `Sources/AppHost/LightingLab.swift`.
+and 2. Light colours come from `LightingPalette` (`Sources/AppHost/AmbientLighting.swift`, Foundation only, with
+`AmbientLightingTests` written but not yet run); the drawing is `Sources/AppHost/LightingLab.swift`.
 
 ### Colour from the artwork
 
@@ -67,7 +67,7 @@ outline carries the shape.
 
 ### Phone checks (Device Lab)
 
-The Swift is not compiled yet; the first combined build is the first compile.
+Compiled for iOS in the combined Device Lab build (809bb3e3, 29 November); not yet run on a phone.
 
 1. Library › ••• › Lighting Lab opens; with a song playing, Now Playing is chosen and its light matches the cover.
 2. Blue Hour: the edge reads blue and the glow purple, at Level 1 faint enough to look like good glass, not an
@@ -117,7 +117,7 @@ Artwork(song)
 |---|---|---|
 | Current artwork | `.ambientLightSource`, or the controller told the song | The palette (`LightingPalette.from(rgba:)`) |
 | Active visual scene | The Experience's scene, which brings its own palette | The palette, while the Experience is open |
-| Audio energy | Rust's signal layer (`visual_signals`, stage 3 of [visual-engine.md](visual-engine.md)), eased as the Experience eases it | Glow strength, at Levels 2 and 3 only; Level 1 never reacts to sound |
+| Audio energy | Rust's signal layer (`visual_signals`, stage 3 of `visual-engine.md` in PR #493), eased as the Experience eases it | Glow strength, at Levels 2 and 3 only; Level 1 never reacts to sound |
 | Interaction | The control itself (`isPressed`, selected) | That control's level, locally |
 | App theme | Appearance and accessibility settings | Light deeper on light screens; Reduce Motion, Reduce Transparency, Increase Contrast as above |
 | Playback state | The player | Transitions: a new song eases the light over about a second; paused dims it slightly |
