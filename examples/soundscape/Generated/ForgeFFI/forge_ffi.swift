@@ -10872,6 +10872,12 @@ public struct StretchBlock: Equatable, Hashable {
      * Where in the original song the stretch is, in seconds.
      */
     public var songSeconds: Double
+    /**
+     * How loud each frequency band is in this block, lowest first (one
+     * entry for PaulStretch), as root-mean-square level, for visuals to
+     * follow. Empty unless `state` is `Playing`.
+     */
+    public var bandLevels: [Float]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -10882,10 +10888,16 @@ public struct StretchBlock: Equatable, Hashable {
          */samples: [Float], 
         /**
          * Where in the original song the stretch is, in seconds.
-         */songSeconds: Double) {
+         */songSeconds: Double, 
+        /**
+         * How loud each frequency band is in this block, lowest first (one
+         * entry for PaulStretch), as root-mean-square level, for visuals to
+         * follow. Empty unless `state` is `Playing`.
+         */bandLevels: [Float]) {
         self.state = state
         self.samples = samples
         self.songSeconds = songSeconds
+        self.bandLevels = bandLevels
     }
 
     
@@ -10906,7 +10918,8 @@ public struct FfiConverterTypeStretchBlock: FfiConverterRustBuffer {
             try StretchBlock(
                 state: FfiConverterTypeStretchState.read(from: &buf), 
                 samples: FfiConverterSequenceFloat.read(from: &buf), 
-                songSeconds: FfiConverterDouble.read(from: &buf)
+                songSeconds: FfiConverterDouble.read(from: &buf), 
+                bandLevels: FfiConverterSequenceFloat.read(from: &buf)
         )
     }
 
@@ -10914,6 +10927,7 @@ public struct FfiConverterTypeStretchBlock: FfiConverterRustBuffer {
         FfiConverterTypeStretchState.write(value.state, into: &buf)
         FfiConverterSequenceFloat.write(value.samples, into: &buf)
         FfiConverterDouble.write(value.songSeconds, into: &buf)
+        FfiConverterSequenceFloat.write(value.bandLevels, into: &buf)
     }
 }
 

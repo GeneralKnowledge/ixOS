@@ -202,7 +202,7 @@ struct ListenView: View {
             .environment(live)
             .environment(liveModel)
             .sheet(isPresented: $showingBeats) {
-                BeatsView().environment(beats)
+                BeatsView().environment(beats).environment(stretch)
             }
             .sheet(isPresented: $editingServer) {
                 ServerSheet(model: model)

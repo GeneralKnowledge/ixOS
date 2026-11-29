@@ -207,6 +207,34 @@ fn a_new_texture_carries_on_from_what_was_heard() {
 }
 
 #[test]
+fn band_levels_follow_where_the_sound_is() {
+    // A low tone lights the low bands, a high one the high bands.
+    let level = |hz: f64| {
+        let stretcher = Stretcher::seeded(RATE, 1, settings(4.0, StretchMethod::Bands), 13);
+        stretcher.append(tone(hz, 2.0, 1, 0.5));
+        stretcher.finish_input();
+        let mut last = Vec::new();
+        for _ in 0..10 {
+            last = stretcher.next_block().band_levels;
+        }
+        last
+    };
+    let low = level(100.0);
+    let high = level(8000.0);
+    assert_eq!(low.len(), stretcher_bands());
+    let loudest = |levels: &[f32]| {
+        (0..levels.len())
+            .max_by(|&a, &b| levels[a].total_cmp(&levels[b]))
+            .unwrap()
+    };
+    assert!(loudest(&low) < loudest(&high), "{low:?} {high:?}");
+}
+
+fn stretcher_bands() -> usize {
+    Stretcher::seeded(RATE, 1, settings(4.0, StretchMethod::Bands), 0).band_count() as usize
+}
+
+#[test]
 fn never_clips() {
     // A full-scale square wave piles up far louder than 1 once its
     // phases are scattered; the limiter keeps it under.

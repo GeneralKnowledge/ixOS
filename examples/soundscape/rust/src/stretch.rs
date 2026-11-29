@@ -226,6 +226,10 @@ pub struct StretchBlock {
     pub samples: Vec<f32>,
     /// Where in the original song the stretch is, in seconds.
     pub song_seconds: f64,
+    /// How loud each frequency band is in this block, lowest first (one
+    /// entry for PaulStretch), as root-mean-square level, for visuals to
+    /// follow. Empty unless `state` is `Playing`.
+    pub band_levels: Vec<f32>,
 }
 
 /// Renders one song stretched, a block at a time. Thread-safe: the app
@@ -494,6 +498,7 @@ impl Engine {
             state,
             samples: Vec::new(),
             song_seconds: self.song_seconds(),
+            band_levels: Vec::new(),
         }
     }
 
@@ -530,21 +535,27 @@ impl Engine {
         };
         let channels = self.channels;
         let mut mixed = vec![0.0f64; frames * channels];
+        let mut band_levels = Vec::with_capacity(self.bands.len());
         for band in &mut self.bands {
+            let mut power = 0.0;
             let queued = band.ready[0].len();
             if queued > 0 {
                 band.ready_source -= band.ready_source * frames.min(queued) as f64 / queued as f64;
             }
             for (channel, ready) in band.ready.iter_mut().enumerate() {
                 for i in 0..frames {
-                    mixed[i * channels + channel] += ready.pop_front().unwrap_or(0.0);
+                    let sample = ready.pop_front().unwrap_or(0.0);
+                    power += sample * sample;
+                    mixed[i * channels + channel] += sample;
                 }
             }
+            band_levels.push((power / (frames * channels).max(1) as f64).sqrt() as f32);
         }
         StretchBlock {
             state: StretchState::Playing,
             samples: self.limit(&mixed),
             song_seconds: self.song_seconds(),
+            band_levels,
         }
     }
 

@@ -8,7 +8,9 @@ import SwiftUI
 /// pulses. They play on their own or under whatever else is playing.
 struct BeatsView: View {
     @Environment(BeatsPlayer.self) private var beats
+    @Environment(StretchPlayer.self) private var stretch
     @Environment(\.dismiss) private var dismiss
+    @State private var experiencing = false
 
     private let bases = beatBaseTones()
     private let speeds = beatSpeeds()
@@ -25,6 +27,12 @@ struct BeatsView: View {
                               systemImage: beats.isOn ? "stop.fill" : "play.fill")
                     }
                     .accessibilityIdentifier("beats.playStop")
+                    Button {
+                        experiencing = true
+                    } label: {
+                        Label("Experience", systemImage: "sparkles")
+                    }
+                    .accessibilityIdentifier("beats.experience")
                 } footer: {
                     Text("Use headphones: each ear hears its own tone.")
                 }
@@ -71,6 +79,9 @@ struct BeatsView: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .fullScreenCover(isPresented: $experiencing) {
+            ExperienceView().environment(stretch).environment(beats)
+        }
     }
 
     private func hz(_ value: Double) -> String {

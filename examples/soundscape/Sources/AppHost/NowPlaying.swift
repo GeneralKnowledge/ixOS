@@ -94,10 +94,11 @@ struct NowPlayingView: View {
             if let current = player.current {
                 StretchView(song: current, songSeconds: player.duration, music: player, live: live)
                     .environment(stretch)
+                    .environment(beats)
             }
         }
         .sheet(isPresented: $showingBeats) {
-            BeatsView().environment(beats)
+            BeatsView().environment(beats).environment(stretch)
         }
         .sheet(isPresented: $addingToPlaylist) {
             if let trackId = player.current?.trackId {
