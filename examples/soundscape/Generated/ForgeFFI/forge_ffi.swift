@@ -5279,8 +5279,8 @@ public protocol StretcherProtocol: AnyObject, Sendable {
     func nextBlock()  -> StretchBlock
     
     /**
-     * Moves to `song_seconds` into the original song. The sound already
-     * rendered fades into the new place rather than cutting.
+     * Moves to `song_seconds` into the original song: the next block is
+     * from there, with the windows still being laid fading out under it.
      */
     func seek(songSeconds: Double) 
     
@@ -5431,8 +5431,8 @@ open func nextBlock() -> StretchBlock  {
 }
     
     /**
-     * Moves to `song_seconds` into the original song. The sound already
-     * rendered fades into the new place rather than cutting.
+     * Moves to `song_seconds` into the original song: the next block is
+     * from there, with the windows still being laid fading out under it.
      */
 open func seek(songSeconds: Double)  {try! rustCall() {
         uniffiCallStatus in
@@ -10872,6 +10872,12 @@ public struct StretchBlock: Equatable, Hashable {
      * Where in the original song the stretch is, in seconds.
      */
     public var songSeconds: Double
+    /**
+     * How loud each frequency band is in this block, lowest first (one
+     * entry for PaulStretch), as root-mean-square level, for visuals to
+     * follow. Empty unless `state` is `Playing`.
+     */
+    public var bandLevels: [Float]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -10882,10 +10888,16 @@ public struct StretchBlock: Equatable, Hashable {
          */samples: [Float], 
         /**
          * Where in the original song the stretch is, in seconds.
-         */songSeconds: Double) {
+         */songSeconds: Double, 
+        /**
+         * How loud each frequency band is in this block, lowest first (one
+         * entry for PaulStretch), as root-mean-square level, for visuals to
+         * follow. Empty unless `state` is `Playing`.
+         */bandLevels: [Float]) {
         self.state = state
         self.samples = samples
         self.songSeconds = songSeconds
+        self.bandLevels = bandLevels
     }
 
     
@@ -10906,7 +10918,8 @@ public struct FfiConverterTypeStretchBlock: FfiConverterRustBuffer {
             try StretchBlock(
                 state: FfiConverterTypeStretchState.read(from: &buf), 
                 samples: FfiConverterSequenceFloat.read(from: &buf), 
-                songSeconds: FfiConverterDouble.read(from: &buf)
+                songSeconds: FfiConverterDouble.read(from: &buf), 
+                bandLevels: FfiConverterSequenceFloat.read(from: &buf)
         )
     }
 
@@ -10914,6 +10927,7 @@ public struct FfiConverterTypeStretchBlock: FfiConverterRustBuffer {
         FfiConverterTypeStretchState.write(value.state, into: &buf)
         FfiConverterSequenceFloat.write(value.samples, into: &buf)
         FfiConverterDouble.write(value.songSeconds, into: &buf)
+        FfiConverterSequenceFloat.write(value.bandLevels, into: &buf)
     }
 }
 
@@ -17578,7 +17592,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_soundscape_core_checksum_method_stretcher_next_block() != 11973) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_soundscape_core_checksum_method_stretcher_seek() != 58356) {
+    if (uniffi_soundscape_core_checksum_method_stretcher_seek() != 65500) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_method_stretcher_set_settings() != 21650) {

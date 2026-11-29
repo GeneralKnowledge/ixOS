@@ -14,7 +14,9 @@ struct StretchView: View {
     let music: TakePlayer
     let live: LivePlayer
     @Environment(StretchPlayer.self) private var stretch
+    @Environment(BeatsPlayer.self) private var beats
     @Environment(\.dismiss) private var dismiss
+    @State private var experiencing = false
     /// Where the position slider is while it is dragged.
     @State private var dragging: Double?
 
@@ -99,6 +101,9 @@ struct StretchView: View {
             }
         }
         .presentationDetents([.large])
+        .fullScreenCover(isPresented: $experiencing) {
+            ExperienceView().environment(stretch).environment(beats)
+        }
     }
 
     /// Play, pause and stop, and where the stretch is in the song.
@@ -159,6 +164,12 @@ struct StretchView: View {
                 .accessibilityIdentifier("stretch.stop")
             }
             .labelStyle(.titleAndIcon)
+            Button {
+                experiencing = true
+            } label: {
+                Label("Experience", systemImage: "sparkles")
+            }
+            .accessibilityIdentifier("stretch.experience")
             if stretch.phase == .ended {
                 Text("The stretch reached the end of the song.")
                     .foregroundStyle(.secondary)

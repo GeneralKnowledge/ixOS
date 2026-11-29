@@ -90,10 +90,20 @@ Ideas he raised the same night; each its own PR once the stretch passes on the p
    Phone checks: (a) with headphones, Play Beats: a soft tone that pulses; (b) change Base Tone and Beat while
    it plays: they glide, no click; (c) start a stretch or a song: beats keep going underneath; (d) Stop Beats
    fades out. Not yet: beats on the lock screen, and picking up again after a call.
-2. **Spatial.** Each NessStretch band placed in its own direction around the listener, drifting slowly (the bass
+2. **Experience** (built, the PR after Beats; Reuben 29 November: "an entire experience"). Full-screen live
+   visuals moved by the sound, opened from Stretch or Beats › Experience. Four scenes: Spiral (golden-angle
+   Fibonacci phyllotaxis), Flower (Flower of Life with Metatron's Cube), Mandala (twelve-fold kaleidoscope, a
+   ring per band), Tree (five fractal trees). Rust's `StretchBlock.band_levels` gives each band's level for
+   the block playing, so bass moves the centre and highs the rim; with Beats on, scenes breathe at the beat.
+   SwiftUI `Canvas` at 30 fps (no Metal shaders: they don't compile on Linux); the screen stays awake. Tap to
+   hide the controls. Later: pixel fractals (Julia, Mandelbrot) rendered in Rust, and saving a video with
+   `AVAssetWriter`.
+   Phone checks: (e) start a stretch, open Experience: each scene moves with the sound and changes smoothly
+   between scenes; (f) with Beats on, the picture pulses at the beat; (g) the phone doesn't lock while it shows.
+3. **Spatial.** Each NessStretch band placed in its own direction around the listener, drifting slowly (the bass
    centred, the high bands circling). For true direction on headphones, the bands go through Apple's
    `AVAudioEnvironmentNode` (HRTF; head tracking with AirPods) rather than our own spatialiser.
-3. **Tune to 432.** A retune of about −32 cents (432/440) on any stretch, with Apple's `AVAudioUnitTimePitch`.
+4. **Tune to 432.** A retune of about −32 cents (432/440) on any stretch, with Apple's `AVAudioUnitTimePitch`.
 
 Also later: keep the last settings across launches (Rust settings, like speed), and show a stretch in the
 mini-player.
