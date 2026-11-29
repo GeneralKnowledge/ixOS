@@ -137,6 +137,7 @@ struct VoiceChatView: View {
                             .lineLimit(2)
                     } icon: {
                         Image(systemName: taskSymbol(task.status))
+                            .accessibilityLabel(taskStateName(task.status))
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -168,6 +169,17 @@ struct VoiceChatView: View {
         case .stopped: "Stopped"
         case .discarded: "Dropped"
         case .blocked: "Needs your answer"
+        }
+    }
+
+    private func taskStateName(_ status: TaskStatus) -> String {
+        switch status {
+        case .ready: "To do"
+        case .running: "Running"
+        case .verifying: "Checking"
+        case .completed: "Passed"
+        case .failed: "Failed"
+        case .stopped: "Stopped"
         }
     }
 
