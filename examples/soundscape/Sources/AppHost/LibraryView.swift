@@ -354,11 +354,8 @@ struct TrackRow: View {
                                     .accessibilityLabel("Favourite")
                             }
                             DownloadBadge(model: model, track: track)
-                            if isCurrent && player.isPlaying {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.tint)
-                                    .accessibilityLabel("Playing")
+                            if isCurrent {
+                                PlayingMark(playing: player.isPlaying)
                             }
                         }
                         Text(subtitle)

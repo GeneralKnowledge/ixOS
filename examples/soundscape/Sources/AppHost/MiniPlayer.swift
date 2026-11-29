@@ -111,6 +111,12 @@ struct MiniPlayer: View {
             }
             .buttonStyle(.plain)
             .disabled(player.current == nil)
+            // Swipe the song sideways to change it, or up to open the player.
+            .skipSwipe(enabled: player.current != nil && !player.isComparing && player.switching == nil,
+                       hasNext: player.hasNext, hasPrevious: player.hasPrevious,
+                       next: { player.next() },
+                       previous: { player.previous(restartFirst: false) },
+                       up: open)
             .accessibilityLabel(player.current.map { "Now Playing: \($0.song)" } ?? "Not Playing")
             .accessibilityHint(player.current == nil ? "" : "Opens the player")
             .accessibilityIdentifier("nowPlaying.open")

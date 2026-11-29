@@ -38,7 +38,8 @@ struct NowPlayingView: View {
 
     var body: some View {
         ZStack {
-            NowPlayingBackground(palette: palette, current: player.current)
+            NowPlayingBackground(palette: palette,
+                                 cover: player.current.map { NowPlayingBackground.Cover(id: $0.id, title: $0.song, url: $0.artworkUrl) })
             if let current = player.current {
                 VStack(spacing: 0) {
                     grabber
@@ -110,6 +111,7 @@ struct NowPlayingView: View {
             }
         }
         .forgeFeedback(model.feedback)
+        .forgeFeedback(player.feedback)
     }
 
     // MARK: Parts
@@ -159,6 +161,12 @@ struct NowPlayingView: View {
                 .animation(SoundscapeMotion.spring(reduced: reduceMotion), value: playing)
                 .forgeAnimation(.standard, value: current.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                // Swipe the cover for the next song or the one before.
+                .skipSwipe(enabled: !player.isComparing && player.switching == nil,
+                           hasNext: player.hasNext, hasPrevious: player.hasPrevious,
+                           next: { player.next() },
+                           previous: { player.previous(restartFirst: false) })
         }
         .padding(.vertical, 20)
         .accessibilityHidden(true)
@@ -576,17 +584,24 @@ struct NowPlayingView: View {
 
 /// The player's backdrop: the artwork's colours top to bottom, the artwork
 /// itself blurred very large over them, and a darker foot so the controls
-/// always read.
-private struct NowPlayingBackground: View {
+/// always read. Live radio's player uses it too, from the station's logo.
+struct NowPlayingBackground: View {
+    /// The picture the colours come from.
+    struct Cover: Equatable {
+        let id: String
+        let title: String
+        let url: String?
+    }
+
     let palette: ArtworkPalette
-    let current: TakePlayer.Loaded?
+    let cover: Cover?
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [palette.top.color, palette.bottom.color], startPoint: .top, endPoint: .bottom)
-            if let current, current.artworkUrl != nil {
+            if let current = cover, current.url != nil {
                 GeometryReader { proxy in
-                    Artwork(title: current.song, url: current.artworkUrl, size: max(proxy.size.height, 1))
+                    Artwork(title: current.title, url: current.url, size: max(proxy.size.height, 1))
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .blur(radius: 80)
                         // Fainter over a bright cover, so text keeps 4.5:1
@@ -609,6 +624,10 @@ private struct NowPlayingBackground: View {
 private struct NowPlayingScrubber: View {
     let player: TakePlayer
     @State private var dragging: Double?
+    @State private var released = 0
+    /// The right-hand time shows the song's length instead of the time
+    /// left; tapping it flips between the two, and the choice is kept.
+    @AppStorage("soundscape.nowPlaying.showsLength") private var showsLength = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var duration: Double { max(player.duration, 1) }
@@ -643,7 +662,10 @@ private struct NowPlayingScrubber: View {
                             }
                         }
                         .onEnded { _ in
-                            if let to = dragging { player.seek(to: to) }
+                            if let to = dragging {
+                                player.seek(to: to)
+                                released += 1
+                            }
                             withForgeAnimation(.quick, reduceMotion: reduceMotion) { dragging = nil }
                         }
                 )
@@ -652,12 +674,27 @@ private struct NowPlayingScrubber: View {
             HStack {
                 Text(TakeFormat.time(shown))
                 Spacer()
-                Text("-" + TakeFormat.time(max(player.duration - shown, 0)))
+                Button {
+                    withForgeAnimation(.quick, reduceMotion: reduceMotion) { showsLength.toggle() }
+                } label: {
+                    Text(showsLength
+                         ? TakeFormat.time(player.duration)
+                         : "-" + TakeFormat.time(max(player.duration - shown, 0)))
+                        .contentTransition(.numericText())
+                        .padding(.vertical, 6)
+                        .padding(.leading, 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -6)
+                .accessibilityIdentifier("nowPlayingSheet.timeFlip")
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.white.opacity(dragging == nil ? 0.6 : 0.9))
             .accessibilityHidden(true)
         }
+        // Letting go of the position taps once, where the song now is.
+        .sensoryFeedback(.impact(weight: .light), trigger: released)
         .accessibilityElement()
         .accessibilityLabel("Position")
         .accessibilityValue("\(TakeFormat.time(shown)) of \(TakeFormat.time(player.duration))")
@@ -805,7 +842,7 @@ private struct QueueSheet: View {
                 if let current = player.current {
                     Section("Playing") {
                         QueueRow(title: current.song, subtitle: current.artist ?? current.label,
-                                 artworkUrl: current.artworkUrl, playing: player.isPlaying)
+                                 artworkUrl: current.artworkUrl, mark: player.isPlaying)
                     }
                 }
                 Section(player.upcoming.isEmpty ? "Nothing Up Next" : "Up Next") {
@@ -814,7 +851,7 @@ private struct QueueSheet: View {
                             player.jump(to: entry.position)
                         } label: {
                             QueueRow(title: entry.track.title, subtitle: entry.track.artist,
-                                     artworkUrl: entry.track.artworkUrl, playing: false)
+                                     artworkUrl: entry.track.artworkUrl, mark: nil)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("upNext.song")
@@ -882,7 +919,9 @@ private struct QueueRow: View {
     let title: String
     let subtitle: String
     let artworkUrl: String?
-    let playing: Bool
+    /// The song playing carries the playing mark: moving while it plays,
+    /// still while paused. Nil for the songs after it.
+    let mark: Bool?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -892,11 +931,8 @@ private struct QueueRow: View {
                 Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if playing {
-                Image(systemName: "waveform")
-                    .symbolEffect(.variableColor.iterative, options: .repeating)
-                    .foregroundStyle(.tint)
-                    .accessibilityLabel("Playing")
+            if let mark {
+                PlayingMark(playing: mark)
             }
         }
         .contentShape(Rectangle())

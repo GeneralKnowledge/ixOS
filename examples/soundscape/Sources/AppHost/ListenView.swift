@@ -213,6 +213,11 @@ struct ListenView: View {
             .environment(live)
             .environment(liveModel)
             .environment(lighting)
+            // The player's own taps: songs added to Up Next, the sleep timer.
+            // Now Playing plays them itself while it covers the screen.
+            .sensoryFeedback(trigger: player.feedback) { _, new in
+                showingNowPlaying ? nil : new.kind?.sensoryFeedback
+            }
             // One light for the whole app, eased from song to song: a live
             // station's while one is on, else the song's.
             .task(id: lightSource) {

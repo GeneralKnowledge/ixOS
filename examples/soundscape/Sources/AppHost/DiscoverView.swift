@@ -360,11 +360,8 @@ struct CatalogueRow: View {
                             Text(track.title)
                                 .foregroundStyle(isCurrent ? Color.accentColor : .primary)
                                 .lineLimit(1)
-                            if isCurrent && player.isPlaying {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.tint)
-                                    .accessibilityLabel("Playing")
+                            if isCurrent {
+                                PlayingMark(playing: player.isPlaying)
                             }
                         }
                         Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)

@@ -307,6 +307,43 @@ Done without the phone:
 Needs the phone: VoiceOver reading order on Now Playing and Listen, the largest sizes on every screen,
 and light and dark mode.
 
+## Small details, first batch (Reuben, 2026-11-29)
+
+Picked from a shortlist of small touches (items 1, 2, 3, 5, 7, 11 and 12). SwiftUI only; Rust, AVPlayer and
+the queue are unchanged.
+
+- **Swipe the artwork to skip.** On Now Playing, the cover follows a sideways drag: left for the next song,
+  right for the one before (always the song before, not back to the start, unlike the button). Against an
+  edge with no song beyond it stretches a quarter as far and springs back. Off during an A/B comparison and
+  while a song loads. Pulling down still closes the player. A skip taps lightly (`SkipSwipe` in
+  `PlayerGestures.swift`).
+- **Swipe the mini-player.** The same swipe on the mini-player's artwork and title; a flick up opens Now
+  Playing. The buttons stay the way to do it with VoiceOver.
+- **Tap the time to flip it.** The right-hand time under the scrubber switches between the time left and the
+  song's length; the choice is kept (`soundscape.nowPlaying.showsLength`).
+- **A moving playing mark.** The song playing carries three bars in Library, Discover and Up Next: moving
+  while it plays, resting low while paused, still under Reduce Motion (`PlayingMark`). Before, the mark
+  disappeared when paused.
+- **Haptics where nothing else answers.** Play Next and Add to Queue tap success; setting or turning off the
+  sleep timer taps selection (`TakePlayer.feedback`, played with `ForgeFeedback`); letting go of the
+  scrubber and a swipe skip tap lightly. Like, favourites and saves already had theirs.
+- **Live radio over its station's colours.** The live player takes its backdrop from the station's logo the
+  way songs take theirs from the cover (`NowPlayingBackground`, shared), always dark with white text, so its
+  lit glass buttons and logo glow read as they do in Now Playing. No new cards or glass.
+
+Phone checks (about 5 minutes, Device Lab):
+
+1. Now Playing: swipe the cover left, then right: next song, then the one before. At the last song of a
+   queue with repeat off, a swipe left stretches and springs back. Pull down still closes the player.
+2. Mini-player: swipe the song left and right to change it; flick up to open Now Playing; a tap still opens it.
+3. Tap the time on the right under the scrubber: it flips between "-1:42" and the length; close and reopen
+   the player and it stays as you left it.
+4. Library and Discover: the playing song shows moving bars; pause and they rest; Up Next shows the same.
+5. Haptics: Play Next on a song, set a 15-minute sleep timer, let go of the scrubber, swipe a skip: each
+   taps once.
+6. Live radio: open a station with a colourful logo: the player is dark over the logo's colours; text
+   reads clearly; play/stop and save still glow.
+
 ## Milestones
 
 | Step | What | State |
@@ -321,6 +358,7 @@ and light and dark mode.
 | S6 | Native finish, first pass (below); the rest needs the phone | In this PR |
 | R1 | Radio (above): station mixer in Rust, Like and Dislike, Hear Nonstop Music on Listen, continuous queue | In this PR |
 | R2 | Radio: cache songs ahead (downloadable rights only); live open radio (Radio Browser) | Next |
+| D1 | Small details, first batch (above) | Built, Swift not compiled yet |
 
 ## Phone checks (next combined Device Lab sitting, about 10 minutes)
 
