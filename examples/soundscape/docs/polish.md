@@ -164,6 +164,27 @@ the lighting) with its alternative, so S8 to S12 add rows rather than rediscover
    doesn't bounce.
 4. Turn on Reduce Motion and repeat 1 and 3: changes happen with no movement.
 
+## S8: Now Playing refinement
+
+Built after #517 and #523 passed on the phone (Reuben, 2026-11-29). The aim is that listening feels alive, not
+more controls.
+
+- **The background breathes.** The blurred cover drifts very slowly (a few per cent off centre, a few degrees
+  turned, slightly larger and smaller, on periods of about a minute that don't line up), only while music
+  plays. Pausing holds it where it is and playing carries on from there. It never moves under Reduce Motion or
+  Low Power Mode, and it redraws at most 30 times a second. Live radio's player gets the same. The cover behind
+  now also cross-fades with the song on `songChange` (before, it swapped).
+- **Lyrics hand-off finished.** The cover already shrank into the lyrics header; now the title and the heart
+  and More move with it (`matchedGeometryEffect`), and the lyrics rise 24 pt into the space it leaves. Under
+  Reduce Motion it all changes at once, as before.
+- **Long titles: a restrained glide, decided.** A title too long for its space waits 3 s, glides to its end at
+  30 pt/s, rests 2 s, eases back, then waits 12 s before doing it again (`MarqueeText`). Only in Now Playing,
+  only while the song plays; edges fade where the text runs under. Truncated as before when paused, under
+  Reduce Motion, and in the mini-player and lists. VoiceOver hears the whole title. Reason: Apple Music does
+  the same, and a truncated title in the one place you look at the song hides the thing you want to know.
+- **Tap a lyric line to jump** already works for timed lyrics (`LyricsScroll`); S8 only checks it on the phone.
+- Files: `NowPlaying.swift`, `LiveRadioViews.swift`, `SoundscapeStyle.swift`. No Rust changes.
+
 ## S8 to S13, in outline
 
 Order and gates (Reuben, 2026-11-29 18:15):

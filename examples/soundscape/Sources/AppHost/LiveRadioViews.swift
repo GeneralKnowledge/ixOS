@@ -433,7 +433,8 @@ struct LiveNowPlayingView: View {
                 .scrollContentBackground(.hidden)
                 .background {
                     NowPlayingBackground(palette: palette,
-                                         cover: NowPlayingBackground.Cover(id: station.uuid, title: station.name, url: station.artworkUrl))
+                                         cover: NowPlayingBackground.Cover(id: station.uuid, title: station.name, url: station.artworkUrl),
+                                         moving: player.isPlaying)
                 }
                 .toolbarBackground(.hidden, for: .navigationBar)
                 .task(id: station.uuid) {

@@ -303,4 +303,85 @@ extension View {
     }
 }
 
+/// One line of text that, when it is too long for its space, shows the
+/// rest by gliding once to its end, resting, and easing back, then waits
+/// a while before doing it again (S8). It only moves while `active` (the
+/// song playing); otherwise, and under Reduce Motion, it is truncated as
+/// usual. VoiceOver always hears the whole text.
+struct MarqueeText: View {
+    let text: String
+    var active = true
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+    @State private var shift: CGFloat = 0
+
+    /// Points a second: slow enough to read as it goes.
+    private static let speed: CGFloat = 30
+    private static let fade: CGFloat = 16
+
+    private var overflow: CGFloat { max(textWidth - boxWidth, 0) }
+    private var moves: Bool { active && !reduceMotion && overflow > 1 }
+
+    var body: some View {
+        // The truncated line sets the height (with Dynamic Type) and is
+        // what shows when nothing moves.
+        Text(text)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(moves ? 0 : 1)
+            .overlay(alignment: .leading) {
+                if moves {
+                    Text(text)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .offset(x: shift)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .mask(edgeFade)
+                }
+            }
+            .background(alignment: .leading) {
+                // Measures the whole line without showing it.
+                Text(text)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boxWidth = $0 }
+            .clipped()
+            .accessibilityElement()
+            .accessibilityLabel(text)
+            .task(id: "\(text)|\(moves)|\(Int(overflow))") { await glide() }
+    }
+
+    /// Fades the edge the text runs under: the trailing one at rest, both
+    /// while it glides.
+    private var edgeFade: some View {
+        HStack(spacing: 0) {
+            LinearGradient(colors: [shift < 0 ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing)
+                .frame(width: Self.fade)
+            Rectangle()
+            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: Self.fade)
+        }
+    }
+
+    private func glide() async {
+        shift = 0
+        guard moves else { return }
+        let distance = overflow + Self.fade
+        let duration = Double(distance / Self.speed)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            withAnimation(.linear(duration: duration)) { shift = -distance }
+            try? await Task.sleep(for: .seconds(duration + 2))
+            guard !Task.isCancelled else { return }
+            withAnimation(ForgeMotion.standard.animation) { shift = 0 }
+            try? await Task.sleep(for: .seconds(12))
+        }
+    }
+}
 #endif

@@ -39,7 +39,8 @@ struct NowPlayingView: View {
     var body: some View {
         ZStack {
             NowPlayingBackground(palette: palette,
-                                 cover: player.current.map { NowPlayingBackground.Cover(id: $0.id, title: $0.song, url: $0.artworkUrl) })
+                                 cover: player.current.map { NowPlayingBackground.Cover(id: $0.id, title: $0.song, url: $0.artworkUrl) },
+                                 moving: player.isPlaying)
             if let current = player.current {
                 VStack(spacing: 0) {
                     grabber
@@ -48,6 +49,9 @@ struct NowPlayingView: View {
                             .padding(.top, 8)
                         LyricsScroll(lyrics: lyrics, player: player, sung: .white, edge: 0)
                             .mask(fadeEdges)
+                            // The words rise into the space the cover leaves
+                            // as it shrinks into the header (S8).
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 24)))
                     } else {
                         bigArtwork(current)
                         titleRow(current)
@@ -178,8 +182,10 @@ struct NowPlayingView: View {
             Artwork(title: current.song, url: current.artworkUrl, size: 56)
                 .matchedGeometryEffect(id: "artwork", in: artworkSpace)
             titles(current, font: .headline)
+                .matchedGeometryEffect(id: "titles", in: artworkSpace, anchor: .leading)
             Spacer(minLength: 0)
             titleActions(current)
+                .matchedGeometryEffect(id: "titleActions", in: artworkSpace, anchor: .trailing)
         }
         .padding(.bottom, 8)
     }
@@ -187,8 +193,10 @@ struct NowPlayingView: View {
     private func titleRow(_ current: TakePlayer.Loaded) -> some View {
         HStack(alignment: .center, spacing: 12) {
             titles(current, font: .title3.bold())
+                .matchedGeometryEffect(id: "titles", in: artworkSpace, anchor: .leading)
             Spacer(minLength: 0)
             titleActions(current)
+                .matchedGeometryEffect(id: "titleActions", in: artworkSpace, anchor: .trailing)
         }
     }
 
@@ -212,10 +220,11 @@ struct NowPlayingView: View {
 
     private func titleText(_ current: TakePlayer.Loaded, font: Font) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(player.isComparing ? "Comparing · \(player.active == .a ? "A" : "B")" : current.song)
+            // A long title glides to show the rest while the song plays.
+            MarqueeText(text: player.isComparing ? "Comparing · \(player.active == .a ? "A" : "B")" : current.song,
+                        active: player.isPlaying)
                 .font(font)
                 .foregroundStyle(.white)
-                .lineLimit(1)
             Text(subtitle(current))
                 .font(font == .headline ? .subheadline : .title3)
                 .foregroundStyle(.white.opacity(ArtworkPalette.secondaryTextOpacity))
@@ -232,17 +241,21 @@ struct NowPlayingView: View {
             .nonEmpty ?? current.label
     }
 
-    @ViewBuilder private func titleActions(_ current: TakePlayer.Loaded) -> some View {
-        if let trackId = current.trackId, !player.isComparing {
-            FavouriteButton(model: model, id: trackId, identifier: "nowPlayingSheet.favourite",
-                            queued: player.currentQueued)
-                .labelStyle(.iconOnly)
-                .tint(.white)
-                .font(.title3)
-                .frame(width: 36, height: 36)
-                .nowPlayingCircle()
+    /// The heart and More, as one piece so they move together between the
+    /// cover's row and the lyrics header.
+    private func titleActions(_ current: TakePlayer.Loaded) -> some View {
+        HStack(spacing: 12) {
+            if let trackId = current.trackId, !player.isComparing {
+                FavouriteButton(model: model, id: trackId, identifier: "nowPlayingSheet.favourite",
+                                queued: player.currentQueued)
+                    .labelStyle(.iconOnly)
+                    .tint(.white)
+                    .font(.title3)
+                    .frame(width: 36, height: 36)
+                    .nowPlayingCircle()
+            }
+            moreMenu(current)
         }
-        moreMenu(current)
     }
 
     // MARK: Go to Album, Go to Artist
@@ -597,26 +610,73 @@ struct NowPlayingBackground: View {
 
     let palette: ArtworkPalette
     let cover: Cover?
+    /// Music is playing: the blurred cover drifts, very slowly (S8). It
+    /// rests where it is when paused, and never moves under Reduce Motion
+    /// or Low Power Mode.
+    var moving = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// When the drift started, less any time it spent resting, so a pause
+    /// holds it in place and playing again carries on from there.
+    @State private var driftStart = Date()
+    @State private var heldAt: TimeInterval = 0
+
+    private var drifts: Bool {
+        moving && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [palette.top.color, palette.bottom.color], startPoint: .top, endPoint: .bottom)
             if let current = cover, current.url != nil {
                 GeometryReader { proxy in
-                    Artwork(title: current.title, url: current.url, size: max(proxy.size.height, 1))
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .blur(radius: 80)
-                        // Fainter over a bright cover, so text keeps 4.5:1
-                        // over the composite (ArtworkPalette.fitted).
-                        .opacity(palette.artworkOpacity)
+                    // 30 frames a second is plenty for something this slow.
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !drifts)) { context in
+                        let t = drifts ? context.date.timeIntervalSince(driftStart) : heldAt
+                        Artwork(title: current.title, url: current.url, size: max(proxy.size.height, 1))
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .blur(radius: 80)
+                            // Fainter over a bright cover, so text keeps 4.5:1
+                            // over the composite (ArtworkPalette.fitted).
+                            .opacity(palette.artworkOpacity)
+                            .modifier(Drift(t: t, size: proxy.size))
+                    }
                 }
+                .clipped()
                 .id(current.id)
                 .transition(.opacity)
             }
             LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .center, endPoint: .bottom)
         }
+        // The cover behind changes with the song, on the same timing.
+        .animation(SoundscapeMotion.songChange, value: cover?.id)
         .ignoresSafeArea()
         .accessibilityHidden(true)
+        .onChange(of: drifts) { _, now in
+            if now {
+                driftStart = Date().addingTimeInterval(-heldAt)
+            } else {
+                heldAt = Date().timeIntervalSince(driftStart)
+            }
+        }
+    }
+
+    /// Where the cover sits `t` seconds into its drift: a few per cent
+    /// off centre, a few degrees turned and a little larger or smaller, on
+    /// slow periods that don't line up (about a minute each), so it never
+    /// visibly repeats. Always enlarged enough that no edge shows.
+    private struct Drift: ViewModifier {
+        let t: TimeInterval
+        let size: CGSize
+
+        func body(content: Content) -> some View {
+            let turn = 2 * Double.pi
+            content
+                .scaleEffect(1.22 + 0.04 * sin(t * turn / 53))
+                .rotationEffect(.degrees(4 * sin(t * turn / 71)))
+                .offset(x: 0.04 * size.width * sin(t * turn / 47),
+                        y: 0.03 * size.height * cos(t * turn / 61))
+        }
     }
 }
 
