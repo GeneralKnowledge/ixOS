@@ -1489,6 +1489,11 @@ RustBuffer uniffi_soundscape_core_fn_func_queue_current(RustBuffer queue, RustCa
 RustBuffer uniffi_soundscape_core_fn_func_queue_jump(RustBuffer queue, uint32_t position, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_QUEUE_MOVE
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_QUEUE_MOVE
+RustBuffer uniffi_soundscape_core_fn_func_queue_move(RustBuffer queue, uint32_t from, uint32_t to, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_QUEUE_PUT_BACK
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_QUEUE_PUT_BACK
 RustBuffer uniffi_soundscape_core_fn_func_queue_put_back(RustBuffer queue, uint32_t index, uint32_t position, RustCallStatus *_Nonnull out_status
@@ -1990,6 +1995,12 @@ uint16_t uniffi_soundscape_core_checksum_func_queue_current(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_QUEUE_JUMP
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_QUEUE_JUMP
 uint16_t uniffi_soundscape_core_checksum_func_queue_jump(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_QUEUE_MOVE
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_QUEUE_MOVE
+uint16_t uniffi_soundscape_core_checksum_func_queue_move(void
     
 );
 #endif
