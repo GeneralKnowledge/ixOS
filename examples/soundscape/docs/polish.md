@@ -205,6 +205,30 @@ Reuben (2026-11-29): S9 together with S8, as its own PR.
   transition for little gain, against "native first".
 - Files: `MiniPlayer.swift`, `NowPlaying.swift`. No Rust changes.
 
+## S10a: The artist as a place
+
+Reuben (2026-11-29 20:11): S10 onwards, as much as possible at once. This is the artist half of S10; the
+navigation half is its own PR.
+
+- **Hero.** An artist's page (library and Jamendo alike, `ArtistHero`) opens on their picture edge to edge,
+  340 pt tall (scaled with text size), with their name large and white over a darker foot, and the summary
+  ("12 songs · 3 albums", or "On Jamendo since 2014") under it. Before: a 200 pt circle centred over the name.
+  With no picture, the coloured stand-in fills the hero. VoiceOver hears one heading: name and summary.
+- **Play first.** Play is filled (`.borderedProminent`), Shuffle and Start Station stay outlined, on artist and
+  album pages alike, so the one thing most people came for is the obvious one.
+- Then the music, as before: Top Songs, albums, more on Jamendo, similar artists.
+- Files: `AlbumArtistPages.swift`, `JamendoPages.swift`, `ListenView.swift` (`Artwork` gains square corners for
+  edge-to-edge use). No Rust changes.
+
+Phone checks (about 3 minutes, Device Lab, dark mode):
+
+1. Open an artist from Library > Artists: their picture runs edge to edge under the bar with the name large
+   over its foot; text reads clearly over a pale picture too. An artist with no picture shows the coloured
+   stand-in, not a blank.
+2. Open an artist from a Jamendo song (Now Playing > Go to Artist): the same hero, "On Jamendo since …".
+3. Play is filled and Shuffle outlined, on the artist and on an album; both start playing.
+4. VoiceOver on the hero: one element, "<name>, <summary>", heading.
+
 ## S8 to S13, in outline
 
 Order and gates (Reuben, 2026-11-29 18:15):

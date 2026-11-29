@@ -937,13 +937,15 @@ struct Artwork: View {
     var url: String? = nil
     let size: CGFloat
     var circle = false
+    /// Square corners, for a picture that runs to the screen's edges.
+    var square = false
 
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         // The coloured initial is Soundscape's own stand-in (its look), in
         // ForgeUI's thumbnail frame.
-        ForgeThumbnail(width: size, shape: circle ? .circle : .rounded) {
+        ForgeThumbnail(width: size, shape: circle ? .circle : (square ? .square : .rounded)) {
             if let url, let link = URL(string: url) {
                 ForgeRemoteImage(url: link, maxPixels: ForgeImages.pixels(size, scale: displayScale)) { image in
                     image.resizable().scaledToFill()
