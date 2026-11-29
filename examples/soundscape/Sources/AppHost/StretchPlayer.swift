@@ -157,7 +157,9 @@ final class StretchPlayer {
             feed.resume()
             phase = .playing
         case .ended:
+            // seek refreshes the lock screen itself when it restarts.
             seek(to: 0)
+            return
         default:
             return
         }
@@ -311,6 +313,9 @@ final class StretchFeed: @unchecked Sendable {
     private var round = 0
     private var finished = false
     private var retrying = false
+    /// Set by `end()`: the engine may already be stopped, so nothing
+    /// queued after it may play the node.
+    private var ended = false
 
     init(stretcher: Stretcher, node: AVAudioPlayerNode, format: AVAudioFormat,
          tell: @escaping @Sendable (News) -> Void) {
@@ -329,6 +334,7 @@ final class StretchFeed: @unchecked Sendable {
     /// feed's queue, in the order they were asked.
     func restart(at seconds: Double, playing: Bool) {
         queue.async {
+            guard !self.ended else { return }
             self.round += 1
             self.node.stop()
             self.queued = 0
@@ -336,7 +342,7 @@ final class StretchFeed: @unchecked Sendable {
             self.finished = false
             self.stretcher.seek(songSeconds: seconds)
             self.topUp()
-            if playing { self.node.play() }
+            if playing { self.play() }
         }
     }
 
@@ -346,7 +352,8 @@ final class StretchFeed: @unchecked Sendable {
 
     func resume() {
         queue.async {
-            self.node.play()
+            guard !self.ended else { return }
+            self.play()
             self.topUp()
         }
     }
@@ -355,8 +362,16 @@ final class StretchFeed: @unchecked Sendable {
         queue.async {
             self.round += 1
             self.finished = true
+            self.ended = true
             self.node.stop()
         }
+    }
+
+    /// Plays the node unless the stretch has ended or the engine has
+    /// stopped: `AVAudioPlayerNode.play()` on a stopped engine traps.
+    private func play() {
+        guard !ended, node.engine?.isRunning == true else { return }
+        node.play()
     }
 
     private func topUp() {
