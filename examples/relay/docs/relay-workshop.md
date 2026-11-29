@@ -297,7 +297,12 @@ report), so for it the guarantee is exact. Workers with outside effects
 `started{attempt}`, `progress{done,total}` (coalesced: at most one row per
 10 s per task), `finished{outcome}`, `result_queued`, `result_delivered`,
 `cancel_requested`, `cancelled`, `interrupted`, `expired`,
-`retry{attempt}`, `purged`. Each event has a time and, where it applies,
+`retry{attempt}`, `purged`. The requester journals its own side:
+`submitted`, `delivered` (the outbox's Done), `seen{state}` (what a status
+answer or the result said; an older answer arriving late never moves a
+task back), `cancel_requested`, `expired`, `retry{attempt}`. A task that
+is stopped while running ends with `finished{cancelled}`; `cancelled`
+alone is for one that never started. Each event has a time and, where it applies,
 who caused it. **No content:** no file names beyond what the task already
 holds, no parameters' text, no prompts, no outputs.
 
