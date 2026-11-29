@@ -205,6 +205,70 @@ Reuben (2026-11-29): S9 together with S8, as its own PR.
   transition for little gain, against "native first".
 - Files: `MiniPlayer.swift`, `NowPlaying.swift`. No Rust changes.
 
+## S11: Queue and context
+
+Reuben (2026-11-29): S10 and S11 in parallel; S11 as two PRs, the Rust `queue_move` first, then this one. The
+aim is that handling music feels like a complete music app: what plays next can be arranged, and every song
+and album answers a long press the same way.
+
+- **Drag to reorder Up Next.** In Now Playing's queue sheet, press and hold an Up Next row and drag it; the
+  song plays at the place it is dropped. It is List's own `onMove` without edit mode, so a tap still plays a
+  row, a swipe still removes it (with Undo), and no handles or Edit button are added. The row keeps its
+  long-press menu (Remove, as every list row has, `forgeRowActions`): held still it opens the menu, moved it
+  lifts into the drag, as the system does for a list with both. If the phone shows the two fight, the menu
+  goes and Remove stays on the swipe (listed in `docs/app-parity.toml`), not the other way round. The order
+  is Rust's (`queue_move`): only songs after the one playing move, shuffled or not; turning shuffle on or off
+  afterwards rebuilds the order, as it always did. Rows follow the song, not the place (`QueueEntry.index`), so the
+  dropped row stays where it landed instead of jumping. If the next song was already loaded for a gapless or
+  crossfaded start and still plays next after the move, it stays loaded; otherwise it loads again near the
+  end of the song playing, as after a removal.
+- **Added to Up Next, with Undo.** Play Next and Add to Queue from anywhere outside Now Playing (a song's
+  menu, a row's swipe, a song page's Play Next, an album's menu, a Jamendo release, a take) say so on
+  the app's existing Undo banner: "“Song” will play next" or "Added “Song” to Up Next" (an album by its title,
+  several songs by number). Undo takes those songs back out unless one is playing by then; if a new queue
+  started meanwhile it does nothing. The success tap the player already plays stays the only haptic. Nothing
+  playing yet: the songs start, with no banner (the music says it). Radio topping up the queue never shows it.
+- **Long-press previews.** Song and album artwork tiles (Listen, Discover, the Library album grids, an
+  album's More by the Artist, an artist's albums) lift a larger preview, the artwork at 280 pt with title and
+  artist under it, over their menu (`contextMenu` with `preview`), so the menu plainly acts on that item.
+- **One song menu, one album menu.** Songs already shared `SongMenu` (rows, Discover, tiles, search); Play
+  Next and Add to Queue now go through one path with the banner wherever they appear. Albums gain
+  `AlbumMenu` (Play Next, Add to Queue, Add to Playlist, Download), used by the album page's More, album
+  tiles and album rows (Favourites, Search), which before offered only Download. Not unified, on purpose:
+  Up Next rows (their long press is Remove or the drag, and a song menu there would queue it twice), Now
+  Playing's More (it acts on the song playing, where Play Next means nothing), a take's menu (it queues one
+  take, not the song), and Jamendo releases and artist tiles (a release's songs load only on its page).
+- **Reduce Motion.** No new animation: the lift, the drag and the banner are the system's and ForgeUI's,
+  and the banner already slides only without Reduce Motion (it fades with it).
+- **VoiceOver.** Each Up Next row has Move Up and Move Down actions (absent at the top and bottom), and
+  after one VoiceOver says where the song is now ("Song, 3 of 8 in Up Next"). The banner is announced with
+  "Undo is available"; Undo is `undo.upNext`. Previews are pictures of the tile and add nothing to read.
+- **Dynamic Type.** The preview's title wraps to four lines and its artist to three at accessibility sizes;
+  the banner's message wraps.
+- Files: `NowPlaying.swift`, `TakePlayer.swift`, `ListenModel.swift`, `SongActions.swift`,
+  `SoundscapeStyle.swift`, `ListenHome.swift`, `DiscoverHome.swift`, `LibraryTab.swift`, `LibraryView.swift`,
+  `AlbumArtistPages.swift`, `CollectionView.swift`, `JamendoPages.swift`, `ListenView.swift`; Rust
+  `queue.rs` in the PR before.
+
+### Phone checks (about 8 minutes, Device Lab, dark mode)
+
+1. Play an album of at least six songs and open Up Next. Press and hold the fourth row and drag it to the top:
+   it stays where dropped; press Next: that song plays.
+2. Turn shuffle on, drag the last row to the middle, press Next until it plays: it comes where it was put.
+3. In the last 15 seconds of a song, drag a row that isn't next further down: the next song still starts with
+   no gap (crossfade, if on). Drag a different song to the top in the last seconds: that one plays next.
+4. Tap an Up Next row: it plays (the drag didn't take the tap). Swipe one: Remove still works, with Undo.
+   Press and hold one without moving: the Remove menu opens; press, hold and move: the row drags instead.
+5. On Listen, use Play Next on a Recently Played tile: a banner says “Song” will play next; tap Undo: Up Next
+   no longer has it. Add to Queue from a library row's swipe: the banner says Added; let it go by itself. One
+   tap each time, no second haptic.
+6. Press and hold an album tile on Listen, in Library's albums and on an artist page: a larger cover with title
+   and artist lifts over Play Next, Add to Queue, Add to Playlist, Download. Play Next from it: the album's
+   songs follow the song playing.
+7. With VoiceOver, on an Up Next row swipe up to Move Down, double tap: it says the song's new place. The top
+   row has no Move Up.
+8. At the largest accessibility text size, long-press a song tile: the preview's words wrap, nothing clipped.
+
 ## S8 to S13, in outline
 
 Order and gates (Reuben, 2026-11-29 18:15):

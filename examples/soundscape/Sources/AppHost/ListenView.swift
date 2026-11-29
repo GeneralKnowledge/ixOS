@@ -425,7 +425,7 @@ struct ListenDestination: View {
         case .jamendoArtist(let artist): JamendoArtistView(model: model, player: player, artist: artist)
         case .jamendoRelease(let release, let artist): JamendoReleaseView(model: model, player: player, release: release, artist: artist)
         case .songs: SongsView(model: model, player: player)
-        case .albums: AlbumsView(model: model)
+        case .albums: AlbumsView(model: model, player: player)
         case .artists: ArtistsView(model: model)
         case .duplicates: DuplicatesView(model: model, player: player)
         case .liveCategories(let kind): LiveCategoriesView(kind: kind)
@@ -689,11 +689,11 @@ private struct SongView: View {
                         }
                         .accessibilityIdentifier("take.noteMenu")
                         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                            player.add([model.queue(take, of: song)], next: true)
+                            player.addToUpNext([model.queue(take, of: song)], next: true, model: model)
                         }
                         .accessibilityIdentifier("take.playNext")
                         Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                            player.add([model.queue(take, of: song)], next: false)
+                            player.addToUpNext([model.queue(take, of: song)], next: false, model: model)
                         }
                         .accessibilityIdentifier("take.addToQueue")
                     }

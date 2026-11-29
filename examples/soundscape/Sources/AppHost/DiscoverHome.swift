@@ -112,6 +112,8 @@ struct DiscoverHome: View {
                     .contextMenu {
                         SongMenu(model: model, player: player, song: SongRef(track, model: model),
                                  identifier: "discover.recentSong")
+                    } preview: {
+                        ArtworkPreview(title: track.title, subtitle: track.artist, url: track.artworkUrl)
                     }
                 }
                 VStack(alignment: .leading, spacing: 10) {
@@ -186,6 +188,8 @@ struct DiscoverHome: View {
         .accessibilityIdentifier(identifier)
         .contextMenu {
             SongMenu(model: model, player: player, song: SongRef(track, model: model), identifier: identifier)
+        } preview: {
+            ArtworkPreview(title: track.title, subtitle: track.artist, url: track.artworkUrl)
         }
     }
 

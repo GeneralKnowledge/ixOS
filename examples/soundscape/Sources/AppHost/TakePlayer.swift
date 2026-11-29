@@ -254,15 +254,38 @@ final class TakePlayer {
     }
 
     /// Adds songs right after the one playing (`next`) or at the end; with
-    /// nothing playing, they start.
-    func add(_ tracks: [QueueTrack], next: Bool) {
-        guard !tracks.isEmpty else { return }
+    /// nothing playing, they start. Returns their indexes among the
+    /// queue's songs when they joined a queue (for `takeBack`), nil when
+    /// they started playing instead.
+    @discardableResult
+    func add(_ tracks: [QueueTrack], next: Bool) -> [UInt32]? {
+        guard !tracks.isEmpty else { return nil }
         guard let queue, !isComparing else {
             play(tracks)
-            return
+            return nil
         }
+        let first = UInt32(queue.tracks.count)
         self.queue = queueAdd(queue: queue, tracks: tracks, next: next)
         feedback.play(.success)
+        return Array(first..<first + UInt32(tracks.count))
+    }
+
+    /// Undo for `add`: takes the songs at `indexes` among the queue's songs
+    /// out of the play order again, unless one is playing by now. Only
+    /// while they are still the songs that were added (`trackIds`): a
+    /// queue started since holds other songs at those indexes.
+    func takeBack(indexes: [UInt32], trackIds: [String]) {
+        guard var changed = queue, indexes.count == trackIds.count else { return }
+        for (index, trackId) in zip(indexes, trackIds) {
+            guard changed.tracks.indices.contains(Int(index)),
+                  changed.tracks[Int(index)].trackId == trackId else { return }
+        }
+        let added = Set(indexes)
+        // From the end, so each removal leaves the positions before it be.
+        for position in changed.order.indices.reversed() where added.contains(changed.order[position]) {
+            changed = queueRemove(queue: changed, position: UInt32(position))
+        }
+        queue = changed
     }
 
     /// Loads two takes to compare, A heard first, both from the start.
@@ -529,6 +552,24 @@ final class TakePlayer {
         let index = queue.order[Int(position)]
         self.queue = queueRemove(queue: queue, position: position)
         return index
+    }
+
+    /// Moves the Up Next song at `from` in the play order so it plays at
+    /// `to` (Rust's `queue_move`). A next song already loaded for the
+    /// handover stays loaded while it still plays next, so a drag in a
+    /// song's last seconds keeps the gap (or crossfade) as it was;
+    /// otherwise it is let go (`queue`'s `didSet`) and the new next song
+    /// loads near the end, as after any other change to Up Next.
+    func move(from: UInt32, to: UInt32) {
+        guard let queue, !isComparing else { return }
+        let moved = queueMove(queue: queue, from: from, to: to)
+        guard moved != queue else { return }
+        if let prepared, prepared.from == queue,
+           let after = queueAdvance(queue: moved, byUser: false),
+           queueCurrent(queue: after)?.recording.id == prepared.loaded.id {
+            self.prepared = Prepared(from: moved, to: after, loaded: prepared.loaded)
+        }
+        self.queue = moved
     }
 
     /// Undo for `remove(at:)`: back where it was, or right after the song

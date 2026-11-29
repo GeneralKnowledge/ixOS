@@ -927,7 +927,8 @@ private struct QueueSheet: View {
                     }
                 }
                 Section(player.upcoming.isEmpty ? "Nothing Up Next" : "Up Next") {
-                    ForEach(player.upcoming) { entry in
+                    let upcoming = player.upcoming
+                    ForEach(Array(upcoming.enumerated()), id: \.element.id) { offset, entry in
                         Button {
                             player.jump(to: entry.position)
                         } label: {
@@ -936,18 +937,28 @@ private struct QueueSheet: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("upNext.song")
+                        // Held still, a long press opens this menu; moved,
+                        // it lifts the row into the drag (`onMove`).
                         .forgeRowActions {
                             Button("Remove", systemImage: "minus.circle", role: .destructive) {
-                                if let index = player.remove(at: entry.position) {
-                                    model.banner = .undo(
-                                        "Removed “\(entry.track.title)” from Up Next",
-                                        action: .queue(index: index, position: entry.position),
-                                        identifier: "undo.queue"
-                                    )
-                                }
+                                remove(entry)
                             }
                             .accessibilityIdentifier("upNext.remove")
                         }
+                        .accessibilityActions {
+                            if offset > 0 {
+                                Button("Move Up") { move(offset, to: offset - 1) }
+                            }
+                            if offset + 1 < upcoming.count {
+                                Button("Move Down") { move(offset, to: offset + 1) }
+                            }
+                        }
+                    }
+                    .onMove { source, destination in
+                        // `destination` counts the rows before the move, so
+                        // a row dragged down lands one above it.
+                        guard source.count == 1, let from = source.first else { return }
+                        move(from, to: destination > from ? destination - 1 : destination, announce: false)
                     }
                 }
             }
@@ -978,6 +989,30 @@ private struct QueueSheet: View {
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .soundscapeOverlay()
         .presentationDragIndicator(.visible)
+    }
+
+    /// Moves the Up Next row at `from` to `to` (both rows of Up Next).
+    /// VoiceOver's Move Up and Move Down then say where the song is now; a
+    /// drag needs no words, the row is where it was dropped.
+    private func move(_ from: Int, to: Int, announce: Bool = true) {
+        let upcoming = player.upcoming
+        guard from != to, upcoming.indices.contains(from), upcoming.indices.contains(to) else { return }
+        player.move(from: upcoming[from].position, to: upcoming[to].position)
+        if announce {
+            AccessibilityNotification.Announcement(
+                "\(upcoming[from].track.title), \(to + 1) of \(upcoming.count) in Up Next"
+            ).post()
+        }
+    }
+
+    private func remove(_ entry: QueueEntry) {
+        if let index = player.remove(at: entry.position) {
+            model.banner = .undo(
+                "Removed “\(entry.track.title)” from Up Next",
+                action: .queue(index: index, position: entry.position),
+                identifier: "undo.queue"
+            )
+        }
     }
 
     static func repeatTitle(_ mode: RepeatMode) -> String {

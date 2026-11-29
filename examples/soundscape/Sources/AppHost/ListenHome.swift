@@ -97,6 +97,11 @@ struct ListenHome: View {
                     }
                     .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("listen.album")
+                    .contextMenu {
+                        AlbumMenu(model: model, player: player, album: album, identifier: "listen.album")
+                    } preview: {
+                        ArtworkPreview(title: album.title, subtitle: album.artist, url: album.artworkUrl)
+                    }
                 }
                 Shelf(title: "Favourite Songs", items: collection.favouriteTracks, seeAll: .favourites,
                       identifier: "listen.favourites") { track in
@@ -115,6 +120,8 @@ struct ListenHome: View {
                     .contextMenu {
                         SongMenu(model: model, player: player, song: SongRef(track, model: model),
                                  identifier: "listen.popularSong")
+                    } preview: {
+                        ArtworkPreview(title: track.title, subtitle: track.artist, url: track.artworkUrl)
                     }
                 }
             }
@@ -184,6 +191,8 @@ struct ListenHome: View {
         .accessibilityIdentifier(identifier)
         .contextMenu {
             SongMenu(model: model, player: player, song: SongRef(track, model: model), identifier: identifier)
+        } preview: {
+            ArtworkPreview(title: track.title, subtitle: track.artist, url: track.artworkUrl)
         }
     }
 

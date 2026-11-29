@@ -263,11 +263,11 @@ struct JamendoReleaseView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis.circle") {
                     Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                        player.add(model.queue(tracks), next: true)
+                        player.addToUpNext(model.queue(tracks), next: true, name: release.title, model: model)
                     }
                     .accessibilityIdentifier("jamendoRelease.playNext")
                     Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                        player.add(model.queue(tracks), next: false)
+                        player.addToUpNext(model.queue(tracks), next: false, name: release.title, model: model)
                     }
                     .accessibilityIdentifier("jamendoRelease.addToQueue")
                 }

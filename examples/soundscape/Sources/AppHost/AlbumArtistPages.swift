@@ -160,6 +160,11 @@ struct AlbumView: View {
                     }
                     .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("album.otherAlbum")
+                    .contextMenu {
+                        AlbumMenu(model: model, player: player, album: other, identifier: "album.otherAlbum")
+                    } preview: {
+                        ArtworkPreview(title: other.title, subtitle: other.artist, url: other.artworkUrl)
+                    }
                 }
                 .shelfRow()
             }
@@ -174,19 +179,7 @@ struct AlbumView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis.circle") {
-                    Button("Add to Playlist…", systemImage: "text.badge.plus") {
-                        actions.addToPlaylist(tracks.map(\.id))
-                    }
-                    .accessibilityIdentifier("album.addToPlaylist")
-                    Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                        player.add(model.queue(tracks), next: true)
-                    }
-                    .accessibilityIdentifier("album.playNext")
-                    Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                        player.add(model.queue(tracks), next: false)
-                    }
-                    .accessibilityIdentifier("album.addToQueue")
-                    DownloadMenuItem(model: model, tracks: tracks, identifier: "album.download")
+                    AlbumMenu(model: model, player: player, album: current, identifier: "album")
                     Button("Artwork", systemImage: "photo") { editingArtwork = true }
                         .accessibilityIdentifier("album.artwork")
                 }
@@ -313,6 +306,11 @@ struct ArtistView: View {
                     }
                     .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("artist.album")
+                    .contextMenu {
+                        AlbumMenu(model: model, player: player, album: album, identifier: "artist.album")
+                    } preview: {
+                        ArtworkPreview(title: album.title, subtitle: album.artist, url: album.artworkUrl)
+                    }
                 }
                 .shelfRow()
             }

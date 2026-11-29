@@ -238,9 +238,12 @@ extension View {
     /// the player; the rest to the model.
     func soundscapeBanner(model: ListenModel, player: TakePlayer) -> some View {
         forgeBanner(Bindable(model).banner) { action in
-            if case .queue(let index, let position) = action {
+            switch action {
+            case .queue(let index, let position):
                 player.putBack(index: index, position: position)
-            } else {
+            case .queueAdded(let indexes, let trackIds):
+                player.takeBack(indexes: indexes, trackIds: trackIds)
+            default:
                 Task { await model.undo(action) }
             }
         }
