@@ -62,7 +62,10 @@
 //!
 //! Data lives in `$RELAY_DATA`, else `$XDG_DATA_HOME/forge-relay`, else
 //! `~/.local/share/forge-relay`. Received files are in its `inbox/`, and
-//! what came with a word code in `codes/received/`.
+//! what came with a word code in `codes/received/`. A compute pool
+//! authority's key is kept apart from it, in `$RELAY_AUTHORITY`, else
+//! `$XDG_CONFIG_HOME/forge-relay/authority`, else
+//! `~/.config/forge-relay/authority`.
 //!
 //! Word codes are found the way the app finds them: the sender advertises
 //! `_forgerelay._udp` with mDNS (TXT `n` = the code's number, `id` = its
@@ -125,6 +128,22 @@ fn data_dir() -> PathBuf {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .unwrap_or_else(|| PathBuf::from("."));
     base.join("forge-relay")
+}
+
+/// Where a compute pool authority's key lives: `$RELAY_AUTHORITY`, else
+/// `$XDG_CONFIG_HOME/forge-relay/authority`, else
+/// `~/.config/forge-relay/authority`. Never inside the data folder, so
+/// copying or backing that up never carries the key.
+fn authority_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("RELAY_AUTHORITY") {
+        return dir.into();
+    }
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("forge-relay")
+        .join("authority")
 }
 
 fn open() -> Result<Arc<RelayCore>, RelayError> {
@@ -1349,15 +1368,23 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
     use relay_core::pool::{Roles, Side, Status};
     let id = |who: &str| find_device(core, who).map_or_else(|| who.to_string(), |d| d.endpoint_id);
     let err = |e: relay_core::pool::PoolError| e.to_string();
+    let keys = authority_dir();
+    let keys = keys.as_path();
     let mut out = String::new();
     match rest {
         [what] if what == "create" => {
-            let network = core.pool_create().map_err(err)?;
+            let network = core.pool_create(keys).map_err(err)?;
+            out += "EXPERIMENTAL: the compute pool is being built (P1). Its records and \
+                    commands may change, and nothing is delivered to members yet.\n";
             out += &format!("A new pool, with this device as its authority.\nNetwork id (members pin it): {network}\n");
-            out += "The authority's key is in pool/authority.key in Relay's data folder, readable only by you. \
-                    Keep an offline copy: losing it means making a new network.\n";
+            out += &format!(
+                "Its key is in {}, outside Relay's data folder, readable only by you.\n\
+                 Now make the offline backup: `relay pool backup FILE`, kept off this computer. \
+                 Losing the key and the backup means making a new network.\n",
+                keys.display()
+            );
         }
-        [what] if what == "show" => match core.pool_show().map_err(err)? {
+        [what] if what == "show" => match core.pool_show(keys).map_err(err)? {
             None => out += "This device isn't in a pool. `relay pool create` makes one.\n",
             Some(pool) => {
                 out += &format!(
@@ -1426,7 +1453,7 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                 },
                 _ => return Err(USAGE.to_string()),
             };
-            core.pool_admit(&id(who), name, roles).map_err(err)?;
+            core.pool_admit(keys, &id(who), name, roles).map_err(err)?;
             out += &format!("{name} is a member. It may do nothing until it is granted.\n");
         }
         [what, who, capability, side, class @ ..] if what == "grant" && class.len() <= 1 => {
@@ -1436,7 +1463,7 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                 _ => return Err(USAGE.to_string()),
             };
             let class = class.first().map_or("files", String::as_str);
-            core.pool_grant(&id(who), capability, side, class)
+            core.pool_grant(keys, &id(who), capability, side, class)
                 .map_err(err)?;
             out += &format!("Granted {capability} ({class}) for 7 days.\n");
         }
@@ -1446,7 +1473,9 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                 "reinstate" => Status::Reinstated,
                 _ => Status::Revoked,
             };
-            let version = core.pool_set_standing(&id(who), status).map_err(err)?;
+            let version = core
+                .pool_set_standing(keys, &id(who), status)
+                .map_err(err)?;
             out += &format!("Done: policy version {version}.");
             out += match status {
                 Status::Reinstated => " Its earlier grants stay ended; grant it again as needed.\n",
@@ -1463,7 +1492,7 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
             if passphrase("The same again: ")? != first {
                 return Err("the two passphrases differ; nothing was written".into());
             }
-            let sealed = core.pool_backup(&first).map_err(err)?;
+            let sealed = core.pool_backup(keys, &first).map_err(err)?;
             write_private(file, &sealed).map_err(|e| e.to_string())?;
             out += &format!(
                 "Wrote {}. Keep it offline (a USB stick, a safe), apart from the passphrase. \
@@ -1474,7 +1503,7 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
         [what, file] if what == "restore" => {
             let sealed = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
             let pass = passphrase("Backup passphrase: ")?;
-            let network = core.pool_restore(&sealed, &pass).map_err(err)?;
+            let network = core.pool_restore(keys, &sealed, &pass).map_err(err)?;
             out += &format!("This device is the authority of pool {network} again.\n");
         }
         _ => return Err(USAGE.to_string()),

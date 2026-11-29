@@ -268,6 +268,11 @@ pub enum PoolError {
     WeakPassphrase { min: u32 },
     #[error("the passphrase is wrong, or the backup was changed")]
     BadPassphrase,
+    #[error(
+        "this device's saved pool clock is missing or unreadable; \
+         nothing time-dependent is trusted until the pool is restored"
+    )]
+    ClockStateLost,
     #[error("this device is already in a pool")]
     AlreadyInPool,
     #[error("{0} isn't a device id")]
@@ -744,9 +749,11 @@ pub(crate) fn load(c: &Connection) -> Result<Option<Pool>, PoolError> {
         .ok_or(PoolError::Malformed)?;
     let network = PublicKey::from_bytes(&bytes).map_err(|_| PoolError::Malformed)?;
     let mut pool = Pool::pinned(network);
+    // Saved with the pin, so a pool without a readable clock is damaged:
+    // starting again from zero would undo the rollback guard.
     pool.clock.latest_ms = meta(c, CLOCK_KEY)?
         .and_then(|v| v.parse().ok())
-        .unwrap_or(0);
+        .ok_or(PoolError::ClockStateLost)?;
     let mut stmt = c.prepare(
         "SELECT kind, signed FROM pool_records WHERE network = ?1 ORDER BY kind DESC, version",
     )?;
@@ -796,7 +803,8 @@ pub(crate) fn pin(c: &Connection, network: &PublicKey) -> Result<(), PoolError> 
         }
         return Ok(());
     }
-    set_meta(c, NETWORK_KEY, &hex(network.as_bytes()))
+    set_meta(c, NETWORK_KEY, &hex(network.as_bytes()))?;
+    set_meta(c, CLOCK_KEY, "0")
 }
 
 /// Saves `pool`'s clock and every record it holds, replacing what was
@@ -854,10 +862,13 @@ pub(crate) fn save(c: &Connection, pool: &Pool) -> Result<(), PoolError> {
     Ok(())
 }
 
-/// Where the authority's secret key is kept: its own file, readable only
-/// by the user Relay runs as, outside the record and the database.
-pub(crate) fn key_path(data: &std::path::Path) -> std::path::PathBuf {
-    data.join("pool").join("authority.key")
+/// Where the authority's secret key for `network` is kept: its own file,
+/// readable only by the user Relay runs as, in a folder the caller names
+/// that is **outside** Relay's data folder, so the data folder can be
+/// backed up, synced or copied without carrying it (W0.5, The authority
+/// key). Named by the network, so keys never collide.
+pub(crate) fn key_path(dir: &std::path::Path, network: &PublicKey) -> std::path::PathBuf {
+    dir.join(format!("{network}.key"))
 }
 
 /// Saves the authority's key, mode 0600, refusing to replace one.
@@ -866,6 +877,12 @@ pub(crate) fn save_key(path: &std::path::Path, key: &SecretKey) -> Result<(), Po
     let storage = |e: std::io::Error| PoolError::Storage(e.to_string());
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(storage)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+                .map_err(storage)?;
+        }
     }
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -938,10 +955,6 @@ fn unix_ms() -> i64 {
 }
 
 impl crate::RelayCore {
-    fn pool_key_path(&self) -> std::path::PathBuf {
-        key_path(self.code_dir.parent().unwrap_or(&self.code_dir))
-    }
-
     /// Runs `work` in one transaction: an error rolls everything back.
     fn pool_write<T>(
         &self,
@@ -963,9 +976,13 @@ impl crate::RelayCore {
     }
 
     /// The saved pool and this device's authority over it.
-    fn pool_authority(&self, c: &Connection) -> Result<(Pool, Authority), PoolError> {
+    fn pool_authority(
+        &self,
+        c: &Connection,
+        keys: &std::path::Path,
+    ) -> Result<(Pool, Authority), PoolError> {
         let pool = load(c)?.ok_or(PoolError::NoNetwork)?;
-        let key = load_key(&self.pool_key_path())?.ok_or(PoolError::NotAuthority)?;
+        let key = load_key(&key_path(keys, &pool.network))?.ok_or(PoolError::NotAuthority)?;
         if key.public() != pool.network {
             return Err(PoolError::NotAuthority);
         }
@@ -978,30 +995,41 @@ impl crate::RelayCore {
     }
 
     /// Makes a new pool with this device as its authority: a new key, kept
-    /// in its own 0600 file, and the first policy. Returns the network id
-    /// members pin.
-    pub fn pool_create(&self) -> Result<String, PoolError> {
+    /// in its own 0600 file in `keys` (outside Relay's data folder), and
+    /// the first policy. Returns the network id members pin.
+    ///
+    /// The key file is written first and removed again if the database
+    /// change fails, so a failure leaves neither. A crash between the two
+    /// leaves only a file named for a network nothing pinned, which blocks
+    /// nothing.
+    pub fn pool_create(&self, keys: &std::path::Path) -> Result<String, PoolError> {
         let now = unix_ms();
-        let path = self.pool_key_path();
-        self.pool_write(|c| {
+        if self.peer_logs.store().read(load)?.is_some() {
+            return Err(PoolError::AlreadyInPool);
+        }
+        let (authority, policy) = Authority::create(now);
+        let path = key_path(keys, &authority.network());
+        save_key(&path, authority.secret())?;
+        let made = self.pool_write(|c| {
             if load(c)?.is_some() {
                 return Err(PoolError::AlreadyInPool);
             }
-            let (authority, policy) = Authority::create(now);
             pin(c, &authority.network())?;
             let mut pool = Pool::pinned(authority.network());
             pool.accept_policy(&policy, now)?;
             save(c, &pool)?;
-            // Last, so a failure before it leaves no key; create_new
-            // refuses to replace a key already there.
-            save_key(&path, authority.secret())?;
             Ok(authority.network().to_string())
-        })
+        });
+        if made.is_err() {
+            let _ = std::fs::remove_file(&path);
+        }
+        made
     }
 
     /// Admits a device to the pool with `roles`.
     pub fn pool_admit(
         &self,
+        keys: &std::path::Path,
         endpoint_id: &str,
         display_name: &str,
         roles: Roles,
@@ -1009,7 +1037,7 @@ impl crate::RelayCore {
         let member = device_bytes(endpoint_id)?;
         let now = unix_ms();
         self.pool_write(|c| {
-            let (mut pool, authority) = self.pool_authority(c)?;
+            let (mut pool, authority) = self.pool_authority(c, keys)?;
             pool.accept_membership(&authority.admit(member, display_name, roles, now)?, now)?;
             save(c, &pool)
         })
@@ -1018,6 +1046,7 @@ impl crate::RelayCore {
     /// A 7-day grant for a member, on one side, for one workload class.
     pub fn pool_grant(
         &self,
+        keys: &std::path::Path,
         endpoint_id: &str,
         capability: &str,
         side: Side,
@@ -1026,7 +1055,7 @@ impl crate::RelayCore {
         let subject = device_bytes(endpoint_id)?;
         let now = unix_ms();
         self.pool_write(|c| {
-            let (mut pool, authority) = self.pool_authority(c)?;
+            let (mut pool, authority) = self.pool_authority(c, keys)?;
             let m = pool.member(&subject)?;
             let role = match side {
                 Side::Request => m.roles.request,
@@ -1050,11 +1079,16 @@ impl crate::RelayCore {
     }
 
     /// Suspends, reinstates or revokes a member: a new policy version.
-    pub fn pool_set_standing(&self, endpoint_id: &str, status: Status) -> Result<u64, PoolError> {
+    pub fn pool_set_standing(
+        &self,
+        keys: &std::path::Path,
+        endpoint_id: &str,
+        status: Status,
+    ) -> Result<u64, PoolError> {
         let member = device_bytes(endpoint_id)?;
         let now = unix_ms();
         self.pool_write(|c| {
-            let (mut pool, mut authority) = self.pool_authority(c)?;
+            let (mut pool, mut authority) = self.pool_authority(c, keys)?;
             // Admitted, whatever its standing: reinstating a suspended
             // member is the point.
             if !pool.memberships.iter().any(|(m, _)| m.member == member) {
@@ -1081,12 +1115,12 @@ impl crate::RelayCore {
     }
 
     /// The pool this device is in, if any.
-    pub fn pool_show(&self) -> Result<Option<PoolView>, PoolError> {
-        let authority = load_key(&self.pool_key_path())?;
+    pub fn pool_show(&self, keys: &std::path::Path) -> Result<Option<PoolView>, PoolError> {
         let pool = self.peer_logs.store().read(load)?;
         let Some(pool) = pool else {
             return Ok(None);
         };
+        let authority = load_key(&key_path(keys, &pool.network))?;
         // A clock that went back reports every grant as ended.
         let now = {
             let mut clock = pool.clock;
@@ -1268,8 +1302,15 @@ pub fn open_backup(bytes: &[u8], passphrase: &str) -> Result<(SecretKey, Vec<Sig
 impl crate::RelayCore {
     /// The authority's backup: its key and every record it holds, sealed
     /// with `passphrase`.
-    pub fn pool_backup(&self, passphrase: &str) -> Result<Vec<u8>, PoolError> {
-        let (pool, authority) = self.peer_logs.store().read(|c| self.pool_authority(c))?;
+    pub fn pool_backup(
+        &self,
+        keys: &std::path::Path,
+        passphrase: &str,
+    ) -> Result<Vec<u8>, PoolError> {
+        let (pool, authority) = self
+            .peer_logs
+            .store()
+            .read(|c| self.pool_authority(c, keys))?;
         let mut records: Vec<Signed> = pool.policy.iter().map(|(_, s)| s.clone()).collect();
         records.extend(pool.memberships.iter().map(|(_, s)| s.clone()));
         records.extend(pool.grants.iter().map(|(_, s)| s.clone()));
@@ -1279,15 +1320,22 @@ impl crate::RelayCore {
     /// Makes this device the authority again from a backup: on a new
     /// device, or on the authority's own device after its key was lost.
     /// A device in another pool refuses it. Returns the network id.
-    pub fn pool_restore(&self, backup: &[u8], passphrase: &str) -> Result<String, PoolError> {
+    pub fn pool_restore(
+        &self,
+        keys: &std::path::Path,
+        backup: &[u8],
+        passphrase: &str,
+    ) -> Result<String, PoolError> {
         let (key, records) = open_backup(backup, passphrase)?;
         let network = key.public();
         let now = unix_ms();
-        let path = self.pool_key_path();
+        let path = key_path(keys, &network);
         if load_key(&path)?.is_some() {
             return Err(PoolError::AlreadyInPool);
         }
-        self.pool_write(|c| {
+        // As in create: the key first, removed again if the records fail.
+        save_key(&path, &key)?;
+        let restored = self.pool_write(|c| {
             pin(c, &network)?;
             let mut pool = load(c)?.unwrap_or_else(|| Pool::pinned(network));
             // The newest policy first, then what was signed under it; a
@@ -1314,9 +1362,12 @@ impl crate::RelayCore {
                 let _ = pool.accept_grant(s, now);
             }
             save(c, &pool)?;
-            save_key(&path, &key)?;
             Ok(network.to_string())
-        })
+        });
+        if restored.is_err() {
+            let _ = std::fs::remove_file(&path);
+        }
+        restored
     }
 }
 
@@ -1700,11 +1751,47 @@ mod tests {
     }
 
     #[test]
+    fn a_lost_or_unreadable_clock_fails_closed() {
+        fn put(store: &Store, pool: &Pool) {
+            store
+                .write(|c| {
+                    pin(c, &pool.network)
+                        .and_then(|()| save(c, pool))
+                        .map_err(|e| RelayError::Storage {
+                            reason: e.to_string(),
+                        })
+                })
+                .unwrap();
+        }
+        let (_, pool) = network(device(1));
+        let store = Store::in_memory();
+        put(&store, &pool);
+        assert!(store.read(load).unwrap().is_some());
+        for damage in [
+            "DELETE FROM meta WHERE key = 'pool_clock_ms'",
+            "UPDATE meta SET value = 'yesterday' WHERE key = 'pool_clock_ms'",
+        ] {
+            store
+                .write(|c| {
+                    c.execute_batch(damage).unwrap();
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(
+                store.read(load).err(),
+                Some(PoolError::ClockStateLost),
+                "{damage}"
+            );
+            put(&store, &pool);
+        }
+    }
+
+    #[test]
     fn the_authority_key_is_its_own_file_readable_only_by_its_user() {
         let dir = tempfile::tempdir().unwrap();
-        let path = key_path(dir.path());
-        assert!(load_key(&path).unwrap().is_none());
         let (authority, _) = Authority::create(NOW);
+        let path = key_path(&dir.path().join("keys"), &authority.network());
+        assert!(load_key(&path).unwrap().is_none());
         save_key(&path, authority.secret()).unwrap();
         assert_eq!(
             load_key(&path).unwrap().map(|k| k.public()),
