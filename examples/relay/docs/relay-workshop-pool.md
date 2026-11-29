@@ -476,10 +476,17 @@ seen by the donor, and says so on both sides:
   is visible to you".
 
 Encrypted transport doesn't make computing confidential, and nothing
-says it does. Work that
-the donor must not see waits for the confidential-compute track (C0, its own
-specification in PR #508), which
-this specification doesn't change.
+says it does.
+
+In Workshop's privacy tiers (a core principle, Reuben 2026-11-29; C0,
+`relay-confidential-compute.md` in PR #508), P1 to P5 build **Tier 0**
+(local only: the person's own devices) and **Tier 1** (standard
+donation: the donor can inspect the task). Work the donor must not see
+needs **Tier 2** (an attested confidential environment) or **Tier 3**
+(cryptographic computation, research), which C0 specifies and C1 to C3
+build separately. Until then a task asking for Tier 2 or 3 is refused,
+never run at Tier 1 (no silent downgrade), and the requester sets the
+tier, never the donor. Nothing in P1 to P5 depends on C0.
 
 ## Acceptance tests before any outside contributor
 
