@@ -94,7 +94,7 @@ Ideas he raised the same night; each its own PR once the stretch passes on the p
    visuals moved by the sound, opened from Stretch or Beats › Experience. Three GPU worlds (Bloom, Flow,
    Tunnel; `docs/visual-engine.md`) replaced the first four Canvas scenes (Spiral, Flower, Mandala, Tree) after
    Reuben found them too basic; Canvas now draws Garden (Mandala, Flower of Life and the seed spiral in one)
-   only if Metal can't build the worlds. Eleven presets (a world, a palette and settings, as data in Rust)
+   only if Metal can't build the worlds. Thirteen presets (a world, a palette and settings, as data in Rust)
    cross-fade into each other, and the Journey moves from one to the next as the music changes section.
    Rust's signal layer (`SoundAnalyser`, `docs/visual-engine.md`) hears
    a stretch, Beats, songs and takes (not live radio, whose stream gives no samples: it drifts on its own)
