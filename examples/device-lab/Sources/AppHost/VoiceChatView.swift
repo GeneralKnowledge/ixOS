@@ -60,6 +60,16 @@ struct VoiceChatView: View {
             if !s.model.available, let reason = s.model.unavailableReason {
                 Text(reason).font(.footnote).foregroundStyle(.secondary)
             }
+            if !model.recognitionOnDevice {
+                // Said before Start: what you say leaves the phone.
+                Label(
+                    "This iPhone can't recognise speech in your language on its own, so what you say is sent to Apple's servers to be turned into text. The AI still runs on the phone.",
+                    systemImage: "icloud"
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("talk.serverRecognition")
+            }
             Toggle("Speak Up on Its Own", isOn: $model.speaksUp)
                 .accessibilityIdentifier("talk.speaksUp")
             if model.isOn {
