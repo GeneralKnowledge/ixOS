@@ -66,14 +66,15 @@ Psychedelic).
 little wider than the screen: almond lids that blink for a fifth of a second every nine seconds, a dim white
 with faint veins and the iris's shadow, fibres and a dark ring in the iris, a pupil that opens with the bass
 (and a little less with the treble), a catchlight, and a glow and distant stars outside. The eye looks slowly
-around, and towards a finger. Looking into Void Eye's pupil is looking down the tunnel.
+around, and towards a finger; in eye mode a touch moves the gaze only, not the world in the iris. With Dim
+Flashing Lights on, the eye does not blink. Looking into Void Eye's pupil is looking down the tunnel.
 
 **The face** (Reuben, 29 November: "Another preset idea is a full face"). With `face` on, the world fills an
 egg-shaped head, shaded like a rounded form and lit at its rim by the bass and each hit, with faint contour lines
-in the opposite colour. Two eyes (irises tinted by the world) blink with the eye's timing and look around or
-towards a finger; brows lift with the highs; a ridge of light marks the nose; the mouth opens with the music's
-energy (less with Dim Flashing Lights). The head sways a little. Outside, the world shows faintly, with a halo
-and distant stars. It is a stylised mask drawn in the shader, not a portrait.
+in the opposite colour. Two eyes (irises tinted by the world) blink with the eye's timing (not with Dim Flashing
+Lights) and look around or towards a finger; brows lift with the highs; a ridge of light marks the nose; the mouth
+opens with the music's energy (less with Dim Flashing Lights). The head sways a little. Outside, the world shows
+faintly, with a halo and distant stars. It is a stylised mask drawn in the shader, not a portrait.
 Seven palettes: Spectrum, Psychedelic, Cosmos, Aurora, Ember, Ocean, Dusk.
 
 **Cross-fades.** The director keeps the look shown and the one it is fading from, and each frame lists the
