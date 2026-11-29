@@ -279,17 +279,27 @@ so the worker keeps an **execution journal** in `relay.db`:
    attempt, the input references, the times) in state `receiving`, so from
    then on it never answers NotKnown for it (see Reconciling). On startup,
    the worker carries on fetching every receipt whose requester is still
-   trusted and granted; a receipt whose fetch can't finish (the requester
-   gone, the inputs refused, or the delivery ended) ends Failed
-   (`InputUnavailable`), a final state the person may retry from. It then fetches and
+   trusted and granted; a receipt whose requester is revoked, forgotten or
+   no longer granted ends **Cancelled (revoked)**, as its waiting tasks do
+   (see Revocation), and a receipt whose fetch can't finish for another
+   reason (the inputs refused, or the delivery ended) ends Failed
+   (`InputUnavailable`); both are final states the person may retry from,
+   and both results are queued like any other. A receipt never stays
+   `receiving` once its fetch can't go on. It then fetches and
    verifies the inputs, as it does a file today, and turns the receipt
    into the task (AwaitingApproval or Queued) with its first event in the
    same transaction that remembers the delivery id. A fetch that fails for
    good turns it into Failed (`InputUnavailable`) instead, and that result
    is queued; a receipt is never deleted. Only then is the
-   delivery answered Done. So Done means "recorded, inputs here": the
-   requester can release its hold on the inputs, and a task waiting for
-   approval never loses them.
+   delivery answered Done. So Done means "recorded": the task's row and
+   its first outcome are committed, and a task waiting for approval or
+   queued has its inputs here and never loses them. After a fetch that
+   failed for good, Done carries no input guarantee: the task is Failed
+   (`InputUnavailable`) and its result is on its way. Either way the
+   requester can release its hold on the inputs at Done, because a retry
+   offers them again when the requester still has the same bytes, and
+   otherwise ends at once as Failed (`InputUnavailable`) (Inputs kept for
+   a retry, rules 2 and 3).
 2. A submission whose (origin, `task_id`) is already known writes nothing
    and answers with the task's current state: queued or running, its
    state; completed, its result (sent again if asked) while the outputs
@@ -329,16 +339,25 @@ never Expired, and never offers a retry from it.
 
 It asks `TaskStatusAsk` for each OutcomeUnknown and open task whenever
 the worker is reachable (on `relay listen`, on reconnect, and on `relay
-work status`). The worker answers one of:
+work status`). Each task in the ask says whether it is a
+**reconciliation**: only a task that is OutcomeUnknown on the requester
+(its delivery has ended) is asked as one; an open task still in the
+outbox is an ordinary status check. For each, as **one atomic
+check-and-write** on (origin, `task_id`) (a single `relay.db`
+transaction, which also orders it against the receipt a `WorkSubmit`
+writes), the worker answers one of:
 
 - its state for that (origin, `task_id`), `Receiving` while it is still
   fetching the inputs (a receipt), and for a final one its result is
   queued again while it is kept;
 - **NotKnown**: it has no record, no receipt and no tombstone of that
-  task, and has never cleared its history for that requester. Answering
-  it, the worker writes a tombstone for that (origin, `task_id`) marked
-  `not_known`: a late `WorkSubmit` for the attempt it answered about is
-  refused from then on, so the original can never run beside a retry.
+  task, and has never cleared its history for that requester. For a
+  reconciliation, the worker writes a tombstone for that (origin,
+  `task_id`) marked `not_known` in the same transaction as the lookup,
+  and the answer is sent only once it has committed: a late `WorkSubmit`
+  for the attempt it answered about is refused from then on, so the
+  original can never run beside a retry. An ordinary status check writes
+  nothing, so it never fences a submission still on its way.
   The requester acts on NotKnown only for a task that is OutcomeUnknown,
   that is, after its own delivery has ended; for a task still Submitted it
   ignores the answer (its submission may simply not have arrived yet).
@@ -450,7 +469,7 @@ anything is read otherwise:
 |---|---|
 | `Hello` | as on `relay/device/1` |
 | `CatalogAsk` | `Catalog { capabilities, resources, load, fresh_for_s }`, filtered to what the asker may use |
-| `TaskStatusAsk { task_ids }` | each task's state, attempt and last progress, or `NotKnown` for a task it never recorded (only the asker's own tasks; see Reconciling) |
+| `TaskStatusAsk { tasks }` | each task (`task_id`, attempt, and whether it is a reconciliation): its state, attempt and last progress, `NotKnown` for a task it never recorded (fenced with a tombstone only for a reconciliation), or `NoHistory` (only the asker's own tasks; see Reconciling) |
 | `Watch { task_id }` | a stream of `Progress { done, total, note }` until a final state or the asker hangs up |
 | `Approve` / `Decline` | **not** here: approval is only ever the worker's own person, locally |
 
@@ -562,6 +581,9 @@ Taking away a `work:` grant, or revoking or forgetting the device:
   Cancelled with the cause;
 - stops serving its input blobs (the delivery's tag goes) and stops
   fetching from it;
+- ends its receipts (tasks still `receiving`) as Cancelled (revoked),
+  stops fetching their inputs, and queues their results, which the outbox
+  then ends as "no longer trusted" if the device was revoked;
 - keeps the task records and tombstones, so the person can see what
   happened, and a device trusted again can't be told NotKnown about
   earlier work;
