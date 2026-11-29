@@ -26,6 +26,8 @@ public protocol VoiceIO: AnyObject {
     /// The voice reading replies, and whether recognition stays on the phone.
     var voiceName: String { get }
     var recognitionOnDevice: Bool { get }
+    /// Why listening broke down for good, once it has; Talk then ends.
+    var problem: String? { get }
 }
 
 /// Talk: a hands-free spoken conversation with one of AI Lab's models
@@ -84,6 +86,10 @@ public final class VoiceChatModel {
     /// The last time anyone said anything, for speaking up after a quiet
     /// spell.
     @ObservationIgnored private var lastSound = Date()
+    /// Bumped by `end`, so a Start still waiting for permission when Talk
+    /// ended doesn't turn the microphone on afterwards.
+    @ObservationIgnored private var session = 0
+    @ObservationIgnored private var backgroundObserver: NSObjectProtocol?
 
     public init(io: VoiceIO, choices: [Choice]) {
         precondition(!choices.isEmpty)
@@ -94,6 +100,14 @@ public final class VoiceChatModel {
         chats[choices[0].id] = chat
         self.chat = chat
         snapshot = chat.snapshot()
+        // Talk never listens in the background (Device Lab may keep audio
+        // running there for Pocket Library's read-aloud).
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: Notification.Name("UIApplicationDidEnterBackgroundNotification"),
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.end() }
+        }
     }
 
     public var isOn: Bool { phase != .off }
@@ -119,16 +133,25 @@ public final class VoiceChatModel {
             error = snapshot.model.unavailableReason ?? "This model can't answer now."
             return
         }
+        let current = session
         do {
             try await io.start()
         } catch {
-            self.error = "\(error.localizedDescription)"
+            if current == session { self.error = "\(error.localizedDescription)" }
             return
         }
+        guard current == session else {
+            // Talk ended while this Start waited for permission.
+            io.stop()
+            return
+        }
+        guard loop == nil else { return }
         error = nil
         io.clearHeard()
         phase = .listening
         wasTalking = false
+        bargedIn = false
+        beingSaid = ""
         lastSound = Date()
         loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -139,6 +162,7 @@ public final class VoiceChatModel {
     }
 
     public func end() {
+        session += 1
         loop?.cancel()
         loop = nil
         interrupt()
@@ -172,6 +196,11 @@ public final class VoiceChatModel {
     }
 
     private func tick() {
+        if let problem = io.problem {
+            end()
+            error = problem
+            return
+        }
         refresh()
         level = io.level
         for piece in chat.takeSpeech() {

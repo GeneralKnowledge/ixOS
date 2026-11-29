@@ -183,9 +183,7 @@ impl VoiceChat {
             return Err(VoiceChatError::NothingHeard);
         }
         let note = cut_in.then_some(CUT_IN_NOTE);
-        let id = self.start_turn(heard, note, if cut_in { 80 } else { REPLY_TOKENS })?;
-        lock(&self.state).unanswered_speak_ups = 0;
-        Ok(id)
+        self.start_turn(heard, note, if cut_in { 80 } else { REPLY_TOKENS })
     }
 
     /// Whether the model should speak up on its own after `quiet_ms` of
@@ -208,9 +206,7 @@ impl VoiceChat {
     /// The model speaks without being asked: picks the conversation up,
     /// follows something said earlier, or starts something new.
     pub fn speak_up(&self) -> Result<u64, VoiceChatError> {
-        let id = self.start_turn(String::new(), Some(SPEAK_UP_NOTE), 120)?;
-        lock(&self.state).unanswered_speak_ups += 1;
-        Ok(id)
+        self.start_turn(String::new(), Some(SPEAK_UP_NOTE), 120)
     }
 }
 
@@ -233,7 +229,17 @@ impl VoiceChat {
             {
                 return Err(VoiceChatError::Busy);
             }
-            let (mut request, forgotten) = request_for(&state.turns, &heard, context);
+            // Only the turns that stay on screen once this one is added.
+            let keep_from = state.turns.len().saturating_sub(TURN_LIMIT - 1);
+            let heard = fit_utterance(heard, context);
+            let (mut request, forgotten) = request_for(&state.turns[keep_from..], &heard, context);
+            // Counted when the turn is admitted, under the same lock as
+            // `clear`: your words reset it, its own speaking up counts.
+            if heard.is_empty() {
+                state.unanswered_speak_ups += 1;
+            } else {
+                state.unanswered_speak_ups = 0;
+            }
             if let Some(note) = note {
                 request.messages[0].content = format!("{VOICE_INSTRUCTIONS}\n\n{note}");
             }
@@ -300,6 +306,9 @@ impl VoiceChat {
             return Vec::new();
         };
         let (reply, finished) = match turn.record.state {
+            // Stopped but not yet ended: nothing more is spoken. (A wrap-up
+            // still speaks its last sentence.)
+            VoiceTurnState::Answering if turn.out.was_stopped() => return Vec::new(),
             VoiceTurnState::Answering => (turn.out.text(), false),
             // A stopped reply isn't spoken any further.
             VoiceTurnState::Stopped => return Vec::new(),
@@ -322,8 +331,12 @@ impl VoiceChat {
 
     /// Starts a new conversation: the model forgets everything said.
     pub fn clear(&self) {
-        self.stop();
         let mut state = lock(&self.state);
+        if let Some(turn) = state.turns.last() {
+            turn.out.stop();
+        }
+        // `next_id` carries on, so a late end of a cleared turn finds no
+        // turn to change.
         state.turns.clear();
         state.forgotten = 0;
         state.unanswered_speak_ups = 0;
@@ -351,7 +364,7 @@ fn finish(state: &Mutex<ChatState>, id: u64, error: Option<AiError>) {
     }
     turn.record = turn.current();
     let reply = turn.record.reply.clone();
-    (turn.record.state, turn.record.error) = if turn.out.is_wrapped() {
+    (turn.record.state, turn.record.error) = if turn.out.is_wrapped() && !turn.out.was_stopped() {
         // The model may report its own stop; this ending was ours.
         (VoiceTurnState::Done, None)
     } else {
@@ -539,8 +552,97 @@ pub fn voice_turn_decision(heard: String, silence_ms: u32, speaking_ms: u32) -> 
 #[uniffi::export]
 pub fn voice_is_barge_in(heard: String, being_said: String) -> bool {
     let said: std::collections::HashSet<String> = words(&being_said).into_iter().collect();
-    words(&heard).iter().filter(|w| !said.contains(*w)).count() >= 2
+    // The voice reads "12:30" as "twelve thirty": when the reply has
+    // numbers, number words heard are its own voice too.
+    let has_numbers = being_said.chars().any(|c| c.is_ascii_digit());
+    words(&heard)
+        .iter()
+        .filter(|w| !said.contains(*w))
+        .filter(|w| {
+            !(has_numbers
+                && (NUMBER_WORDS.contains(&w.as_str()) || w.chars().all(|c| c.is_ascii_digit())))
+        })
+        .count()
+        >= 2
 }
+
+/// `heard`, cut to its most recent words when it alone would leave no room
+/// in the model's context for the instructions and the reply (a very long
+/// stretch of talking).
+fn fit_utterance(heard: String, context_tokens: u32) -> String {
+    let room = (context_tokens as usize)
+        .saturating_sub(REPLY_TOKENS as usize)
+        .saturating_sub(
+            text::estimate_tokens(VOICE_INSTRUCTIONS) + text::estimate_tokens(CUT_IN_NOTE) + 32,
+        )
+        .saturating_sub(context_tokens as usize / 10);
+    if text::estimate_tokens(&heard) <= room {
+        return heard;
+    }
+    // About four characters a token.
+    let keep = room * 4;
+    let start = heard
+        .char_indices()
+        .rev()
+        .nth(keep.saturating_sub(1))
+        .map_or(0, |(i, _)| i);
+    let tail = &heard[start..];
+    let tail = tail.split_once(' ').map_or(tail, |(_, rest)| rest);
+    format!("… {}", tail.trim())
+}
+
+/// Words a recogniser may write for numbers the reply wrote as digits.
+const NUMBER_WORDS: &[&str] = &[
+    "zero",
+    "oh",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+    "twenty",
+    "thirty",
+    "forty",
+    "fifty",
+    "sixty",
+    "seventy",
+    "eighty",
+    "ninety",
+    "hundred",
+    "thousand",
+    "million",
+    "billion",
+    "point",
+    "percent",
+    "per",
+    "cent",
+    "and",
+    "a",
+    "half",
+    "quarter",
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth",
+    "o'clock",
+    "am",
+    "pm",
+];
 
 /// Lower-case words, apostrophes kept.
 fn words(text: &str) -> Vec<String> {
@@ -698,6 +800,8 @@ impl ReplyOut {
     }
 
     fn stop(&self) {
+        // Under the text's lock, so no piece is added once this returns.
+        let _inner = lock(&self.inner);
         self.stopped.store(true, Ordering::SeqCst);
     }
 
@@ -720,10 +824,10 @@ impl ReplyOut {
 
 impl TextOut for ReplyOut {
     fn push(&self, delta: &str) -> bool {
+        let mut inner = lock(&self.inner);
         if self.is_stopped() {
             return false;
         }
-        let mut inner = lock(&self.inner);
         if inner.1.is_none() && !delta.trim().is_empty() {
             inner.1 = Some(self.started.elapsed().as_millis() as u64);
         }
@@ -1067,6 +1171,70 @@ mod tests {
         // Earlier spontaneous turns reach the model as quiet moments.
         let last = model.requests().last().unwrap().clone();
         assert!(last.messages.iter().any(|m| m.content == QUIET_MOMENT));
+    }
+
+    #[test]
+    fn its_own_numbers_are_not_a_barge_in() {
+        let said = "The train leaves at 12:30 from platform 4.";
+        assert!(!voice_is_barge_in(
+            "twelve thirty from platform four".into(),
+            said.into()
+        ));
+        assert!(voice_is_barge_in("hang on what".into(), said.into()));
+    }
+
+    #[test]
+    fn a_very_long_utterance_is_cut_to_fit() {
+        let model = Arc::new(ScriptedModel::new(["Okay."]).info(ModelInfo {
+            id: "small".into(),
+            name: "Small".into(),
+            available: true,
+            unavailable_reason: None,
+            context_tokens: 1024,
+        }));
+        let chat = VoiceChat::with_model(Arc::clone(&model) as Arc<dyn LanguageModel>);
+        let long = format!("{} the end", "blah ".repeat(2000));
+        chat.send(long, false).unwrap();
+        wait_for_end(&chat);
+        let request = &model.requests()[0];
+        assert!(
+            request.estimated_tokens() <= 1024,
+            "{}",
+            request.estimated_tokens()
+        );
+        assert!(request.prompt().unwrap().ends_with("the end"));
+    }
+
+    #[test]
+    fn a_stop_after_a_wrap_up_counts_as_stopped() {
+        let out = ReplyOut::new(Instant::now(), 10);
+        assert!(!out.push("One two three four. Five"));
+        assert!(out.is_wrapped());
+        out.stop();
+        let chat = VoiceChat::with_model(Arc::new(ScriptedModel::new(["x"])));
+        {
+            let mut state = lock(&chat.state);
+            state.turns.push(Turn {
+                record: VoiceTurn {
+                    id: 1,
+                    spontaneous: false,
+                    heard: "hi".into(),
+                    reply: String::new(),
+                    state: VoiceTurnState::Answering,
+                    error: None,
+                    wrapped_up: false,
+                    started_at_ms: 0,
+                    first_text_ms: None,
+                    total_ms: 0,
+                },
+                started: Instant::now(),
+                out: Arc::new(out),
+                spoken: 0,
+            });
+        }
+        assert!(chat.take_speech().is_empty());
+        finish(&chat.state, 1, None);
+        assert_eq!(chat.snapshot().turns[0].state, VoiceTurnState::Stopped);
     }
 
     #[test]

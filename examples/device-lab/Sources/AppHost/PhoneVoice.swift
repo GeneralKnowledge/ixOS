@@ -37,6 +37,9 @@ final class PhoneVoice: NSObject, VoiceIO {
     private(set) var heardChangedAt: Date?
     private(set) var level: Float = 0
     private(set) var recognitionOnDevice = false
+    /// Set when listening has broken down for good (recognition keeps
+    /// failing, or the audio engine can't restart); Talk then ends.
+    private(set) var problem: String?
 
     var voiceName: String { voice?.name ?? "System voice" }
     var isSpeaking: Bool { synthesizing || !queue.isEmpty || output.pending > 0 }
@@ -58,6 +61,9 @@ final class PhoneVoice: NSObject, VoiceIO {
     /// What earlier tasks heard, when one ended while you were mid-turn.
     private var carried = ""
     private var running = false
+    /// Recognition failures in a row, for a bounded retry.
+    private var recognitionFailures = 0
+    private var configurationObserver: NSObjectProtocol?
 
     private var queue: [String] = []
     private var synthesizing = false
@@ -83,38 +89,81 @@ final class PhoneVoice: NSObject, VoiceIO {
         }
         self.recognizer = recognizer
         recognitionOnDevice = recognizer.supportsOnDeviceRecognition
+        problem = nil
+        recognitionFailures = 0
 
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker])
-        try session.setActive(true)
+        var tapInstalled = false
+        do {
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker])
+            try session.setActive(true)
 
-        // Voice processing (echo cancellation) on the input also switches it
-        // on for the output; it must be set before the engine starts.
-        try engine.inputNode.setVoiceProcessingEnabled(true)
-        if player.engine == nil {
-            engine.attach(player)
-        }
-        engine.connect(player, to: engine.mainMixerNode, format: playFormat)
+            // Voice processing (echo cancellation) on the input also switches
+            // it on for the output; it must be set before the engine starts.
+            try engine.inputNode.setVoiceProcessingEnabled(true)
+            if player.engine == nil {
+                engine.attach(player)
+            }
+            engine.connect(player, to: engine.mainMixerNode, format: playFormat)
 
-        let inputNode = engine.inputNode
-        let format = inputNode.outputFormat(forBus: 0)
-        let input = input
-        inputNode.removeTap(onBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            input.append(buffer)
-            let level = Self.level(of: buffer)
-            Task { @MainActor in self?.level = level }
+            let inputNode = engine.inputNode
+            let format = inputNode.outputFormat(forBus: 0)
+            inputNode.removeTap(onBus: 0)
+            inputNode.installTap(
+                onBus: 0, bufferSize: 1024, format: format, block: Self.tapBlock(input: input, voice: self))
+            tapInstalled = true
+            engine.prepare()
+            try engine.start()
+        } catch {
+            // Leave nothing half on: other apps' audio comes back.
+            if tapInstalled { engine.inputNode.removeTap(onBus: 0) }
+            engine.stop()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            throw error
         }
-        engine.prepare()
-        try engine.start()
         player.play()
         running = true
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.engineChanged() }
+        }
         startRecognition()
+    }
+
+    /// The microphone tap. Built outside the main actor: iOS calls it on an
+    /// audio thread, and a closure formed on the main actor would be
+    /// checked for it there and trap.
+    nonisolated private static func tapBlock(
+        input: RecognitionInput, voice: PhoneVoice
+    ) -> AVAudioNodeTapBlock {
+        { [weak voice] buffer, _ in
+            input.append(buffer)
+            let level = Self.level(of: buffer)
+            Task { @MainActor in voice?.level = level }
+        }
+    }
+
+    /// A route change (headphones, Bluetooth) stopped the engine: start it
+    /// again, or end Talk with a reason.
+    private func engineChanged() {
+        guard running, !engine.isRunning else { return }
+        do {
+            engine.prepare()
+            try engine.start()
+            player.play()
+        } catch {
+            problem = "The audio stopped when the sound route changed. Start Talking again."
+        }
     }
 
     func stop() {
         guard running else { return }
         running = false
+        if let configurationObserver {
+            NotificationCenter.default.removeObserver(configurationObserver)
+        }
+        configurationObserver = nil
         stopSpeaking()
         task?.cancel()
         task = nil
@@ -168,16 +217,27 @@ final class PhoneVoice: NSObject, VoiceIO {
         input.set(request)
         recognition += 1
         let id = recognition
-        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+        task = recognizer.recognitionTask(
+            with: request, resultHandler: Self.resultHandler(voice: self, task: id))
+    }
+
+    /// Recognition results arrive on a queue of Speech's own; built outside
+    /// the main actor for the same reason as `tapBlock`.
+    nonisolated private static func resultHandler(
+        voice: PhoneVoice, task id: Int
+    ) -> (SFSpeechRecognitionResult?, Error?) -> Void {
+        { [weak voice] result, error in
             let text = result?.bestTranscription.formattedString
-            let ended = error != nil || (result?.isFinal ?? false)
-            Task { @MainActor in self?.recognized(text, ended: ended, task: id) }
+            let final = result?.isFinal ?? false
+            let failure = error.map { $0.localizedDescription }
+            Task { @MainActor in voice?.recognized(text, final: final, failure: failure, task: id) }
         }
     }
 
-    private func recognized(_ text: String?, ended: Bool, task id: Int) {
+    private func recognized(_ text: String?, final: Bool, failure: String?, task id: Int) {
         guard id == recognition, running else { return }
         if let text, !text.isEmpty {
+            recognitionFailures = 0
             let whole = carried.isEmpty ? text : carried + " " + text
             if whole != heard {
                 if heard.isEmpty { heardStartedAt = Date() }
@@ -185,9 +245,24 @@ final class PhoneVoice: NSObject, VoiceIO {
                 heardChangedAt = Date()
             }
         }
-        if ended {
-            // A task ends on its own after a long stretch or an error; keep
-            // what it heard and listen on with a new one.
+        if let failure {
+            // Keep what was heard and try again a few times, a little later
+            // each time; then give up and say why rather than loop.
+            carried = heard
+            recognitionFailures += 1
+            guard recognitionFailures <= 3 else {
+                problem = "Speech recognition stopped working: \(failure)"
+                return
+            }
+            let delay = Double(recognitionFailures) * 0.5
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                guard let self, self.running, self.recognition == id else { return }
+                self.startRecognition()
+            }
+        } else if final {
+            // A task ends on its own after a long stretch: keep what it
+            // heard and listen on with a new one.
             carried = heard
             startRecognition()
         }
@@ -225,12 +300,20 @@ final class PhoneVoice: NSObject, VoiceIO {
         let id = speech
         let piece = ObjectIdentifier(utterance)
         synthesizingUtterance = piece
-        let output = output
-        synthesizer.write(utterance) { [weak self] buffer in
+        synthesizer.write(
+            utterance, toBufferCallback: Self.bufferCallback(voice: self, output: output, speech: id, piece: piece))
+    }
+
+    /// Synthesised audio arrives on the synthesiser's own thread; built
+    /// outside the main actor for the same reason as `tapBlock`.
+    nonisolated private static func bufferCallback(
+        voice: PhoneVoice, output: SpeechOutput, speech id: Int, piece: ObjectIdentifier
+    ) -> AVSpeechSynthesizer.BufferCallback {
+        { [weak voice] buffer in
             guard let pcm = buffer as? AVAudioPCMBuffer else { return }
             if pcm.frameLength == 0 {
                 // The last, empty buffer: this piece is synthesised.
-                Task { @MainActor in self?.synthesized(piece) }
+                Task { @MainActor in voice?.synthesized(piece) }
                 return
             }
             output.play(pcm, speech: id)
@@ -274,7 +357,7 @@ extension PhoneVoice: AVSpeechSynthesizerDelegate {
 
 /// The recognition request the microphone feeds. The tap runs on an audio
 /// thread, so the request is swapped under a lock.
-private final class RecognitionInput: @unchecked Sendable {
+final class RecognitionInput: @unchecked Sendable {
     private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
 
@@ -287,19 +370,25 @@ private final class RecognitionInput: @unchecked Sendable {
     }
 
     func append(_ buffer: AVAudioPCMBuffer) {
+        // Held across the append, so `set` never ends a request while a
+        // buffer is still going into it.
         lock.lock()
-        let request = self.request
-        lock.unlock()
+        defer { lock.unlock() }
         request?.append(buffer)
     }
 }
 
 /// Plays synthesised speech through the engine's player node. Called from
 /// the synthesiser's own thread; counts the buffers still to play.
-private final class SpeechOutput: @unchecked Sendable {
+final class SpeechOutput: @unchecked Sendable {
     private let player: AVAudioPlayerNode
     private let format: AVAudioFormat
+    /// Serialises scheduling with `stop`, so a stopped reply's buffer can't
+    /// be scheduled after the player was flushed.
     private let lock = NSLock()
+    /// Guards the count only: the player calls back on its own thread, and
+    /// may do so while `stop` holds `lock`.
+    private let countLock = NSLock()
     private var converters: [AVAudioFormat: AVAudioConverter] = [:]
     private var waiting = 0
     /// Buffers of an older reply than this are dropped.
@@ -311,35 +400,40 @@ private final class SpeechOutput: @unchecked Sendable {
     }
 
     var pending: Int {
-        lock.lock()
-        defer { lock.unlock() }
+        countLock.lock()
+        defer { countLock.unlock() }
         return waiting
     }
 
     func stop() {
         lock.lock()
+        defer { lock.unlock() }
         current += 1
+        countLock.lock()
         waiting = 0
-        lock.unlock()
+        countLock.unlock()
         player.stop()
     }
 
     func play(_ buffer: AVAudioPCMBuffer, speech id: Int) {
         lock.lock()
+        defer { lock.unlock() }
         // `stop` bumps `current`; a reply started after it carries the new
         // number, so only buffers of a stopped reply fall behind.
         if id > current { current = id }
-        guard id == current, let converted = convert(buffer) else {
-            lock.unlock()
-            return
-        }
+        guard id == current, let converted = convert(buffer) else { return }
+        countLock.lock()
         waiting += 1
-        lock.unlock()
-        player.scheduleBuffer(converted) { [weak self] in
+        countLock.unlock()
+        // Counted down once it has actually been heard, not when the
+        // player has merely taken it.
+        player.scheduleBuffer(
+            converted, at: nil, options: [], completionCallbackType: .dataPlayedBack
+        ) { [weak self] _ in
             guard let self else { return }
-            self.lock.lock()
-            if id == self.current { self.waiting = max(0, self.waiting - 1) }
-            self.lock.unlock()
+            self.countLock.lock()
+            if self.waiting > 0 { self.waiting -= 1 }
+            self.countLock.unlock()
         }
     }
 
@@ -357,14 +451,14 @@ private final class SpeechOutput: @unchecked Sendable {
         let ratio = format.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1024
         guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
-        var given = false
+        let given = Given()
         var error: NSError?
         let status = converter.convert(to: out, error: &error) { _, inputStatus in
-            if given {
+            if given.done {
                 inputStatus.pointee = .noDataNow
                 return nil
             }
-            given = true
+            given.done = true
             inputStatus.pointee = .haveData
             return buffer
         }
@@ -385,4 +479,10 @@ extension VoiceChatModel {
         }
         return VoiceChatModel(io: PhoneVoice(), choices: choices)
     }
+}
+
+/// Whether the converter has had its one input buffer (a class, so the
+/// converter's input block doesn't capture a mutable local).
+private final class Given: @unchecked Sendable {
+    var done = false
 }
