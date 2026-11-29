@@ -68,9 +68,7 @@ struct VoiceChatView: View {
                 }
                 .accessibilityIdentifier("talk.end")
             } else {
-                Button("Start Talking", systemImage: "mic.fill") {
-                    Task { await model.start() }
-                }
+                ForgeButton("Start Talking", systemImage: "mic.fill") { await model.start() }
                 .accessibilityIdentifier("talk.start")
             }
         } footer: {

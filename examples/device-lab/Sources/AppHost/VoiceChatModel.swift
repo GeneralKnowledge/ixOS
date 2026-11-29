@@ -217,8 +217,10 @@ public final class VoiceChatModel {
                 speakUps += 1
                 phase = .thinking
                 wasTalking = true
+            } catch let failure as VoiceChatError {
+                error = failure.message
             } catch {
-                // Busy: try again at the next quiet spell.
+                self.error = "\(error)"
             }
             lastSound = now
             refresh()
