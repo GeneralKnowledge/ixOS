@@ -15,6 +15,8 @@ struct LibraryTab: View {
 
     @Environment(LiveRadioModel.self) private var live
     @State private var showingLightingLab = false
+    @State private var importing = false
+    @AppStorage("soundscape.tab") private var tab: SoundscapeTab = .library
 
     private var collection: MusicCollection { model.collection }
     private var library: Library { model.library }
@@ -100,10 +102,15 @@ struct LibraryTab: View {
             if library.tracks.isEmpty {
                 ForgeStateView.empty(
                     "No Music Yet", systemImage: "music.note.list",
-                    description: "Find music in Discover, import your own files, or add a take server."
+                    description: "Import songs from Files, or add free music from Discover.",
+                    action: ForgeStateAction("Import Music", identifier: "library.emptyImport") { importing = true },
+                    secondary: ForgeStateAction("Browse Discover", identifier: "library.emptyDiscover") {
+                        tab = .discover
+                    }
                 )
             }
         }
+        .musicImporter(isPresented: $importing, model: model)
     }
 
     private func category(

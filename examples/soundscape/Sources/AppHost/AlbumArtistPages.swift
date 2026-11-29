@@ -368,13 +368,14 @@ struct ArtistView: View {
         // A refresh that fails says so above what is still shown.
         if let jamendoProblem {
             Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Can't Ask Jamendo").font(.headline)
-                    Text(jamendoProblem).font(.subheadline).foregroundStyle(.secondary)
-                }
-                .accessibilityElement(children: .combine)
-                Button("Try Again", systemImage: "arrow.clockwise") { jamendoAttempt += 1 }
-                    .accessibilityIdentifier("artist.jamendoRetry")
+                ForgeNotice.unreachable(
+                    "More by \(current.name) on Jamendo can't load. \(jamendoProblem)",
+                    action: ForgeStateAction("Try Again", identifier: "artist.jamendoRetry") { jamendoAttempt += 1 }
+                )
+                .listRowInsets(EdgeInsets(top: 8, leading: SoundscapeMetrics.screenEdge,
+                                          bottom: 8, trailing: SoundscapeMetrics.screenEdge))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
         }
         if let jamendo {
@@ -390,15 +391,12 @@ struct ArtistView: View {
                 Text("Music from Jamendo, each track under its artist's Creative Commons licence.")
             }
         } else if jamendoProblem == nil {
-            Section {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Finding more by \(current.name) on Jamendo…")
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("artist.jamendoLoading")
-            }
+            // Still asking (S12): their albums' shelf, waiting where it
+            // will be.
+            PlaceholderShelf(title: "Albums on Jamendo", count: 3)
+                .loadingPlaceholder(Text("Finding more by \(current.name) on Jamendo"),
+                                    identifier: "artist.jamendoLoading")
+                .shelfRow()
         }
     }
 

@@ -172,7 +172,7 @@ struct DownloadsView: View {
             if offline.tracks.isEmpty {
                 ForgeStateView.empty(
                     "Nothing Downloaded", systemImage: "arrow.down.circle",
-                    description: "Choose Download on a song, album or playlist to play it without the take server."
+                    description: "Choose Download on a song, album or playlist to keep it on this iPhone, so it plays with no connection."
                 )
             }
         }
@@ -200,12 +200,34 @@ struct ImportMusicButton: View {
 
     @State private var picking = false
     @State private var importing = false
-    @State private var summary: String?
 
     var body: some View {
         Button("Import Music", systemImage: "square.and.arrow.down") { picking = true }
             .disabled(importing)
             .accessibilityIdentifier("library.import")
+            .musicImporter(isPresented: $picking, importing: $importing, model: model)
+    }
+}
+
+extension View {
+    /// Files' picker for audio, copying what is picked into the library and
+    /// then saying what happened: Import Music's, also offered by the empty
+    /// Listen and Library screens (S12).
+    func musicImporter(isPresented: Binding<Bool>, importing: Binding<Bool> = .constant(false),
+                       model: ListenModel) -> some View {
+        modifier(MusicImport(model: model, picking: isPresented, importing: importing))
+    }
+}
+
+private struct MusicImport: ViewModifier {
+    let model: ListenModel
+    @Binding var picking: Bool
+    @Binding var importing: Bool
+
+    @State private var summary: String?
+
+    func body(content: Content) -> some View {
+        content
             .fileImporter(isPresented: $picking, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result, !urls.isEmpty else { return }
                 importing = true

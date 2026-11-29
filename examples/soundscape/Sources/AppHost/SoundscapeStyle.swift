@@ -222,6 +222,98 @@ private struct SurfaceSource: ViewModifier {
     }
 }
 
+// MARK: Placeholders (S12)
+
+/// One of a placeholder's stand-in items, for a `Shelf` still loading.
+struct PlaceholderItem: Identifiable {
+    let id: Int
+
+    static func many(_ count: Int) -> [PlaceholderItem] { (0..<count).map(PlaceholderItem.init) }
+}
+
+/// Words a placeholder is measured with. Never read: they are redacted,
+/// and VoiceOver hears the block's "Loading …" instead.
+enum PlaceholderWords {
+    static let titles = ["Placeholder song", "A longer placeholder title", "Song title"]
+    static let subtitle = "Placeholder artist"
+
+    static func title(_ index: Int) -> String { titles[index % titles.count] }
+}
+
+extension View {
+    /// A block still loading whose shape is known (S12): the real views
+    /// fed with placeholder words, greyed by `.redacted(reason: .placeholder)`
+    /// (`Artwork` draws a plain shape), still (nothing shimmers: waiting is
+    /// not news, so it doesn't move), not touchable, and one VoiceOver
+    /// element saying what is loading.
+    func loadingPlaceholder(_ label: Text, identifier: String) -> some View {
+        redacted(reason: .placeholder)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+/// A shelf still loading: the shelf itself, with artwork tiles. Put it
+/// inside a `loadingPlaceholder` block.
+struct PlaceholderShelf: View {
+    let title: LocalizedStringKey
+    var count = 5
+    var circle = false
+
+    var body: some View {
+        Shelf(title: title, items: PlaceholderItem.many(count), identifier: "placeholder") { item in
+            ArtworkTile(title: PlaceholderWords.title(item.id), subtitle: circle ? nil : PlaceholderWords.subtitle,
+                        url: nil, circle: circle)
+        }
+    }
+}
+
+/// List rows still loading, drawn as `CatalogueRow` and `TrackRow` are
+/// (artwork and two lines), in one list row so VoiceOver hears one
+/// "Loading …" and not each fake row. Put it inside a `loadingPlaceholder`.
+struct PlaceholderRows: View {
+    var count = 8
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<count, id: \.self) { index in
+                if index > 0 {
+                    Divider().padding(.leading, SoundscapeMetrics.rowArtwork + 12)
+                }
+                HStack(spacing: 12) {
+                    Artwork(title: "", size: SoundscapeMetrics.rowArtwork)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(PlaceholderWords.title(index)).lineLimit(1)
+                        Text(PlaceholderWords.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 6)
+            }
+        }
+    }
+}
+
+extension ForgeNotice {
+    /// A catalogue or the take server not answering while the screen still
+    /// has something to show (S12): the one look for it everywhere, at the
+    /// top of the screen it is about, with at most one way on.
+    static func unreachable(_ message: String, action: ForgeStateAction? = nil) -> ForgeNotice {
+        ForgeNotice(message, systemImage: "exclamationmark.icloud", action: action)
+    }
+}
+
+extension ForgeStateAction {
+    /// The way on when a catalogue can't answer (S12): the songs already on
+    /// this iPhone, which play with no connection. Nil when none are.
+    @MainActor
+    static func onThisIPhone(_ model: ListenModel, identifier: String, open: @escaping () -> Void) -> ForgeStateAction? {
+        model.offline.downloaded > 0 ? ForgeStateAction("Songs on This iPhone", identifier: identifier, action: open) : nil
+    }
+}
+
 /// Loads the palette of a song's artwork (a tiny thumbnail of it), or its
 /// stand-in's colours when it has none or the picture can't be read.
 enum ArtworkPaletteLoader {

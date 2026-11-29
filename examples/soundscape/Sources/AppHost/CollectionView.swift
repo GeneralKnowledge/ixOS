@@ -103,7 +103,7 @@ struct PlaylistsView: View {
     var body: some View {
         List {
             SmartPlaylistsSection(model: model)
-            Section("Playlists") {
+            Section {
                 ForEach(model.collection.playlists) { list in
                     NavigationLink(value: ListenRoute.playlist(list.id)) { PlaylistRow(list: list) }
                         .accessibilityIdentifier("playlists.playlist")
@@ -113,9 +113,15 @@ struct PlaylistsView: View {
                         }
                 }
                 if model.collection.playlists.isEmpty {
-                    Text("Make one with +, or add a song from its menu.")
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("playlists.none")
+                    // The way to make the first one, where it will be (S12).
+                    Button("New Playlist", systemImage: "plus") { naming = true }
+                        .accessibilityIdentifier("playlists.emptyNew")
+                }
+            } header: {
+                Text("Playlists")
+            } footer: {
+                if model.collection.playlists.isEmpty {
+                    Text("Or add a song to a new playlist from its menu.")
                 }
             }
         }

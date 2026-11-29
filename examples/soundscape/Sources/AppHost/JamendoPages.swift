@@ -64,6 +64,26 @@ struct JamendoArtistView: View {
                 } footer: {
                     Text("Music from Jamendo, each track under its artist's Creative Commons licence.")
                 }
+            } else if problem == nil {
+                // Still asking (S12): the page's shape, with the name
+                // already known.
+                VStack(spacing: 20) {
+                    VStack(spacing: 8) {
+                        Artwork(title: name, size: 180, circle: true)
+                            .padding(.bottom, 8)
+                        Text(name)
+                            .font(.system(.title2, design: .rounded).weight(.bold))
+                            .multilineTextAlignment(.center)
+                            .unredacted()
+                    }
+                    .frame(maxWidth: .infinity)
+                    PlaceholderShelf(title: "Albums", count: 3)
+                }
+                .padding(.top, 8)
+                .loadingPlaceholder(Text("Loading \(name)"), identifier: "jamendoArtist.loading")
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
@@ -81,9 +101,7 @@ struct JamendoArtistView: View {
                     "Can't Ask Jamendo", message: problem,
                     retry: ForgeStateAction("Try Again", identifier: "jamendoArtist.retry") { attempt += 1 }
                 )
-            } else if page == nil {
-                ForgeStateView.loading("Asking Jamendo")
-            } else if allTracks.isEmpty {
+            } else if page != nil && allTracks.isEmpty {
                 ForgeStateView.empty(
                     "No Songs on Jamendo", systemImage: "music.mic",
                     description: "Jamendo has no songs by this artist right now."
@@ -355,6 +373,15 @@ struct JamendoArtistsView: View {
                     }
                 }
                 .padding(SoundscapeMetrics.screenEdge)
+            } else if problem == nil {
+                // Still asking (S12): the grid, waiting.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 16)], spacing: 20) {
+                    ForEach(PlaceholderItem.many(6)) { item in
+                        ArtworkTile(title: PlaceholderWords.title(item.id), subtitle: nil, url: nil, size: nil, circle: true)
+                    }
+                }
+                .padding(SoundscapeMetrics.screenEdge)
+                .loadingPlaceholder(Text("Loading artists"), identifier: "jamendoArtists.loading")
             }
         }
         .navigationTitle(list == .popular ? "Artists to Discover" : "New on Jamendo")
@@ -367,8 +394,6 @@ struct JamendoArtistsView: View {
                     "Can't Ask Jamendo", message: problem,
                     retry: ForgeStateAction("Try Again", identifier: "jamendoArtists.retry") { attempt += 1 }
                 )
-            } else if artists == nil {
-                ForgeStateView.loading("Asking Jamendo")
             }
         }
     }

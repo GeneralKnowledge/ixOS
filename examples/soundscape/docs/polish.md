@@ -291,6 +291,80 @@ Preserve navigation and scroll position." The navigation half of S10, its own PR
    page doesn't jump.
 9. Reduce Motion on: repeat 1 and 3: ordinary pushes, nothing zooms.
 
+## S12: Artwork, loading, empty and offline
+
+Reuben (2026-11-29): S10 and later in parallel. The aim is an app that feels reliable, not only attractive when
+everything loads at once.
+
+- **Stand-in artwork with character.** A song with no artwork was a two-colour gradient and its initial. Now
+  it is the same hue's gradient lit from one corner, a large soft shape in a neighbouring hue (5 to 12 per
+  cent round the colour wheel, never a clash), a small lighter one near the light, and the initial in the
+  rounded face. Everything comes from the title (`ArtworkPalette.standInComposition`: FNV-1a and SplitMix,
+  not Swift's `Hasher`, which changes every launch), so a song looks the same everywhere and every time.
+  Positions are fractions of the side, so it draws from 28 pt to 400 pt, and the shapes keep their centres
+  inside the middle so an artist's circle shows them. Radial gradients, not blurs: as soft, and cheap in a
+  long list. The gradient keeps `standInHue`, so Now Playing's stand-in palette still matches. No images, no
+  new dependencies.
+- **Placeholder shapes where the layout is known.** The real views, fed placeholder words, greyed with
+  `.redacted(reason: .placeholder)`; `Artwork` draws a plain shape when redacted. Replaced spinners:
+  Listen's first library load (two shelves where Recently Played and Recently Added go), Discover's Jamendo
+  page (the top song's card and two shelves), a Discover search on Jamendo or the Archive (rows), an Archive
+  item's recordings (rows under its header), a Jamendo genre, shelf or More page (rows), a Jamendo artist (the
+  round picture with the name already shown, and an albums shelf), Artists to Discover (a grid of circles),
+  and the library artist page's "Finding more by … on Jamendo" (an albums shelf). Spinners stay where the
+  shape isn't known: the library screens behind `LibraryGate`, live radio, MusicBrainz, the test tracks, and
+  small in-place ones (a station tuning, a download).
+- **Empty states with one next action.** Nothing to Play Yet (Listen): Browse Discover, or Import Music. No
+  Music Yet (Library): Import Music, or Browse Discover. No playlists: a New Playlist row where the first one
+  will be, instead of a line about the + button. Nothing Downloaded says what downloading is for. The others
+  already said what to do in place (Favourites: the heart; Recently Played; To Pick; a search with no results,
+  the system's own). Up Next's "Nothing Up Next" is in `NowPlaying.swift` and is left for S13.
+- **One offline experience.** No new networking: offline shows as a catalogue failing to answer, and it is
+  said one way, ForgeUI's `ForgeNotice` with the iCloud warning symbol (as the library's refresh problem
+  already was), at the top of the screen it is about, with at most one action. Listen says when Jamendo isn't
+  answering (before, its shelf vanished silently); Discover says when a refresh failed over the last answer; a
+  Jamendo page and the artist page's Jamendo part use it instead of their own rows. When a catalogue can't
+  load and songs are downloaded, Listen's notice and Discover's failure offer **Songs on This iPhone**, which
+  opens Downloaded; with none, they offer Try Again.
+- **Reduce Motion.** Placeholders never shimmer or pulse, with or without it (waiting isn't news, so it
+  doesn't move). They are replaced by the content without an animation of their own.
+- **VoiceOver.** Each placeholder block is one element, "Loading your library", "Loading Discover",
+  "Searching Jamendo", "Loading songs", "Loading <artist>", "Loading artists", "Finding more by <artist> on
+  Jamendo", and not a list of fake rows; it can't be touched. The stand-in artwork is decoration, as before.
+- Identifiers: `listen.loading`, `listen.emptyDiscover`, `listen.emptyImport`, `listen.onThisIPhone`,
+  `listen.popularRetry`, `library.emptyImport`, `library.emptyDiscover`, `playlists.emptyNew`,
+  `discover.loading`, `discover.onThisIPhone`, `discover.noticeRetry`, `archive.loading`,
+  `jamendoTracks.loading`, `jamendoArtist.loading`, `jamendoArtists.loading`, `artist.jamendoLoading` (kept).
+- Files: `ListenView.swift` (`Artwork`), `ArtworkPalette.swift`, `SoundscapeStyle.swift` (placeholders, the
+  notice, Songs on This iPhone), `ListenHome.swift`, `DiscoverHome.swift`, `DiscoverView.swift`,
+  `JamendoPages.swift`, `AlbumArtistPages.swift`, `LibraryTab.swift`, `CollectionView.swift`,
+  `OfflineView.swift` (Import Music as a modifier the empty states share). No Rust changes.
+
+Phone checks (about 10 minutes, Device Lab, dark mode):
+
+1. Library > Songs: find songs without artwork (imported files or Test Tracks). Each has a gradient with two
+   soft shapes and its initial; two songs look different, and a song looks the same in its row, on a shelf,
+   in the mini-player and in Now Playing, whose colours still match it. An artist with no picture shows the
+   shapes inside the circle.
+2. Larger Text at the largest accessibility size: the stand-in's initial and shapes scale with the artwork,
+   nothing clips.
+3. Discover > Jamendo, pulled down to refresh on a slow connection (or the first open after launch): the top
+   card and two shelves appear grey and still, then the page fills in place. VoiceOver on it says "Loading
+   Discover" once.
+4. Search Jamendo for a word, then the Internet Archive: grey rows, one "Searching …" for VoiceOver, then the
+   results in the same place.
+5. Open a Jamendo artist from a song's menu: the circle and the name at once, the rest grey, then the page.
+   Open a library artist with Jamendo songs: an albums shelf waits where "Albums on Jamendo" comes.
+6. Turn on Reduce Motion and repeat 3: nothing moves while it waits.
+7. Airplane Mode, with some songs downloaded. Listen: the notice says Jamendo isn't answering and offers Songs
+   on This iPhone, which opens Downloaded and plays. Discover: Can't Search Jamendo, with Try Again and Songs on
+   This iPhone. With nothing downloaded, both offer Try Again only.
+8. Airplane Mode off, Try Again in Discover: the page loads; the notice on Listen goes after a pull to
+   refresh.
+9. A fresh install with no take server: Listen shows Nothing to Play Yet with Browse Discover (switches tab)
+   and Import Music (opens Files); Library shows the same two the other way round; Playlists shows a New
+   Playlist row that names a new playlist.
+
 ## S8 to S13, in outline
 
 Order and gates (Reuben, 2026-11-29 18:15):
