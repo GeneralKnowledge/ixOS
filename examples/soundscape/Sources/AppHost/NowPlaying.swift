@@ -164,7 +164,7 @@ struct NowPlayingView: View {
                 .contentShape(Rectangle())
                 // Swipe the cover for the next song or the one before.
                 .skipSwipe(enabled: !player.isComparing && player.switching == nil,
-                           hasNext: player.hasNext, hasPrevious: player.hasPrevious,
+                           hasNext: player.hasNext, hasPrevious: player.hasSongBefore,
                            next: { player.next() },
                            previous: { player.previous(restartFirst: false) })
         }
@@ -698,6 +698,12 @@ private struct NowPlayingScrubber: View {
         .accessibilityElement()
         .accessibilityLabel("Position")
         .accessibilityValue("\(TakeFormat.time(shown)) of \(TakeFormat.time(player.duration))")
+        // The time flip is a visual preference (VoiceOver always hears both
+        // times in the value above), offered as an action on the position
+        // so it is reachable without exposing a second element.
+        .accessibilityAction(named: showsLength ? "Show Time Left" : "Show Song Length") {
+            showsLength.toggle()
+        }
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: player.skipAhead()

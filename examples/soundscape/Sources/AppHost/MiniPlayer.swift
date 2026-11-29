@@ -113,7 +113,7 @@ struct MiniPlayer: View {
             .disabled(player.current == nil)
             // Swipe the song sideways to change it, or up to open the player.
             .skipSwipe(enabled: player.current != nil && !player.isComparing && player.switching == nil,
-                       hasNext: player.hasNext, hasPrevious: player.hasPrevious,
+                       hasNext: player.hasNext, hasPrevious: player.hasSongBefore,
                        next: { player.next() },
                        previous: { player.previous(restartFirst: false) },
                        up: open)

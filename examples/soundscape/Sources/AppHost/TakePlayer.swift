@@ -156,6 +156,12 @@ final class TakePlayer {
     var shuffle: Bool { queue?.shuffle ?? false }
     var repeatMode: RepeatMode { queue?.repeat ?? .off }
     var hasPrevious: Bool { queue != nil }
+    /// A song before this one to swipe back to: not on the first song
+    /// unless repeat All wraps round to the last (Rust's `queue_back`).
+    var hasSongBefore: Bool {
+        guard let queue else { return false }
+        return queue.position > 0 || (queue.repeat == .all && !queue.order.isEmpty)
+    }
     var hasNext: Bool {
         guard let queue else { return false }
         return queue.repeat != .off || Int(queue.position) + 1 < queue.order.count
