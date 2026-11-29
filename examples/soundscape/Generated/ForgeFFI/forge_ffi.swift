@@ -11127,6 +11127,11 @@ public struct SceneShape: Equatable, Hashable {
      * that opens with the bass, a blink); 0 draws it as it is.
      */
     public var eye: Double
+    /**
+     * 1 draws a face built from parts: two of the eye, with the world as
+     * their irises, and a mouth that opens with the music's loudness.
+     */
+    public var face: Double
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -11152,13 +11157,18 @@ public struct SceneShape: Equatable, Hashable {
         /**
          * 1 draws the world as the iris of an eye (lids, a white, a pupil
          * that opens with the bass, a blink); 0 draws it as it is.
-         */eye: Double) {
+         */eye: Double, 
+        /**
+         * 1 draws a face built from parts: two of the eye, with the world as
+         * their irises, and a mouth that opens with the music's loudness.
+         */face: Double) {
         self.symmetry = symmetry
         self.density = density
         self.detail = detail
         self.haze = haze
         self.streaks = streaks
         self.eye = eye
+        self.face = face
     }
 
     
@@ -11182,7 +11192,8 @@ public struct FfiConverterTypeSceneShape: FfiConverterRustBuffer {
                 detail: FfiConverterDouble.read(from: &buf), 
                 haze: FfiConverterDouble.read(from: &buf), 
                 streaks: FfiConverterDouble.read(from: &buf), 
-                eye: FfiConverterDouble.read(from: &buf)
+                eye: FfiConverterDouble.read(from: &buf), 
+                face: FfiConverterDouble.read(from: &buf)
         )
     }
 
@@ -11193,6 +11204,7 @@ public struct FfiConverterTypeSceneShape: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.haze, into: &buf)
         FfiConverterDouble.write(value.streaks, into: &buf)
         FfiConverterDouble.write(value.eye, into: &buf)
+        FfiConverterDouble.write(value.face, into: &buf)
     }
 }
 

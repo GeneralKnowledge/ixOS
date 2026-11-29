@@ -273,7 +273,7 @@ final class WorldRenderer: NSObject, MTKViewDelegate {
             SIMD4(Float(time), Float(aspect), Float(frame.bass), Float(frame.mid)),
             SIMD4(Float(frame.treble), Float(frame.energy), Float(sample.pulse), sample.calm ? 1 : 0),
             withTravel,
-            SIMD4(Float(frame.glow), Float(frame.hue), 0, 0),
+            SIMD4(Float(frame.glow), Float(frame.hue), frame.hearing ? 1 : 0, 0),
             four(frame.bands, from: 0),
             four(frame.bands, from: 4),
             four(frame.shockAges, from: 0),
@@ -283,7 +283,7 @@ final class WorldRenderer: NSObject, MTKViewDelegate {
             three(palette, from: 6),
             three(palette, from: 9),
             SIMD4(Float(shape.symmetry), Float(shape.density), Float(shape.detail), Float(shape.haze)),
-            SIMD4(Float(shape.streaks), Float(shape.eye), 0, 0),
+            SIMD4(Float(shape.streaks), Float(shape.eye), Float(shape.face), 0),
         ]
     }
 
