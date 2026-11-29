@@ -85,7 +85,7 @@ device; automatic choice is "first that fits" and comes after.
 |---|---|
 | Persist tasks and events; recover after daemon restarts | W2's journal; `relay.db` transactions |
 | Devices disappearing mid-task | Interrupted (never re-run by itself), OutcomeUnknown, reconciliation (W0 specification) |
-| Retry safely; prevent duplicate completion | Explicit attempts n+1; a known (origin, task) never starts twice |
+| Retry safely; prevent duplicate completion | A redelivered submission never creates a task again; a retry is an explicit item that starts attempt n+1 only after attempt n is final; no (origin, task, attempt) starts twice ([execution model](architecture/execution-model.md#lifecycle)) |
 | Useful failure information | The closed list of failures |
 
 **Acceptance:** restarting either machine, at any point in a task, doesn't

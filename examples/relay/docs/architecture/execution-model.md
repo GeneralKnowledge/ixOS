@@ -36,8 +36,14 @@ The rules that make it dependable (M4):
   a task found Running after a crash becomes **Interrupted** and is
   **never run again by itself**. Retrying is the owner's explicit choice,
   as attempt n+1.
-- A known (origin, `task_id`) never starts twice, however often it is
-  delivered.
+- **Two identities.** The task is (origin, `task_id`); each run of it is
+  an attempt, (origin, `task_id`, `attempt`). A delivered submission
+  creates attempt 1 only if the worker has never seen that (origin,
+  `task_id`); delivering it again changes nothing. Attempt n+1 starts only
+  from an explicit retry item that names it, accepted only once attempt n
+  is final on the worker; a retry delivered twice is ignored the same way.
+  So no attempt ever starts twice, and a new attempt needs the owner's
+  retry.
 - A requester that can't tell what happened records **OutcomeUnknown**,
   never Expired, and never retries from it; only the worker's answer
   moves it on.

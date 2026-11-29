@@ -22,10 +22,10 @@ a record of all of it that survives disconnections and restarts.
   another.
 - Direct, encrypted connections between your devices (iroh), relayed only
   when a direct path doesn't exist.
-- Resources that a device advertises and **enforces itself**: advertised
-  capacity is never permission to use it.
-- Tasks with an id, a budget, inputs, outputs, a permission, a lifecycle and
-  a recorded outcome.
+- *(Planned, M2)* Resources that a device advertises and **enforces
+  itself**: advertised capacity is never permission to use it.
+- *(Planned, M3 and M4; parts in review)* Tasks with an id, a budget,
+  inputs, outputs, a permission, a lifecycle and a recorded outcome.
 - A management experience: CLI and desktop first, then an iPhone client
   for monitoring and administration.
 

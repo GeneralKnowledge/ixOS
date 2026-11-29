@@ -33,8 +33,14 @@ picture, and the place a new capability starts its security review.
 
 ## Trust boundaries
 
-1. **Device ↔ network.** Only authenticated endpoints reach protocol
-   handlers; an untrusted or revoked endpoint is refused at connection.
+1. **Device ↔ network.** Every connection is authenticated by endpoint
+   key. The trusted-device protocols (`forge-relay/device/1`, `web/1`,
+   `work/1`) refuse any endpoint that isn't trusted, and a revoked one,
+   at connection. Pairing is the one way in for a new device, with its own
+   control: `forge-relay/code/1` serves only whoever holds the current word
+   code (a PAKE keyed by it; a wrong guess ends the code), and trust
+   follows only if the owner says yes. A revoked device can't use a code
+   to get trusted again; only the owner can.
 2. **Device ↔ device.** Trust lets a device connect; it grants nothing
    else. Each capability is a separate grant on the device being used.
 3. **Owner ↔ device.** The owner's decisions are made on the device they

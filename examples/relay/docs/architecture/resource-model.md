@@ -45,13 +45,19 @@ down under `protocols/resources`.
 "5% CPU" must be a budget the operating system enforces and Relay
 measures, not a scheduler's preference.
 
-- **Linux (first):** each task runs in its own cgroup v2 under the
-  daemon's (systemd delegates one to the `relay` service): `cpu.max` for
-  the CPU share, `memory.max` for memory, `pids.max` for processes. Usage
-  is read back from `cpu.stat` and `memory.peak` and recorded with the
-  task. A built-in worker that runs inside the daemon gets a worker
-  thread in a sub-cgroup (cgroup v2 thread mode), or runs as a child
-  process when that isn't available.
+- **Linux (first):** Relay work runs under one parent cgroup v2 that
+  systemd delegates to the `relay` service. The parent's `cpu.max` and
+  `memory.max` hold the device's **total** limits for Relay work, so
+  tasks running together can never exceed them. Each task gets its own
+  child cgroup inside it with its own `cpu.max`, `memory.max` and
+  `pids.max`. Usage is read back from each task's `cpu.stat` and
+  `memory.peak` and recorded with the task.
+- **A task with a memory limit runs in its own process.** A threaded
+  cgroup can limit a thread's CPU but not its memory (memory belongs to
+  the whole process), so a built-in worker only stays inside the daemon,
+  as a thread in a threaded sub-cgroup, for tasks with no per-task memory
+  limit. Otherwise, or where threaded cgroups aren't available, it runs as
+  a child process in the task's cgroup.
 - **Where the system can't enforce a limit, the resource isn't offered.**
   macOS has no hard CPU quota for a process tree (only priorities); until
   there is a real mechanism, a Mac contributes nothing that needs one and
