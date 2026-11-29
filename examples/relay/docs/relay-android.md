@@ -176,8 +176,16 @@ Lessons for the iPhone's `.forgeAppLock`, not changed here: it unlocks on any
 presented; and Relay turns the lock off when Chats isn't ready
 (`chat.phase == .ready && chat.appLock`).
 
-Not checked on a phone: the emulator in CI has no screen lock, so the switch
-stays off there, and WorkManager's real timing needs a device.
+`AppLockFlowTest` checks the case where Chats can't open on the CI emulator. It
+breaks Chats for real (a file where its folder belongs) and answers the prompt
+itself, since no emulator has a fingerprint or screen lock. Relay must open
+locked, with no tab or Devices control reachable, and stay locked through a
+cancelled prompt and a busy sensor until an unlock.
+
+Not checked on a phone: the real BiometricPrompt over this lock, the same
+"Chats can't open" case with a real screen lock, and WorkManager's real
+timing. The phone check: set a PIN, turn on Require screen lock, make Chats
+fail to open, relaunch, and see the lock before Devices.
 
 ## Framework code on Android
 

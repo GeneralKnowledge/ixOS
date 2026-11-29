@@ -2,6 +2,7 @@ package org.forgemobile.relay
 
 import android.app.Application
 import android.content.Intent
+import androidx.annotation.VisibleForTesting
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.provider.Settings
@@ -28,6 +29,7 @@ import org.forgemobile.relay.host.NotificationReceiver
 import org.forgemobile.relay.kit.ForgeAppLockState
 import org.forgemobile.relay.kit.ForgeFailure
 import uniffi.forge_app.AppPhase
+import uniffi.relay_core.AuthenticationResult
 import uniffi.relay_core.deliverNotificationResponse
 
 /**
@@ -39,6 +41,9 @@ class RelayApplication : Application() {
 
     /** Set by the activity from its launch extras: whether the next open uses throwaway data. */
     private var temporary = false
+
+    /** Tests only, with throwaway data: Chats fails to open, as a damaged folder would. */
+    private var breakChats = false
 
     lateinit var host: ForgeHost<RelayHostCore>
         private set
@@ -59,7 +64,18 @@ class RelayApplication : Application() {
     val chat: StateFlow<ChatModel?> = _chat.asStateFlow()
 
     /** The app lock (shown while the Chats setting is on), for the life of the process. */
-    val appLock = ForgeAppLockState()
+    var appLock = ForgeAppLockState()
+        @VisibleForTesting set
+
+    /** Whether this phone could unlock at all. Tests swap it: no emulator has a fingerprint. */
+    @VisibleForTesting
+    var lockCanLock: () -> Boolean = { ForgeServices.isInstalled && ForgeServices.biometrics.canLock }
+
+    /** How the lock asks. Tests swap it for an answer they control. */
+    @VisibleForTesting
+    var lockAuthenticate: suspend () -> AuthenticationResult = {
+        if (ForgeServices.isInstalled) ForgeServices.biometrics.authenticate("Unlock Relay") else AuthenticationResult.UNAVAILABLE
+    }
 
     /** Whether the app is on screen: the Devices screen advertises and looks only then. */
     private val _onScreen = MutableStateFlow(false)
@@ -102,7 +118,7 @@ class RelayApplication : Application() {
                 )
             },
             // Throwaway data (UI tests) never reaches Relay's real servers.
-            open = { env -> opener.open(env, offline = temporary) },
+            open = { env -> opener.open(env, offline = temporary, breakChats = breakChats) },
         )
         scope.launch {
             host.status.collect { status ->
@@ -181,6 +197,7 @@ class RelayApplication : Application() {
             if (host.core != null) host.close()
             network.close()
             temporary = true
+            breakChats = intent.getBooleanExtra(BREAK_CHATS_EXTRA, false)
             // A fresh identity each time, never the person's key or account.
             if (ForgeServices.isInstalled) ForgeServices.secureStore.throwaway = java.util.concurrent.ConcurrentHashMap()
         }
@@ -220,8 +237,11 @@ class RelayApplication : Application() {
         Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() }
             ?: Build.MODEL
 
-    private companion object {
+    companion object {
+        /** Tests only (with throwaway data, in a debug build): Chats fails to open. */
+        const val BREAK_CHATS_EXTRA = "org.forgemobile.relay.breakChats"
+
         /** Relay's background tasks: forge.toml's `[ios] background_tasks` (Chats' catch-up). */
-        val BACKGROUND_TASKS = listOf("org.forgemobile.chat.refresh")
+        private val BACKGROUND_TASKS = listOf("org.forgemobile.chat.refresh")
     }
 }

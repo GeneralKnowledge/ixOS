@@ -53,14 +53,12 @@ import org.forgemobile.relay.RelayApplication
 import org.forgemobile.relay.RelayModel
 import org.forgemobile.relay.RelayNetwork
 import org.forgemobile.relay.host.ForgeHost
-import org.forgemobile.relay.host.ForgeServices
 import org.forgemobile.relay.kit.ForgeAlertDialog
 import org.forgemobile.relay.kit.ForgeAppLock
 import org.forgemobile.relay.kit.ForgeFailure
 import org.forgemobile.relay.kit.ForgeLoad
 import org.forgemobile.relay.kit.ForgeLoadView
 import org.forgemobile.relay.ui.theme.ForgeTheme
-import uniffi.relay_core.AuthenticationResult
 import kotlinx.coroutines.flow.StateFlow
 import uniffi.relay_core.deviceConversationId
 
@@ -127,14 +125,8 @@ fun RelayApp(app: RelayApplication) {
                     ForgeAppLock(
                         state = app.appLock,
                         enabled = chatState?.value?.appLock ?: (chatProblem != null),
-                        canLock = { ForgeServices.isInstalled && ForgeServices.biometrics.canLock },
-                        authenticate = {
-                            if (ForgeServices.isInstalled) {
-                                ForgeServices.biometrics.authenticate("Unlock Relay")
-                            } else {
-                                AuthenticationResult.UNAVAILABLE
-                            }
-                        },
+                        canLock = { app.lockCanLock() },
+                        authenticate = { app.lockAuthenticate() },
                     ) {
                         RelayScreens(current, chat, chatProblem, app.network, app.onScreen, link, app::takeLink, app.appLock::settingChanged)
                     }

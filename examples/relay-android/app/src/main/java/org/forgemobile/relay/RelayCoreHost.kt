@@ -59,14 +59,21 @@ class RelayHostCore(
  * (JVM tests) it stays in `device.key`. The manifest turns backups off either way.
  */
 class RelayOpener(private val deviceName: () -> String) {
-    fun open(env: ForgeEnvironment, offline: Boolean): RelayHostCore {
+    fun open(env: ForgeEnvironment, offline: Boolean, breakChats: Boolean = false): RelayHostCore {
         // Received files stay in Relay's own folder (`codes/received`); the history opens them.
         val relay = openWaitingForClose(env.dataDirectory, deviceName(), offline)
         // The conversations beside it (`<app>/chat`), inside the folder the FileProvider shares,
         // so attachments open in other apps. With the platform services installed
         // (ForgeServices), the chat server account is kept in the Keystore and new messages are
         // notified; throwaway data keeps the account in memory and asks for nothing.
-        val chatDirectory = File(File(env.dataDirectory).parentFile, "chat").apply { mkdirs() }
+        val chatDirectory = File(File(env.dataDirectory).parentFile, "chat")
+        if (breakChats) {
+            // Tests: a file where the folder belongs, so Rust's open fails as on a damaged phone.
+            chatDirectory.deleteRecursively()
+            chatDirectory.createNewFile()
+        } else {
+            chatDirectory.mkdirs()
+        }
         val secure = !offline && ForgeServices.isInstalled
         return try {
             RelayHostCore(relay, openChatWaitingForClose(chatDirectory.absolutePath, secure))
