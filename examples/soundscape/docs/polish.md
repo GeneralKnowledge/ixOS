@@ -185,6 +185,26 @@ more controls.
 - **Tap a lyric line to jump** already works for timed lyrics (`LyricsScroll`); S8 only checks it on the phone.
 - Files: `NowPlaying.swift`, `LiveRadioViews.swift`, `SoundscapeStyle.swift`. No Rust changes.
 
+## S9: Mini-player and transport
+
+Reuben (2026-11-29): S9 together with S8, as its own PR.
+
+- **Hairline progress.** A 2 pt line along the mini-player's foot, the played part brighter
+  (`.primary` at 55% over 12%), kept clear of the rounded ends. Not animated: it moves four times a second,
+  too little to see as steps. None for live radio, which has no length. Hidden from VoiceOver (Now Playing's
+  Position says it).
+- **Loading never moves the row.** Buffering, a song loading to switch, and a station connecting show as a
+  small spinner on a dark disc over the cover, instead of a spinner pushed into the row that shifted the title
+  and buttons. VoiceOver hears "Loading …" / "Connecting" as the open button's value.
+- **44 pt targets.** The mini-player's heart, play/pause, Next, Stop and live radio's buttons are 44 pt wide
+  and tall (the minimised iOS 26 accessory keeps 36 pt of height, all it has, with 44 of width), grouped
+  without gaps so the row stays the same width. In Now Playing, the 36 pt glass circles (heart, More, Save
+  Station, Like, Dislike) keep their look with a 44 pt target round them.
+- **Interactive expansion: not built.** The native zoom already follows a finger closing the player, and
+  the mini-player opens on a tap or an upward flick (#517). A custom drag-to-open would replace the system
+  transition for little gain, against "native first".
+- Files: `MiniPlayer.swift`, `NowPlaying.swift`. No Rust changes.
+
 ## S8 to S13, in outline
 
 Each gets its own spec section, written before it is built, and its own phone checks.

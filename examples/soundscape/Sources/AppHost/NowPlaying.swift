@@ -253,6 +253,9 @@ struct NowPlayingView: View {
                     .font(.title3)
                     .frame(width: 36, height: 36)
                     .nowPlayingCircle()
+                    // The circle stays 36 pt; the target is 44 (S9).
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             moreMenu(current)
         }
@@ -412,7 +415,8 @@ struct NowPlayingView: View {
                 .foregroundStyle(.white)
                 .frame(width: 36, height: 36)
                 .nowPlayingCircle()
-                .contentShape(Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("More")
         .accessibilityIdentifier("nowPlayingSheet.more")
@@ -438,6 +442,9 @@ struct NowPlayingView: View {
                         Image(systemName: saved ? "pin.fill" : "pin")
                             .frame(width: 36, height: 36)
                             .nowPlayingCircle(selected: saved)
+                            // The circle stays 36 pt; the target is 44 (S9).
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel(saved ? "Remove Saved Station" : "Save Station")
                     .accessibilityHint("Keeps it first in Hear Nonstop Music")
@@ -450,6 +457,9 @@ struct NowPlayingView: View {
                     Image(systemName: feeling == .dislike ? "hand.thumbsdown.fill" : "hand.thumbsdown")
                         .frame(width: 36, height: 36)
                         .nowPlayingCircle(selected: feeling == .dislike)
+                        // The circle stays 36 pt; the target is 44 (S9).
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Dislike")
                 .accessibilityValue(feeling == .dislike ? "On" : "Off")
@@ -461,6 +471,9 @@ struct NowPlayingView: View {
                     Image(systemName: feeling == .like ? "hand.thumbsup.fill" : "hand.thumbsup")
                         .frame(width: 36, height: 36)
                         .nowPlayingCircle(selected: feeling == .like)
+                        // The circle stays 36 pt; the target is 44 (S9).
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Like")
                 .accessibilityValue(feeling == .like ? "On" : "Off")

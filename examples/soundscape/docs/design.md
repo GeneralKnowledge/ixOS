@@ -422,6 +422,21 @@ Phone checks (about 5 minutes, Device Lab, dark mode):
 5. Live radio: the station's colours drift while it plays.
 6. Reduce Motion on: the background is still, the lyrics change at once, the title is truncated.
 
+## Polish S9: mini-player and transport (Reuben, 2026-11-29)
+
+See [polish.md](polish.md#s9-mini-player-and-transport): hairline progress, loading on the cover, 44 pt
+targets.
+
+Phone checks (about 4 minutes, Device Lab, dark mode):
+
+1. Play a song and leave the mini-player showing: a thin line along its foot fills as the song plays, clear of
+   the rounded ends; with the tab bar minimised (scroll down) it is still there and tidy. Live radio: no line.
+2. Play a Jamendo song on a slow connection (or tap Next quickly): a small spinner shows on the cover; the
+   title and buttons don't move. Same for a radio station connecting.
+3. Tap the mini-player's heart, play/pause and Next with the edge of your thumb: each lands first time and
+   none opens Now Playing by mistake.
+4. Now Playing: heart, More and (on a station) Save, Like, Dislike are as easy to hit; they look the same.
+
 ## Milestones
 
 | Step | What | State |
