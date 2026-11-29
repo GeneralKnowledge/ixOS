@@ -45,20 +45,31 @@ down under `protocols/resources`.
 "5% CPU" must be a budget the operating system enforces and Relay
 measures, not a scheduler's preference.
 
-- **Linux (first):** Relay work runs under one parent cgroup v2 that
-  systemd delegates to the `relay` service. The parent's `cpu.max` and
-  `memory.max` hold the device's **total** limits for Relay work, so
-  tasks running together can never exceed them. Each task runs as its
+- **Linux (first):** systemd delegates a cgroup v2 subtree to the
+  `relay` service, which splits it in two: `daemon/`, where the daemon
+  itself runs with no Relay work limit, and `work/`, the parent of all
+  tasks. `work/`'s `cpu.max` and `memory.max` hold the device's **total**
+  limits for Relay work, so tasks running together can never exceed
+  them, and nothing the daemon needs counts against them. Each task runs as its
   own child process (a worker started by the daemon), in its own child
   cgroup inside that parent with its own `cpu.max`, `memory.max` and
   `pids.max`. Usage is read back from each task's `cpu.stat` and
   `memory.peak` and recorded with the task.
 - **No task runs inside the daemon.** A task always gets its own process
-  and memory domain, so a task that exhausts its memory is killed on its
-  own and the daemon (and the delivery of other results) carries on. It
-  also keeps the cgroup tree simple: every task cgroup is an ordinary
-  domain child of the one parent, with no threaded subtrees. Where cgroup
-  v2 delegation isn't available, the device offers no compute.
+  and memory domain, and every task cgroup is an ordinary domain child of
+  `work/`, with no threaded subtrees. Each task cgroup sets
+  `memory.oom.group`, so an out-of-memory kill takes one whole task.
+  - A task that reaches its own `memory.max` is killed alone.
+  - When tasks together reach `work/`'s limit, the kernel's OOM kill
+    stays inside `work/`: it takes one task (possibly not the one that
+    grew last), never the daemon, which is outside that subtree.
+  - Either way the killed task is recorded **Failed** (out of memory)
+    with its measured use, and the daemon goes on running the others and
+    delivering results. With the default of one task at a time, the two
+    cases are the same.
+
+  Where cgroup v2 delegation isn't available, the device offers no
+  compute.
 - **Where the system can't enforce a limit, the resource isn't offered.**
   macOS has no hard CPU quota for a process tree (only priorities); until
   there is a real mechanism, a Mac contributes nothing that needs one and

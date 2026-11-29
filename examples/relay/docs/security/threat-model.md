@@ -59,9 +59,12 @@ picture, and the place a new capability starts its security review.
    can't change a device's own limits.
 4. **Daemon ↔ local management.** `relay.sock` is owner-only (0600) in the
    data folder; anything that can open it is the owner.
-5. **Daemon ↔ work.** Built-in workers run reviewed code in the daemon
-   with no path parameters; anything else runs in a child process under a
-   real OS boundary, or isn't offered.
+5. **Daemon ↔ work.** Every task, built-in ones included, runs in its
+   own child process and memory domain, in its own cgroup with per-task
+   limits ([resource model](../architecture/resource-model.md#enforcement-for-real)).
+   Built-in workers run reviewed code with no path parameters; a worker
+   that runs a tool also needs a real OS boundary (a dedicated user or
+   bubblewrap), or isn't offered.
 6. **Device ↔ Relay's servers.** Servers carry and find; they never
    decide trust and never hold readable content.
 
@@ -71,7 +74,7 @@ picture, and the place a new capability starts its security review.
 |---|---|---|
 | A stolen laptop | Its `device.key` (0600) is usable by whoever has the disk; each other device must revoke it (the introducer spreads it) | Full-disk encryption is the owner's first defence; the environment key makes revocation one act (M5 at the latest) |
 | No owner identity | Ownership is per-device decisions | Environment key, [device model](../architecture/device-model.md#the-owner) |
-| Built-in workers share the daemon process, which holds the key | Accepted for bounded, reviewed code only | Move execution to a child process when the first non-trivial worker arrives |
+| Task isolation isn't built yet | No task workers run yet (the task record is in review, Workshop W2) | Every task in its own process and cgroup from the first worker (M2, M3); a worker process never gets the device key |
 | Resource limits aren't enforced yet | No Relay work runs except AI asks (one at a time, off by default) | cgroup v2 limits, measured (M2) |
 | Metadata at Relay's servers | Visible to the operator | Private / This Network Only modes skip them; self-hosting is supported |
 | The management interface between devices | Read-only `StatusAsk` only | Management requests become grants, logged on the device that obeys them (M5) |

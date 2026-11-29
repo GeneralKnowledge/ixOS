@@ -141,12 +141,15 @@ one-line edit; nothing else in `crates/` or `apps/` changes):
 - `apps/relay-iphone/Xcode/Relay.xcodeproj`: the build phase's
   `REPO_ROOT` (ixOS's scripts) is `$FORGE_WORKSPACE` instead of three
   folders up. These scripts need an ixOS checkout, so every iPhone build
-  needs `FORGE_WORKSPACE`: `forge` and xtool take it from the shell; an
-  optional Xcode build takes it as a build setting (`xcodebuild
-  FORGE_WORKSPACE=<ixOS checkout>`, or a user-defined build setting),
-  since build settings reach script phases as environment variables.
-  Unset, the phase stops at once with "set FORGE_WORKSPACE to an ixOS
-  checkout" rather than failing later.
+  needs `FORGE_WORKSPACE` as an environment variable, so that
+  `Package.swift` and the build phase use the same ixOS checkout.
+  `forge` and xtool take it from the shell. For an optional Xcode build
+  it must be in Xcode's own environment, exported before Xcode starts
+  (for example `FORGE_WORKSPACE=<ixOS checkout> open -a Xcode
+  apps/relay-iphone/Package.swift` with Xcode not already running); a
+  build setting alone isn't enough, because it doesn't reach
+  `Package.swift`. Unset, the phase stops at once with "set
+  FORGE_WORKSPACE to an ixOS checkout" rather than failing later.
 - `apps/relay-iphone/Package.swift`: ForgeKit from `$FORGE_WORKSPACE/forgekit`
   when that is set, else the ForgeKit release. This fallback covers only
   the ForgeKit package, not the build phase's scripts.
