@@ -25,7 +25,7 @@ struct SkipSwipe: ViewModifier {
     func body(content: Content) -> some View {
         content
             .offset(x: offset)
-            .opacity(1 - min(abs(offset) / 400, 0.4))
+            .opacity(1 - min(Double(abs(offset)) / 400, 0.4))
             .gesture(drag, including: enabled ? .all : .subviews)
             .sensoryFeedback(.impact(weight: .light), trigger: skips)
     }
