@@ -101,7 +101,7 @@ trust <device> | asks <device> on|off | introduces <device> on|off | \
 sees-devices <device> on|off | grant <device> sites on|off | mine <device> on|off | grant <device> work:<capability> on|off|auto | \
 work capabilities [<device>] | work enable|disable <capability> | \
 pool (create | show | admit <device> NAME request|donate|both | grant <device> <capability> request|donate [CLASS] | \
-suspend <device> | reinstate <device> | revoke <device>) | \
+suspend <device> | reinstate <device> | revoke <device> | backup FILE | restore FILE) | \
 site [FOLDER | 127.0.0.1:PORT | --stop] | web <device> [--port N] | listen [--site FOLDER|127.0.0.1:PORT] | person <device> (NAME | --mine) | sync <device> [--accept] | policy [codes-only | ask | automatic] | \
 connections [everywhere | private | this-network] | servers [--own] [--relay URL] [--lookup URL] [--mailbox ID] [--none] | \
 history | name [NEW] | \
@@ -1454,9 +1454,73 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                 Status::Suspended => "\n",
             };
         }
+        [what, file] if what == "backup" => {
+            let file = std::path::Path::new(file);
+            if file.exists() {
+                return Err(format!("{} exists; give a new file", file.display()));
+            }
+            let first = passphrase("Passphrase for the backup (at least 12 characters): ")?;
+            if passphrase("The same again: ")? != first {
+                return Err("the two passphrases differ; nothing was written".into());
+            }
+            let sealed = core.pool_backup(&first).map_err(err)?;
+            write_private(file, &sealed).map_err(|e| e.to_string())?;
+            out += &format!(
+                "Wrote {}. Keep it offline (a USB stick, a safe), apart from the passphrase. \
+                 With neither, the network can't be recovered.\n",
+                file.display()
+            );
+        }
+        [what, file] if what == "restore" => {
+            let sealed = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+            let pass = passphrase("Backup passphrase: ")?;
+            let network = core.pool_restore(&sealed, &pass).map_err(err)?;
+            out += &format!("This device is the authority of pool {network} again.\n");
+        }
         _ => return Err(USAGE.to_string()),
     }
     Ok(out)
+}
+
+/// Reads a passphrase: without echo from a terminal, or one line from a
+/// pipe for scripts.
+fn passphrase(prompt: &str) -> Result<String, String> {
+    use std::io::{BufRead, IsTerminal, Write};
+    let terminal = std::io::stdin().is_terminal();
+    let stty = |arg: &str| {
+        let _ = std::process::Command::new("stty")
+            .arg(arg)
+            .stdin(std::process::Stdio::inherit())
+            .status();
+    };
+    if terminal {
+        eprint!("{prompt}");
+        let _ = std::io::stderr().flush();
+        stty("-echo");
+    }
+    let mut line = String::new();
+    let read = std::io::stdin().lock().read_line(&mut line);
+    if terminal {
+        stty("echo");
+        eprintln!();
+    }
+    read.map_err(|e| e.to_string())?;
+    Ok(line.trim_end_matches(['\r', '\n']).to_string())
+}
+
+/// Writes a new file only its owner can read.
+fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut f = options.open(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()
 }
 
 fn find_device(core: &RelayCore, who: &str) -> Option<relay_core::Device> {

@@ -138,3 +138,63 @@ fn a_device_without_the_key_is_not_the_authority() {
     );
     assert!(!laptop.pool_show().unwrap().unwrap().authority);
 }
+
+#[test]
+fn a_backup_brings_the_authority_back_and_nothing_else_opens_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let laptop = device(dir.path(), "laptop");
+    let network = laptop.pool_create().unwrap();
+    let phone = other(1);
+    laptop.pool_admit(&phone, "Phone", REQUEST).unwrap();
+    laptop
+        .pool_grant(&phone, "file.inspect", Side::Request, "files")
+        .unwrap();
+    assert_eq!(
+        laptop.pool_backup("short"),
+        Err(PoolError::WeakPassphrase { min: 12 })
+    );
+    let passphrase = "correct horse battery staple";
+    let backup = laptop.pool_backup(passphrase).unwrap();
+    let before = laptop.pool_show().unwrap().unwrap();
+
+    // A new device: the wrong passphrase or a changed byte opens nothing.
+    let spare = device(dir.path(), "spare");
+    assert_eq!(
+        spare.pool_restore(&backup, "not the passphrase"),
+        Err(PoolError::BadPassphrase)
+    );
+    let mut changed = backup.clone();
+    let last = changed.len() - 1;
+    changed[last] ^= 1;
+    assert_eq!(
+        spare.pool_restore(&changed, passphrase),
+        Err(PoolError::BadPassphrase)
+    );
+    assert_eq!(spare.pool_show().unwrap(), None, "nothing half-restored");
+
+    // The right one: the same network, members and grants, and it signs.
+    assert_eq!(spare.pool_restore(&backup, passphrase), Ok(network.clone()));
+    let after = spare.pool_show().unwrap().unwrap();
+    assert_eq!(after, before);
+    spare.pool_admit(&other(2), "Tablet", REQUEST).unwrap();
+    // Restoring twice, or over a key it already holds, is refused.
+    assert_eq!(
+        spare.pool_restore(&backup, passphrase),
+        Err(PoolError::AlreadyInPool)
+    );
+
+    // The authority's own device after losing its key file.
+    std::fs::remove_file(dir.path().join("laptop/pool/authority.key")).unwrap();
+    assert!(!laptop.pool_show().unwrap().unwrap().authority);
+    laptop.pool_restore(&backup, passphrase).unwrap();
+    assert!(laptop.pool_show().unwrap().unwrap().authority);
+
+    // Another network's device refuses it.
+    let other_net = device(dir.path(), "other");
+    other_net.pool_create().unwrap();
+    std::fs::remove_file(dir.path().join("other/pool/authority.key")).unwrap();
+    assert_eq!(
+        other_net.pool_restore(&backup, passphrase),
+        Err(PoolError::WrongNetwork)
+    );
+}

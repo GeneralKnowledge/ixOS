@@ -264,6 +264,10 @@ pub enum PoolError {
     NotAuthority,
     #[error("a member's name is at most {max} characters")]
     NameTooLong { max: u32 },
+    #[error("a backup passphrase needs at least {min} characters")]
+    WeakPassphrase { min: u32 },
+    #[error("the passphrase is wrong, or the backup was changed")]
+    BadPassphrase,
     #[error("this device is already in a pool")]
     AlreadyInPool,
     #[error("{0} isn't a device id")]
@@ -1124,6 +1128,195 @@ impl crate::RelayCore {
                 .unwrap_or_default(),
             members,
         }))
+    }
+}
+
+// The authority's offline backup (docs/relay-workshop-pool.md, The
+// authority key): its key and every record it signed, sealed with a key
+// stretched from a passphrase. Losing the key and this backup means a new
+// network; the backup never goes into Relay's own backups.
+
+const BACKUP_FORMAT: &str = "relay/pool/backup/1";
+/// The shortest passphrase a backup takes.
+pub const MIN_PASSPHRASE_CHARS: usize = 12;
+/// Argon2id's cost: 64 MiB, three passes, one lane (OWASP's minimum is
+/// 19 MiB and two passes; this is comfortably above it on a laptop).
+const BACKUP_MEMORY_KIB: u32 = 64 * 1024;
+const BACKUP_PASSES: u32 = 3;
+
+#[derive(Serialize, Deserialize)]
+struct Backup {
+    format: String,
+    memory_kib: u32,
+    passes: u32,
+    #[serde(with = "serde_bytes")]
+    salt: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    nonce: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    sealed: Vec<u8>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct BackupContents {
+    #[serde(with = "serde_bytes")]
+    key: Vec<u8>,
+    records: Vec<Signed>,
+}
+
+fn stretch(
+    passphrase: &str,
+    salt: &[u8],
+    memory_kib: u32,
+    passes: u32,
+) -> Result<[u8; 32], PoolError> {
+    // A backup can't ask for more than this device would ever spend.
+    if memory_kib > 4 * BACKUP_MEMORY_KIB || passes > 4 * BACKUP_PASSES {
+        return Err(PoolError::Malformed);
+    }
+    let params =
+        argon2::Params::new(memory_kib, passes, 1, Some(32)).map_err(|_| PoolError::Malformed)?;
+    let mut out = [0u8; 32];
+    argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
+        .hash_password_into(passphrase.as_bytes(), salt, &mut out)
+        .map_err(|_| PoolError::Malformed)?;
+    Ok(out)
+}
+
+/// What the cipher authenticates beside the sealed bytes: everything
+/// else in the file, so changing a cost or the salt is detected too.
+fn backup_aad(b: &Backup) -> Vec<u8> {
+    cbor(&(
+        &b.format,
+        b.memory_kib,
+        b.passes,
+        serde_bytes::Bytes::new(&b.salt),
+    ))
+}
+
+/// Seals `key` and `records` with `passphrase`.
+pub fn seal_backup(
+    key: &SecretKey,
+    records: Vec<Signed>,
+    passphrase: &str,
+) -> Result<Vec<u8>, PoolError> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    if passphrase.chars().count() < MIN_PASSPHRASE_CHARS {
+        return Err(PoolError::WeakPassphrase {
+            min: MIN_PASSPHRASE_CHARS as u32,
+        });
+    }
+    let random = crate::hex::random();
+    let mut backup = Backup {
+        format: BACKUP_FORMAT.into(),
+        memory_kib: BACKUP_MEMORY_KIB,
+        passes: BACKUP_PASSES,
+        salt: random[..16].to_vec(),
+        nonce: random[16..28].to_vec(),
+        sealed: Vec::new(),
+    };
+    let stretched = stretch(passphrase, &backup.salt, backup.memory_kib, backup.passes)?;
+    let cipher = chacha20poly1305::ChaCha20Poly1305::new(&stretched.into());
+    let nonce: [u8; 12] = backup.nonce.clone().try_into().expect("12 bytes");
+    let contents = cbor(&BackupContents {
+        key: key.to_bytes().to_vec(),
+        records,
+    });
+    let aad = backup_aad(&backup);
+    backup.sealed = cipher
+        .encrypt(
+            &nonce.into(),
+            Payload {
+                msg: &contents,
+                aad: &aad,
+            },
+        )
+        .map_err(|_| PoolError::Malformed)?;
+    Ok(cbor(&backup))
+}
+
+/// Opens a backup: the key, and the records it signed.
+pub fn open_backup(bytes: &[u8], passphrase: &str) -> Result<(SecretKey, Vec<Signed>), PoolError> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    let backup: Backup = ciborium::from_reader(bytes).map_err(|_| PoolError::Malformed)?;
+    if backup.format != BACKUP_FORMAT || backup.salt.len() != 16 {
+        return Err(PoolError::Malformed);
+    }
+    let nonce: [u8; 12] = backup
+        .nonce
+        .clone()
+        .try_into()
+        .map_err(|_| PoolError::Malformed)?;
+    let stretched = stretch(passphrase, &backup.salt, backup.memory_kib, backup.passes)?;
+    let cipher = chacha20poly1305::ChaCha20Poly1305::new(&stretched.into());
+    let aad = backup_aad(&backup);
+    let contents = cipher
+        .decrypt(
+            &nonce.into(),
+            Payload {
+                msg: &backup.sealed,
+                aad: &aad,
+            },
+        )
+        .map_err(|_| PoolError::BadPassphrase)?;
+    let contents: BackupContents =
+        ciborium::from_reader(&contents[..]).map_err(|_| PoolError::Malformed)?;
+    let key: [u8; 32] = contents.key.try_into().map_err(|_| PoolError::Malformed)?;
+    Ok((SecretKey::from_bytes(&key), contents.records))
+}
+
+impl crate::RelayCore {
+    /// The authority's backup: its key and every record it holds, sealed
+    /// with `passphrase`.
+    pub fn pool_backup(&self, passphrase: &str) -> Result<Vec<u8>, PoolError> {
+        let (pool, authority) = self.peer_logs.store().read(|c| self.pool_authority(c))?;
+        let mut records: Vec<Signed> = pool.policy.iter().map(|(_, s)| s.clone()).collect();
+        records.extend(pool.memberships.iter().map(|(_, s)| s.clone()));
+        records.extend(pool.grants.iter().map(|(_, s)| s.clone()));
+        seal_backup(authority.secret(), records, passphrase)
+    }
+
+    /// Makes this device the authority again from a backup: on a new
+    /// device, or on the authority's own device after its key was lost.
+    /// A device in another pool refuses it. Returns the network id.
+    pub fn pool_restore(&self, backup: &[u8], passphrase: &str) -> Result<String, PoolError> {
+        let (key, records) = open_backup(backup, passphrase)?;
+        let network = key.public();
+        let now = unix_ms();
+        let path = self.pool_key_path();
+        if load_key(&path)?.is_some() {
+            return Err(PoolError::AlreadyInPool);
+        }
+        self.pool_write(|c| {
+            pin(c, &network)?;
+            let mut pool = load(c)?.unwrap_or_else(|| Pool::pinned(network));
+            // The newest policy first, then what was signed under it; a
+            // record that no longer passes is left out, as on any load.
+            let mut policies: Vec<&Signed> =
+                records.iter().filter(|s| s.kind == Kind::Policy).collect();
+            policies.sort_by_key(|s| open::<Policy>(&network, s).map_or(0, |p| p.version));
+            for s in policies {
+                match pool.accept_policy(s, now) {
+                    // This device already holds a newer one.
+                    Err(PoolError::OlderPolicy { .. }) => {}
+                    other => {
+                        other?;
+                    }
+                }
+            }
+            if pool.policy.is_none() {
+                return Err(PoolError::Malformed);
+            }
+            for s in records.iter().filter(|s| s.kind == Kind::Membership) {
+                let _ = pool.accept_membership(s, now);
+            }
+            for s in records.iter().filter(|s| s.kind == Kind::Grant) {
+                let _ = pool.accept_grant(s, now);
+            }
+            save(c, &pool)?;
+            save_key(&path, &key)?;
+            Ok(network.to_string())
+        })
     }
 }
 
