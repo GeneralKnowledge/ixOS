@@ -170,17 +170,19 @@ final class StretchPlayer {
     func seek(to seconds: Double) {
         guard let feed, let engine else { return }
         songPosition = seconds
-        // A seek while paused stays paused; after the end it plays again.
+        // After the end it plays again: start the engine first, since the
+        // feed won't play a node whose engine is stopped.
+        if phase == .ended, !engine.isRunning {
+            do {
+                try engine.start()
+            } catch {
+                fail(StretchSource.message(error))
+                return
+            }
+        }
+        // A seek while paused stays paused.
         feed.restart(at: seconds, playing: phase != .paused && phase != .preparing)
         if phase == .ended {
-            if !engine.isRunning {
-                do {
-                    try engine.start()
-                } catch {
-                    fail(StretchSource.message(error))
-                    return
-                }
-            }
             phase = .playing
             updateLockScreen()
         }

@@ -149,19 +149,24 @@ fn turning_loop_on_after_the_last_block_starts_again() {
     let stretcher = Stretcher::seeded(RATE, 1, settings(1.0, StretchMethod::Single), 11);
     stretcher.append(tone(440.0, 0.5, 1, 0.5));
     stretcher.finish_input();
-    // A twin with the same seed counts the Playing blocks, so the real
-    // one stops on its last Playing block without asking for the Ended
-    // one: Loop is turned on while the stretch hasn't ended yet.
+    // A twin with the same seed runs one block ahead, so the real one
+    // stops on its last Playing block without asking for the Ended one:
+    // Loop is turned on while the stretch hasn't ended yet. Same seed,
+    // same sound.
     let twin = Stretcher::seeded(RATE, 1, settings(1.0, StretchMethod::Single), 11);
     twin.append(tone(440.0, 0.5, 1, 0.5));
     twin.finish_input();
     let mut playing = 0;
-    while twin.next_block().state == StretchState::Playing {
+    loop {
+        let ahead = twin.next_block();
+        if ahead.state != StretchState::Playing {
+            break;
+        }
+        let block = stretcher.next_block();
+        assert_eq!(block.state, StretchState::Playing);
+        assert_eq!(block.samples, ahead.samples);
         playing += 1;
         assert!(playing < 40);
-    }
-    for _ in 0..playing {
-        assert_eq!(stretcher.next_block().state, StretchState::Playing);
     }
     let mut looping = stretcher.settings();
     looping.loop_at_end = true;
