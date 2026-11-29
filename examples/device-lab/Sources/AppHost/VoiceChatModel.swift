@@ -30,14 +30,15 @@ public protocol VoiceIO: AnyObject {
     var problem: String? { get }
 }
 
-/// Bonsai Harness as Talk drives it by voice (BonsaiHarnessModel on the
-/// phone): Talk hands Bonsai a project, and reads its plan as it changes.
-@MainActor
+/// Why Bonsai couldn't start a voice job, in words Talk can say.
 public struct BonsaiJobFailure: Error {
     public let message: String
     public init(_ message: String) { self.message = message }
 }
 
+/// Bonsai Harness as Talk drives it by voice (BonsaiHarnessModel on the
+/// phone): Talk hands Bonsai a project, and reads its plan as it changes.
+@MainActor
 public protocol BonsaiJobs: AnyObject {
     /// The harness's plan, as of the last `refresh()`.
     var plan: HarnessPlan? { get }
