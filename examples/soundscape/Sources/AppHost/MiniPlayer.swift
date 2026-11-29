@@ -199,6 +199,9 @@ struct MiniPlayer: View {
                     .font(.body)
                     .foregroundStyle(on ? Color.pink : Color.primary)
                     .heartBounce(on: on)
+                    // Each song starts fresh: changing to a favourite
+                    // doesn't bounce.
+                    .id(trackId)
                     .frame(width: 44, height: inline ? 36 : 44)
                     .contentShape(Rectangle())
             }
