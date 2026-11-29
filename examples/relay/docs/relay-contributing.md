@@ -1,6 +1,9 @@
 # Contribute computing power, not access
 
-Status: research direction, documentation only. Reuben, 2026-11-29 15:58.
+Status: **deferred** (Reuben, 2026-11-29 16:12: the first milestone is
+one computer donating about 5% of its CPU to another for one ordinary
+task; this is where it may go after that). Research direction,
+documentation only. Reuben, 2026-11-29 15:58.
 It extends the [privacy tiers (C0)](relay-confidential-compute.md) and
 is kept apart from the compute pool's P1 to P5 (W0.5,
 `relay-workshop-pool.md` in PR #513), which it doesn't hold up or
@@ -63,6 +66,12 @@ capacity without turning their computer into an AI server.
 | Balanced | 10 to 25% | Regular contribution |
 | Full | Set by the contributor | Larger workloads when idle |
 
+**What a percentage means:** a share of the device's **aggregate logical
+CPU capacity** (all logical cores together), and the cap covers **all
+Workshop tasks combined**, never per task. Minimal at 5% on an 8-thread
+machine is 0.4 of one logical core in total (`cpu.max` of 40000 per
+100000 µs across the Workshop cgroup).
+
 These are proposed defaults, **not guaranteed CPU limits on every
 operating system**. Where a platform can't enforce a limit, the app says
 so rather than pretending it can.
@@ -81,6 +90,17 @@ so rather than pretending it can.
 | No hidden escalation | The coordinator can't exceed the contributor's limits; the contributor's device enforces them, whatever a task asks for |
 
 ### More than a CPU percentage
+
+Three different things, never confused:
+
+| | What it is | What it decides |
+|---|---|---|
+| **Estimated cost** | The task's declared CPU seconds, peak RAM and bytes | Whether a task is offered to this device at all. Only a guess |
+| **Enforced limits** | Hard OS limits on CPU share, memory and bandwidth for all Workshop work | What the task can actually use, whatever it asks for |
+| **Wall-clock limit** | The longest the device lets one task occupy it | When a task is stopped, even if it stays within its other limits |
+
+An estimate can't guarantee a task finishes within its budget; only the
+enforced limits and the wall-clock limit protect the contributor.
 
 A percentage alone isn't enough. A low-usage contributor must not be
 given a task that holds its machine for hours at 5%. So:

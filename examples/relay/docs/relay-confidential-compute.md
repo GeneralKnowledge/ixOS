@@ -1,6 +1,8 @@
 # Workshop privacy tiers and confidential compute (C0)
 
-Status: C0 security specification, documentation only. Revised
+Status: **deferred** (Reuben, 2026-11-29 16:12: research later; the
+first milestone is two computers completing one ordinary task). C0
+security specification, documentation only. Revised
 2026-11-29 15:44 to Reuben's privacy-tier model, which makes tiered
 privacy a **core principle of Relay Workshop** rather than a security
 feature added later. Nothing here is built. It sits beside the
@@ -101,10 +103,27 @@ workload class and version, input and output sizes, run time, memory and
 GPU use, and traffic timing. Tiers 2 and 3 hide content, not the fact of
 the work. This is documented on the approval screens, not hidden.
 
+**The trusted computing base (Tier 2).** TDX and SEV-SNP protect a
+confidential *guest* virtual machine from the *host*: the host operating
+system, hypervisor and administrator. They don't protect data from
+software running inside the guest. So the guest's whole boot chain
+(firmware, bootloader, kernel, init), its operating system, the runtime
+and the built-in worker image are all part of what is measured and
+trusted, and the accepted measurement covers all of them, not only the
+worker. The trusted computing base is: the CPU vendor's hardware and
+firmware, that measured guest stack, and the requester's own device
+that verifies it. Anything else in the guest (a shell, an agent, a
+debugging tool) is not allowed in the image. A compromised guest
+component is outside Tier 2's protection; that is why the measurement
+pins the whole image.
+
 **What Tier 2 doesn't protect against:** a flaw in the TEE itself or its
 vendor's signing keys (a published vulnerability revokes that hardware's
 eligibility, below); physical attacks the vendor doesn't claim to resist;
-side channels the vendor doesn't claim to close; a contributor refusing,
+side channels the vendor doesn't claim to close (cache and timing,
+power and frequency, page-fault and memory-access patterns visible to
+the host; TDX and SEV-SNP explicitly leave many of these to the guest
+software); software inside the measured guest that is itself faulty; a contributor refusing,
 withholding or delaying (encryption isn't availability); an output that
 reveals its input (the output policy, below).
 
