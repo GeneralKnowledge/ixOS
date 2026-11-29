@@ -1592,6 +1592,30 @@ impl RelayCore {
         Ok(())
     }
 
+    /// Says whether a trusted device is one of the person's own. Workshop
+    /// grants need it; unmarking takes them away.
+    pub async fn set_mine(
+        &self,
+        endpoint_id: String,
+        mine: bool,
+    ) -> Result<(), workshop::WorkError> {
+        // Checked here for a clear answer, and again in the change.
+        let mut devices = self.record.get().devices.clone();
+        devices.set_mine(&endpoint_id, mine)?;
+        self.rt
+            .command("mine", move |state| {
+                state.change(|r| {
+                    r.devices
+                        .set_mine(&endpoint_id, mine)
+                        .map_err(|_| RelayError::UnknownPeer {
+                            id: endpoint_id.clone(),
+                        })
+                })
+            })
+            .await?;
+        Ok(())
+    }
+
     /// Lets one of the person's own trusted devices use a built-in
     /// capability here at `level`, or takes it away with `Off`.
     pub async fn set_work_grant(
@@ -1676,6 +1700,15 @@ impl RelayCore {
     /// ([`workshop::WorkCatalog::is_fresh`]).
     pub fn last_work_catalog(&self, endpoint_id: &str) -> Option<workshop::WorkCatalog> {
         lock(&self.work_catalogs).get(endpoint_id).cloned()
+    }
+
+    /// Whether the person marked the device as one of their own.
+    pub fn is_mine(&self, endpoint_id: &str) -> bool {
+        self.record
+            .get()
+            .devices
+            .get(endpoint_id)
+            .is_some_and(|d| d.mine)
     }
 
     /// The built-in capabilities a device may use here, and how.

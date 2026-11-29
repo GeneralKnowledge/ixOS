@@ -114,6 +114,14 @@ fn a_device_sees_only_the_work_it_was_granted() {
     block_on(laptop.set_work_offered(inspect.clone(), true)).unwrap();
     assert!(declined(&phone, &laptop_id));
     block_on(laptop.set_work_offered(inspect.clone(), false)).unwrap();
+    // Trusted isn't enough to be granted work: the phone must be marked
+    // as one of the person's own.
+    assert!(matches!(
+        block_on(laptop.set_work_grant(phone_id.clone(), inspect.clone(), WorkLevel::EachTask)),
+        Err(relay_core::workshop::WorkError::NotMine { .. })
+    ));
+    block_on(laptop.set_mine(phone_id.clone(), true)).unwrap();
+    block_on(phone.set_mine(laptop_id.clone(), true)).unwrap();
     block_on(laptop.set_work_grant(phone_id.clone(), inspect.clone(), WorkLevel::EachTask))
         .unwrap();
     assert!(declined(&phone, &laptop_id));
