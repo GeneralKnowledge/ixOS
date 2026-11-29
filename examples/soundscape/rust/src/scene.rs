@@ -17,6 +17,7 @@
 
 use std::sync::Mutex;
 
+use crate::presets::{scene_presets, ScenePalette, ScenePreset, SceneShape, SceneWorld};
 use crate::signal::{SoundFeatures, BAND_COUNT};
 
 /// How many shockwaves a scene draws at once.
@@ -52,6 +53,14 @@ const SECTION_HUE: f64 = 0.18;
 const HUE_EASE: f64 = 3.0;
 /// The palette's own slow drift, a turn every few minutes.
 const HUE_DRIFT: f64 = 0.004;
+/// A cross-fade from one look to the next, in seconds; slower with Dim
+/// Flashing Lights.
+const FADE: f64 = 2.5;
+const FADE_CALM: f64 = 5.0;
+/// The Journey moves on at a new section once a look has had this long,
+/// and after this long anyway.
+const JOURNEY_SHORTEST: f64 = 40.0;
+const JOURNEY_LONGEST: f64 = 120.0;
 
 /// One frame of a world. Levels are 0 to 1.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -76,6 +85,22 @@ pub struct SceneFrame {
     pub shock_powers: Vec<f64>,
     /// Whether the frame follows sound (false while it drifts on its own).
     pub hearing: bool,
+    /// What to draw, bottom first: one layer, or two while one look
+    /// cross-fades into the next.
+    pub layers: Vec<SceneLayer>,
+    /// The preset being shown (or faded to).
+    pub preset_id: String,
+}
+
+/// One world to draw over what is below it.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SceneLayer {
+    pub world: SceneWorld,
+    /// The palette's twelve terms (`ScenePalette::terms`).
+    pub palette: Vec<f64>,
+    pub shape: SceneShape,
+    /// 0 to 1; the bottom layer is always 1.
+    pub opacity: f64,
 }
 
 /// What the person has asked for.
@@ -97,14 +122,51 @@ pub struct SceneDirector {
 impl SceneDirector {
     #[uniffi::constructor]
     pub fn new() -> Self {
+        let presets = scene_presets();
+        let first = Look {
+            preset: 0,
+            palette: presets[0].palette,
+        };
         Self {
             inner: Mutex::new(Director {
                 // The first hit glows and sends a wave at once.
                 since_glow: GLOW_GAP,
                 since_shock: SHOCK_GAP,
+                presets,
+                look: first,
+                fade: 1.0,
                 ..Director::default()
             }),
         }
+    }
+
+    /// Shows the preset with this id, cross-fading to it (at once before
+    /// the first frame). False, and nothing changes, for an unknown id.
+    pub fn choose_preset(&self, id: String) -> bool {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        match inner.presets.iter().position(|p| p.id == id) {
+            Some(index) => {
+                inner.show(index);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The Journey: move on to the next preset as the music changes
+    /// section, or every two minutes.
+    pub fn set_journey(&self, on: bool) {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.journey = on;
+        inner.since_preset = 0.0;
+    }
+
+    /// Draws every preset in this palette, or in its own with nothing.
+    pub fn set_palette(&self, palette: Option<ScenePalette>) {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.palette_choice = palette;
+        let preset = inner.look.preset;
+        inner.show(preset);
     }
 
     /// The next frame, `seconds` after the last (at most a tenth of a
@@ -133,6 +195,13 @@ struct Shock {
     power: f64,
 }
 
+/// A preset in a palette.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Look {
+    preset: usize,
+    palette: ScenePalette,
+}
+
 #[derive(Default)]
 struct Director {
     time: f64,
@@ -154,6 +223,14 @@ struct Director {
     since_section: f64,
     hue: f64,
     hue_target: f64,
+    presets: Vec<ScenePreset>,
+    /// What is shown, and what it is fading from until `fade` reaches 1.
+    look: Look,
+    previous: Option<Look>,
+    fade: f64,
+    palette_choice: Option<ScenePalette>,
+    journey: bool,
+    since_preset: f64,
 }
 
 impl Director {
@@ -219,6 +296,7 @@ impl Director {
         } else {
             0.08
         };
+        target *= self.feel(|p| p.motion);
         if comfort.calm {
             target *= 0.6;
         }
@@ -252,11 +330,12 @@ impl Director {
         if new_hit {
             let accent = heard.map_or(0.0, |f| clean(f.accent));
             let gentle = if comfort.calm { CALM_SHOCK } else { 1.0 };
+            let punch = self.feel(|p| p.punch);
             if self.since_glow >= GLOW_GAP {
                 let flash = if comfort.calm {
                     CALM_GLOW
                 } else {
-                    0.5 + 0.5 * accent
+                    ((0.5 + 0.5 * accent) * punch).min(1.0)
                 };
                 self.glow = self.glow.max(flash);
                 self.since_glow = 0.0;
@@ -267,7 +346,7 @@ impl Director {
                     0,
                     Shock {
                         age: 0.0,
-                        power: (0.35 + 0.65 * accent) * gentle * motion,
+                        power: ((0.35 + 0.65 * accent) * punch).min(1.0) * gentle * motion,
                     },
                 );
                 self.shocks.truncate(SHOCK_COUNT);
@@ -278,6 +357,7 @@ impl Director {
         // Sections: a passage much louder or quieter than the music has
         // been moves the palette on.
         self.since_section += dt;
+        let mut new_section = false;
         if let Some(f) = heard {
             let loudness = clean(f.loudness);
             if !self.section_known {
@@ -290,7 +370,23 @@ impl Director {
                 self.hue_target += SECTION_HUE;
                 self.since_section = 0.0;
                 self.section = loudness;
+                new_section = true;
             }
+        }
+
+        // The Journey, and the cross-fade to a new look.
+        self.since_preset += dt;
+        if self.journey
+            && ((new_section && self.since_preset >= JOURNEY_SHORTEST)
+                || self.since_preset >= JOURNEY_LONGEST)
+        {
+            let next = (self.look.preset + 1) % self.presets.len();
+            self.show(next);
+        }
+        let fade = if comfort.calm { FADE_CALM } else { FADE };
+        self.fade = (self.fade + dt / fade).min(1.0);
+        if self.fade >= 1.0 {
+            self.previous = None;
         }
         self.hue_target += HUE_DRIFT * dt;
         self.hue += (self.hue_target - self.hue) * (dt / HUE_EASE).min(1.0);
@@ -314,8 +410,71 @@ impl Director {
             shock_ages,
             shock_powers,
             hearing: heard.is_some(),
+            layers: self.layers(),
+            preset_id: self.presets[self.look.preset].id.clone(),
         }
     }
+
+    /// Moves to the preset at `index` in the chosen palette, cross-fading
+    /// from what is shown. Before the first frame it changes at once.
+    fn show(&mut self, index: usize) {
+        let preset = &self.presets[index];
+        let look = Look {
+            preset: index,
+            palette: self.palette_choice.unwrap_or(preset.palette),
+        };
+        self.since_preset = 0.0;
+        if look == self.look {
+            return;
+        }
+        if !self.started {
+            self.look = look;
+            self.previous = None;
+            self.fade = 1.0;
+            return;
+        }
+        // Fade from whichever look is showing more; the other was at most
+        // half visible.
+        if self.previous.is_none() || self.fade >= 0.5 {
+            self.previous = Some(self.look);
+        }
+        self.look = look;
+        self.fade = 0.0;
+    }
+
+    /// A preset's feel, blended across a cross-fade.
+    fn feel(&self, of: impl Fn(&ScenePreset) -> f64) -> f64 {
+        let now = of(&self.presets[self.look.preset]);
+        match self.previous {
+            Some(before) => {
+                let then = of(&self.presets[before.preset]);
+                then + (now - then) * smooth(self.fade)
+            }
+            None => now,
+        }
+    }
+
+    fn layers(&self) -> Vec<SceneLayer> {
+        let layer = |look: Look, opacity: f64| {
+            let preset = &self.presets[look.preset];
+            SceneLayer {
+                world: preset.world,
+                palette: look.palette.terms().to_vec(),
+                shape: preset.shape,
+                opacity,
+            }
+        };
+        match self.previous {
+            Some(before) => vec![layer(before, 1.0), layer(self.look, smooth(self.fade))],
+            None => vec![layer(self.look, 1.0)],
+        }
+    }
+}
+
+/// 0 to 1, easing in and out.
+fn smooth(x: f64) -> f64 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
 }
 
 /// A level from 0 to 1, with nonsense as 0.
@@ -554,5 +713,128 @@ mod tests {
         assert_eq!(frame.bands.len(), BAND_COUNT);
         let frame = d.frame(None, 1e9, SceneComfort::default());
         assert!(frame.travel.is_finite() && frame.travel < 1.0);
+    }
+
+    fn run(
+        d: &SceneDirector,
+        seconds: f64,
+        heard: Option<SoundFeatures>,
+        comfort: SceneComfort,
+    ) -> SceneFrame {
+        let mut last = d.frame(heard.clone(), FRAME, comfort);
+        let mut t = FRAME;
+        while t < seconds {
+            last = d.frame(heard.clone(), FRAME, comfort);
+            t += FRAME;
+        }
+        last
+    }
+
+    #[test]
+    fn a_chosen_preset_fades_in_over_the_last() {
+        let d = SceneDirector::new();
+        let first = d.frame(None, FRAME, SceneComfort::default());
+        assert_eq!(first.preset_id, "lotus");
+        assert_eq!(first.layers.len(), 1);
+        assert_eq!(first.layers[0].world, SceneWorld::Bloom);
+
+        assert!(d.choose_preset("hyperspace".into()));
+        let fading = run(&d, 1.25, None, SceneComfort::default());
+        assert_eq!(fading.preset_id, "hyperspace");
+        assert_eq!(fading.layers.len(), 2);
+        assert_eq!(fading.layers[0].world, SceneWorld::Bloom);
+        assert_eq!(fading.layers[0].opacity, 1.0);
+        assert_eq!(fading.layers[1].world, SceneWorld::Tunnel);
+        assert!((0.3..0.7).contains(&fading.layers[1].opacity), "{fading:?}");
+
+        let done = run(&d, 1.5, None, SceneComfort::default());
+        assert_eq!(done.layers.len(), 1);
+        assert_eq!(done.layers[0].world, SceneWorld::Tunnel);
+        assert_eq!(
+            done.layers[0].palette,
+            ScenePalette::Spectrum.terms().to_vec()
+        );
+    }
+
+    #[test]
+    fn a_preset_chosen_before_the_first_frame_shows_at_once() {
+        let d = SceneDirector::new();
+        assert!(d.choose_preset("nebula".into()));
+        assert!(!d.choose_preset("no-such-look".into()));
+        let first = d.frame(None, FRAME, SceneComfort::default());
+        assert_eq!(first.preset_id, "nebula");
+        assert_eq!(first.layers.len(), 1);
+        assert_eq!(first.layers[0].world, SceneWorld::Flow);
+    }
+
+    #[test]
+    fn a_chosen_palette_fades_in_and_applies_to_every_preset() {
+        let d = SceneDirector::new();
+        d.frame(None, FRAME, SceneComfort::default());
+        d.set_palette(Some(ScenePalette::Ember));
+        let fading = run(&d, 0.5, None, SceneComfort::default());
+        assert_eq!(fading.layers.len(), 2);
+        assert_eq!(
+            fading.layers[1].palette,
+            ScenePalette::Ember.terms().to_vec()
+        );
+        d.choose_preset("hyperspace".into());
+        let done = run(&d, 3.0, None, SceneComfort::default());
+        assert_eq!(done.layers[0].palette, ScenePalette::Ember.terms().to_vec());
+        d.set_palette(None);
+        let own = run(&d, 3.0, None, SceneComfort::default());
+        assert_eq!(
+            own.layers[0].palette,
+            ScenePalette::Spectrum.terms().to_vec()
+        );
+    }
+
+    #[test]
+    fn dim_flashing_lights_fades_more_slowly() {
+        let calm = SceneComfort {
+            calm: true,
+            reduce_motion: false,
+        };
+        let d = SceneDirector::new();
+        d.frame(None, FRAME, calm);
+        d.choose_preset("hyperspace".into());
+        let fading = run(&d, 3.0, None, calm);
+        assert_eq!(fading.layers.len(), 2, "{fading:?}");
+    }
+
+    #[test]
+    fn the_journey_moves_on_at_a_new_section_once_a_look_has_had_its_time() {
+        let d = SceneDirector::new();
+        d.set_journey(true);
+        let comfort = SceneComfort::default();
+        // A change of section ten seconds in is too soon.
+        run(&d, 10.0, Some(heard(0.2, 0, 0.0)), comfort);
+        let early = run(&d, 2.0, Some(heard(0.9, 0, 0.0)), comfort);
+        assert_eq!(early.preset_id, "lotus");
+        // A later one, after the music has settled, moves on.
+        run(&d, 40.0, Some(heard(0.2, 0, 0.0)), comfort);
+        let later = run(&d, 2.0, Some(heard(0.9, 0, 0.0)), comfort);
+        assert_eq!(later.preset_id, "hyperspace");
+    }
+
+    #[test]
+    fn the_journey_moves_on_anyway_after_two_minutes_and_stays_put_when_off() {
+        let d = SceneDirector::new();
+        let still = run(&d, 130.0, None, SceneComfort::default());
+        assert_eq!(still.preset_id, "lotus");
+        d.set_journey(true);
+        let on = run(&d, 121.0, None, SceneComfort::default());
+        assert_eq!(on.preset_id, "hyperspace");
+    }
+
+    #[test]
+    fn a_calmer_preset_travels_more_slowly() {
+        let travel = |id: &str| {
+            let d = SceneDirector::new();
+            d.choose_preset(id.into());
+            run(&d, 10.0, Some(heard(0.6, 0, 0.0)), SceneComfort::default()).travel
+        };
+        assert!(travel("hyperspace") > travel("lotus"));
+        assert!(travel("lotus") > travel("deep-dive"));
     }
 }

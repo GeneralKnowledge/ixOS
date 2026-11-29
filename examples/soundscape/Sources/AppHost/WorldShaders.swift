@@ -31,6 +31,7 @@ enum WorldShader {
     // c: touch x, touch y, touch strength, travel. d: glow, hue.
     // lo, hi: the eight bands. age, power: four shockwaves.
     // pa, pb, pc, pd: the palette (offset, amount, frequency, phase).
+    // e: the preset's shape (symmetry, density, detail, haze). f: streaks.
     struct Inputs {
         float4 a;
         float4 b;
@@ -44,6 +45,8 @@ enum WorldShader {
         float4 pb;
         float4 pc;
         float4 pd;
+        float4 e;
+        float4 f;
     };
 
     static float hash(float2 p) {
@@ -114,6 +117,71 @@ enum WorldShader {
         return lit * twinkle * exp(-dot(d, d) * 180.0);
     }
 
+    // Soft round lights of different sizes, like stars out of focus.
+    static float bokeh(float2 p, float time, float amount) {
+        float2 cell = floor(p);
+        float2 f = fract(p) - 0.5;
+        float h = hash(cell + 11.3);
+        float2 jitter = float2(hash(cell + 5.9), hash(cell + 2.4)) - 0.5;
+        float2 d = f - jitter * 0.6;
+        float size = 0.04 + 0.12 * hash(cell + 8.1);
+        float lit = step(h, amount);
+        float breathe = 0.7 + 0.3 * sin(time * 0.7 + h * 30.0);
+        return lit * breathe * exp(-dot(d, d) / (size * size));
+    }
+
+    // Fine streaks of light flying out from the centre, each in its own
+    // lane, faster as the music travels; `amount` of the lanes are lit.
+    static float streaks(float2 p, float travel, float amount) {
+        float r = length(p);
+        float total = 0.0;
+        for (int layer = 0; layer < 2; layer++) {
+            float lanes = 110.0 + 80.0 * float(layer);
+            float a = atan2(p.y, p.x) / 6.28318 * lanes;
+            float lane = floor(a);
+            float h = hash(float2(lane, 3.0 + float(layer) * 7.0));
+            float across = fract(a) - 0.5;
+            float thin = exp(-across * across * 90.0);
+            float head = fract(h * 13.7 + travel * (0.2 + 0.3 * h)) * 1.8;
+            float behind = head - r;
+            float tail = step(0.0, behind) * exp(-behind * (5.0 + 6.0 * h));
+            total += step(h, amount) * thin * tail * smoothstep(0.04, 0.35, r) * (0.4 + 0.6 * h);
+        }
+        return total;
+    }
+
+    // The point folded into `count` mirrored slices around the centre
+    // (a kaleidoscope); under two folds leaves it as it is.
+    static float2 mirrored(float2 p, float count) {
+        if (count < 2.0) {
+            return p;
+        }
+        float n = floor(count + 0.5);
+        float seg = 6.28318 / n;
+        float a = atan2(p.y, p.x);
+        a = abs(a - seg * floor(a / seg) - seg * 0.5);
+        return length(p) * float2(cos(a), sin(a));
+    }
+
+    // Lacy fractal texture (Kali's set in two dimensions): 0 to about 1.
+    static float lace(float2 z, float shape) {
+        float trap = 10.0;
+        float glowing = 0.0;
+        for (int i = 0; i < 9; i++) {
+            z = abs(z) / max(dot(z, z), 0.0001) - shape;
+            float m = length(z);
+            trap = min(trap, abs(m - 0.6));
+            glowing += exp(-m * 3.0);
+        }
+        return saturate(exp(-trap * 9.0) * 0.8 + glowing * 0.06);
+    }
+
+    // The colour opposite this one, at full strength: the orange lights
+    // in a blue sky.
+    static float3 opposite(float3 colour) {
+        return saturate(float3(1.0) - colour / max(max(colour.r, max(colour.g, colour.b)), 0.05));
+    }
+
     // A finger swirls the picture around it.
     static float2 swirled(float2 p, float2 centre, float strength) {
         float2 d = p - centre;
@@ -147,9 +215,10 @@ enum WorldShader {
         float glow = k.d.x;
         float hue = k.d.y;
 
-        float2 scale = float2(aspect, 1.0) * 3.0;
-        float2 p = (in.uv - 0.5) * scale;
-        p = swirled(p, (k.c.xy - 0.5) * scale, k.c.z);
+        float2 scale = float2(aspect, 1.0) * 3.0 * k.e.y;
+        float2 screen = (in.uv - 0.5) * scale;
+        float2 p = swirled(screen, (k.c.xy - 0.5) * scale, k.c.z);
+        p = mirrored(p, k.e.x);
 
         float r = length(p);
         float wave = shockwaves(r, 1.6, 0.35, k.age, k.power);
@@ -160,7 +229,7 @@ enum WorldShader {
         float slow = time * 0.05;
         float2 q = float2(layered(p + along + slow, octaves),
                           layered(p + along + float2(5.2, 1.3) - slow, octaves));
-        float warp = 1.5 + bass * 2.5;
+        float warp = 1.0 + 1.5 * k.e.z + bass * 2.5;
         float2 w = float2(layered(p + warp * q + float2(1.7, 9.2) + 0.015 * time, octaves),
                           layered(p + warp * q + float2(8.3, 2.8) - 0.0126 * time, octaves));
         float f = layered(p + warp * w, octaves);
@@ -169,14 +238,28 @@ enum WorldShader {
         float g = layered(p * 0.5 + float2(-travel * 0.12, 3.1) + q * 0.8, 4);
         float3 deep = tint(g * 0.8 + 0.5, k.pa, k.pb, k.pc, k.pd, hue) * g * g;
 
+        float haze = k.e.w;
         float3 colour = tint(f + length(q) * 0.5, k.pa, k.pb, k.pc, k.pd, hue);
         colour *= 0.3 + 0.9 * f * f + 0.25 * energy;
-        colour += deep * 0.45 * (1.0 - f);
+        colour += deep * (0.3 + 0.4 * haze) * (1.0 - f);
         float ridge = pow(saturate(1.0 - abs(f - 0.5) * 6.0), 6.0);
         colour += ridge * (treble * mix(0.6, 0.15, calm) + glow * 0.7);
+
+        // Veins: thin bright filaments where the warp folds over, in the
+        // palette's far colour (orange in the cosmos), with the haze.
+        float vein = pow(saturate(1.0 - abs(length(w) - 0.75) * 9.0), 5.0);
+        float3 accent = opposite(tint(f + 0.2, k.pa, k.pb, k.pc, k.pd, hue));
+        colour += accent * vein * haze * (0.3 + 0.7 * mid + glow * 0.5);
+        // Stars out of focus, near and far.
+        float stars = bokeh(screen * 2.2 + float2(travel * 0.05, 0.0), time, 0.25 * haze)
+            + 0.6 * bokeh(screen * 4.5 + float2(-travel * 0.02, 7.0), time, 0.35 * haze);
+        colour += mix(accent, float3(1.0), 0.3) * stars * (0.5 + 0.5 * treble);
+
         float lit = sparks(p * 2.5 + float2(0.0, -travel * 0.8), time, treble * 0.5);
         colour += tint(0.2, k.pa, k.pb, k.pc, k.pd, hue) * lit * mix(1.2, 0.4, calm);
         colour += tint(r * 0.1 + 0.6, k.pa, k.pb, k.pc, k.pd, hue) * wave * 0.4;
+        colour += mix(float3(1.0), tint(0.8, k.pa, k.pb, k.pc, k.pd, hue), 0.4)
+            * streaks(screen / k.e.y * 0.6, travel, k.f.x * (0.3 + 0.7 * energy)) * mix(0.9, 0.35, calm);
 
         return float4(finish(colour, in.uv, aspect, k.b.z, calm), 1.0);
     }
@@ -208,12 +291,13 @@ enum WorldShader {
 
         // Fold the angle into twelve mirrored segments: 0 at a segment's
         // middle, 1 at its edges.
-        float seg = 6.28318 / 12.0;
+        float folds = max(floor(k.e.x + 0.5), 3.0);
+        float seg = 6.28318 / folds;
         float fold = angle - seg * floor(angle / seg);
         float s = abs(fold - seg * 0.5) / (seg * 0.5);
 
         // Rings of petals in log-polar space: travelling moves them out.
-        float u = log(r) * 2.2 - travel * 0.6;
+        float u = log(r) * 2.2 * k.e.y - travel * 0.6;
         float ring = floor(u);
         float f = fract(u);
         float odd = ring - 2.0 * floor(ring * 0.5);
@@ -224,7 +308,16 @@ enum WorldShader {
         float outline = bell((petal - 1.0) * 12.0);
         float vein = bell(side * 18.0) * fill;
         float t = ring * 0.11 + side * 0.15 + r * 0.2;
-        float3 colour = tint(t, k.pa, k.pb, k.pc, k.pd, hue) * fill * (0.12 + 0.7 * level);
+        // Lacy fractal texture in the folded picture, drifting inward as
+        // you travel, its shape moved by the mids: the more detail, the
+        // more of the picture it fills.
+        float detail = k.e.z;
+        float2 kp = mirrored(p, folds) * (1.8 + 0.4 * sin(travel * 0.05));
+        float texture = lace(kp + float2(0.1 * sin(travel * 0.07), 0.0), 0.75 + 0.08 * mid);
+        float3 colour = tint(t, k.pa, k.pb, k.pc, k.pd, hue) * fill * (0.12 + 0.7 * level)
+            * mix(1.0, 0.35 + 1.3 * texture, detail);
+        colour += tint(texture * 1.4 + r * 0.35 + ring * 0.07, k.pa, k.pb, k.pc, k.pd, hue)
+            * texture * detail * (0.45 + 0.8 * level) * (1.0 - fill * 0.4);
         colour += tint(t + 0.3, k.pa, k.pb, k.pc, k.pd, hue) * outline * (0.2 + 0.8 * level + glow * 0.6);
         colour += tint(t + 0.15, k.pa, k.pb, k.pc, k.pd, hue) * vein * 0.25 * level;
 
@@ -254,15 +347,18 @@ enum WorldShader {
             }
         }
         float lines = bell(nearest * 120.0);
-        colour += tint(0.55, k.pa, k.pb, k.pc, k.pd, hue) * lines * (0.25 + 0.7 * mid + glow * 0.4);
+        colour += tint(0.55, k.pa, k.pb, k.pc, k.pd, hue) * lines * (0.25 + 0.7 * mid + glow * 0.4)
+            * (1.0 - 0.6 * detail);
 
         // A shimmering field behind, and light at the centre from the bass.
         float n = layered(p * 1.5 + float2(travel * 0.1, time * 0.02), 4);
-        colour += tint(n + 0.4, k.pa, k.pb, k.pc, k.pd, hue) * n * n * 0.22 * (0.5 + energy);
+        colour += tint(n + 0.4, k.pa, k.pb, k.pc, k.pd, hue) * n * n * 0.45 * k.e.w * (0.5 + energy);
         colour += tint(0.05, k.pa, k.pb, k.pc, k.pd, hue) * exp(-r * r * 10.0) * (0.15 + 0.8 * bass);
 
         float wave = shockwaves(r, 0.9, 0.05, k.age, k.power);
         colour += tint(t + 0.5, k.pa, k.pb, k.pc, k.pd, hue) * wave;
+        colour += mix(float3(1.0), tint(0.9, k.pa, k.pb, k.pc, k.pd, hue), 0.35)
+            * streaks(p, travel, k.f.x * (0.3 + 0.7 * energy)) * mix(1.4, 0.5, calm);
 
         return float4(finish(colour, in.uv, aspect, pulse, calm), 1.0);
     }
@@ -286,8 +382,16 @@ enum WorldShader {
         float2 scale = float2(aspect, 1.0) * 2.0;
         float2 p = (in.uv - 0.5) * scale;
         p -= (k.c.xy - 0.5) * scale * k.c.z * 0.5;
-        float r = length(p) + 0.001;
         float angle = atan2(p.y, p.x);
+        float r = length(p) + 0.001;
+        // With three or more sides, the tunnel is a polygon.
+        if (k.e.x >= 3.0) {
+            float sides = floor(k.e.x + 0.5);
+            float seg = 6.28318 / sides;
+            float a = angle + travel * 0.02;
+            float off = a - seg * floor(a / seg) - seg * 0.5;
+            r = r * cos(off) / cos(seg * 0.5);
+        }
 
         float z = 0.35 / r + travel * 0.9;
         float turn = angle + travel * 0.08 + sin(z * 0.4) * 0.35;
@@ -296,7 +400,7 @@ enum WorldShader {
         // tunnel so it never ends: how far each fold moves the point.
         float3 q = float3(cos(turn) * 0.9, sin(turn) * 0.9, z * 0.18);
         q = abs(fract(q * 0.5) - 0.5);
-        float shape = 0.53 + 0.08 * mid;
+        float shape = 0.48 + 0.12 * k.e.z + 0.08 * mid;
         float total = 0.0;
         float previous = 0.0;
         for (int i = 0; i < 10; i++) {
@@ -308,12 +412,12 @@ enum WorldShader {
         float fractal = saturate(total * 0.05);
         fractal *= fractal;
         float3 colour = tint(fractal * 0.6 + z * 0.02, k.pa, k.pb, k.pc, k.pd, hue)
-            * fractal * (0.5 + 0.9 * energy);
+            * fractal * (0.5 + 0.9 * energy) * (0.5 + k.e.w);
 
         // Ribs of light along the walls, each direction its own band.
         float facing = abs(fract(angle / 6.28318 * 2.0) * 2.0 - 1.0);
         float level = band(facing, k.lo, k.hi);
-        float rib = bell((fract(z * 1.5) - 0.5) * 7.0);
+        float rib = bell((fract(z * 1.5 * k.e.y) - 0.5) * 7.0);
         colour += tint(z * 0.05 + 0.5, k.pa, k.pb, k.pc, k.pd, hue) * rib * (0.08 + 0.6 * level + glow * 0.4);
 
         // Sparks on the walls from the highs.
@@ -332,6 +436,8 @@ enum WorldShader {
             rings += k.power[i] * exp(-d * d) * exp(-k.age[i] * 0.8);
         }
         colour += tint(0.3, k.pa, k.pb, k.pc, k.pd, hue) * rings * 0.8;
+        colour += mix(float3(1.0), tint(0.8, k.pa, k.pb, k.pc, k.pd, hue), 0.3)
+            * streaks(p, travel * 1.5, k.f.x * (0.3 + 0.7 * energy)) * mix(0.9, 0.35, calm);
 
         return float4(finish(colour, in.uv, aspect, k.b.z, calm), 1.0);
     }

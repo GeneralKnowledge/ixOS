@@ -1183,9 +1183,24 @@ uint64_t uniffi_soundscape_core_fn_constructor_scenedirector_new(RustCallStatus 
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_CHOOSE_PRESET
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_CHOOSE_PRESET
+int8_t uniffi_soundscape_core_fn_method_scenedirector_choose_preset(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_FRAME
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_FRAME
 RustBuffer uniffi_soundscape_core_fn_method_scenedirector_frame(uint64_t ptr, RustBuffer heard, double seconds, RustBuffer comfort, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_SET_JOURNEY
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_SET_JOURNEY
+void uniffi_soundscape_core_fn_method_scenedirector_set_journey(uint64_t ptr, int8_t on, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_SET_PALETTE
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_SCENEDIRECTOR_SET_PALETTE
+void uniffi_soundscape_core_fn_method_scenedirector_set_palette(uint64_t ptr, RustBuffer palette, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CLONE_SOUNDANALYSER
@@ -1435,6 +1450,18 @@ void uniffi_soundscape_core_fn_func_install_native_http(uint64_t transport, Rust
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_KEEPS_POSITION
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_KEEPS_POSITION
 int8_t uniffi_soundscape_core_fn_func_keeps_position(double length_seconds, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_SCENE_PALETTES
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_SCENE_PALETTES
+RustBuffer uniffi_soundscape_core_fn_func_scene_palettes(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_SCENE_PRESETS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_SCENE_PRESETS
+RustBuffer uniffi_soundscape_core_fn_func_scene_presets(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_QUEUE_ADD
@@ -1921,6 +1948,18 @@ uint16_t uniffi_soundscape_core_checksum_func_install_native_http(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_KEEPS_POSITION
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_KEEPS_POSITION
 uint16_t uniffi_soundscape_core_checksum_func_keeps_position(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_SCENE_PALETTES
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_SCENE_PALETTES
+uint16_t uniffi_soundscape_core_checksum_func_scene_palettes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_SCENE_PRESETS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_SCENE_PRESETS
+uint16_t uniffi_soundscape_core_checksum_func_scene_presets(void
     
 );
 #endif
@@ -2854,9 +2893,27 @@ uint16_t uniffi_soundscape_core_checksum_method_httptransport_cancel(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_CHOOSE_PRESET
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_CHOOSE_PRESET
+uint16_t uniffi_soundscape_core_checksum_method_scenedirector_choose_preset(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_FRAME
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_FRAME
 uint16_t uniffi_soundscape_core_checksum_method_scenedirector_frame(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_SET_JOURNEY
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_SET_JOURNEY
+uint16_t uniffi_soundscape_core_checksum_method_scenedirector_set_journey(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_SET_PALETTE
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_SCENEDIRECTOR_SET_PALETTE
+uint16_t uniffi_soundscape_core_checksum_method_scenedirector_set_palette(void
     
 );
 #endif

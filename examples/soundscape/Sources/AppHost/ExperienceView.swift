@@ -1,4 +1,5 @@
 #if os(iOS)
+import ForgeUI
 @preconcurrency import SoundscapeFFI
 import SwiftUI
 import UIKit
@@ -10,14 +11,17 @@ import UIKit
 /// into a scene frame: eased levels, a distance travelled that grows with
 /// the loudness, shockwaves from strong hits, a glow on each hit and a
 /// palette that moves on with each new section. The picture pulses with
-/// Beats when they're on, else the music's beat. Tap to show the scenes,
-/// palettes and Close; the screen stays awake.
+/// Beats when they're on, else the music's beat. Tap to show the presets,
+/// the Journey, the palette and Close; the screen stays awake.
 ///
-/// Three GPU worlds (Metal, `WorldShaders.swift`): Bloom, a kaleidoscope
-/// of petals with the Flower of Life over it; Flow, warped colour fields;
+/// Presets are data from Rust (`presets.rs`): a world, a palette, the
+/// world's shape and how the music moves it. Choosing one cross-fades to
+/// it; the Journey moves to the next at a new section of the music. Three
+/// GPU worlds (Metal, `WorldShaders.swift`): Bloom, a kaleidoscope of
+/// petals with the Flower of Life over it; Flow, warped colour fields;
 /// Tunnel, a flight down a fractal tunnel. A finger swirls or steers them,
 /// and Rust's `VisualGovernor` chooses frame rate and resolution as the
-/// phone warms. If Metal can't build a world, Canvas draws Garden, the
+/// phone warms. If Metal can't build the worlds, Canvas draws Garden, the
 /// three old scenes (mandala, Flower of Life, seed spiral) as one.
 ///
 /// Gentle on the eyes by design: the pulse never goes faster than twice a
@@ -32,8 +36,10 @@ struct ExperienceView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDimFlashingLights) private var dimFlashingLights
-    @AppStorage("soundscape.experience.scene") private var scene: ExperienceScene = .bloom
-    @AppStorage("soundscape.experience.palette") private var palette: ExperiencePalette = .spectrum
+    @AppStorage("soundscape.experience.preset") private var presetId = "lotus"
+    @AppStorage("soundscape.experience.journey") private var journey = false
+    /// A palette's key, or empty for each preset's own.
+    @AppStorage("soundscape.experience.paletteChoice") private var paletteChoice = ""
     @State private var showingControls = true
     @State private var listener = SoundListener()
     @State private var feed = SceneFeed()
@@ -41,7 +47,14 @@ struct ExperienceView: View {
     @State private var worldStats = WorldStats()
     @AppStorage("soundscape.experience.performance") private var showingPerformance = false
 
-    private var drawsWorld: Bool { worldStats.failures[scene] == nil }
+    private static let presets = scenePresets()
+    private static let palettes = scenePalettes()
+
+    private var drawsWorld: Bool { worldStats.failure == nil }
+
+    private var preset: ScenePreset? { Self.presets.first { $0.id == presetId } }
+
+    private var chosenPalette: ScenePalette? { Self.palettes.first { $0.key == paletteChoice } }
 
     var body: some View {
         ZStack {
@@ -55,7 +68,7 @@ struct ExperienceView: View {
             }
             .ignoresSafeArea()
             .accessibilityElement()
-            .accessibilityLabel(drawsWorld ? "\(scene.title) visuals" : "Garden visuals")
+            .accessibilityLabel(drawsWorld ? "\(preset?.name ?? "Experience") visuals" : "Garden visuals")
             .accessibilityAddTraits(.isImage)
             if showingControls { controls }
         }
@@ -66,7 +79,15 @@ struct ExperienceView: View {
         .persistentSystemOverlays(showingControls ? .automatic : .hidden)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            feed.start(preset: presetId, journey: journey, palette: chosenPalette)
             listener.start()
+        }
+        .onChange(of: presetId) { _, id in feed.choose(id) }
+        .onChange(of: journey) { _, on in feed.setJourney(on) }
+        .onChange(of: paletteChoice) { _, _ in feed.setPalette(chosenPalette) }
+        // The Journey moved on: remember where it got to.
+        .onChange(of: feed.presetId) { _, id in
+            if let id, id != presetId { presetId = id }
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -89,19 +110,17 @@ struct ExperienceView: View {
                     time: reduceMotion ? t * 0.2 : t,
                     frame: frame,
                     pulse: Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil,
-                                      heard: heard, calm: dimFlashingLights),
-                    palette: palette
+                                      heard: heard, calm: dimFlashingLights)
                 )
                 Garden.draw(in: &context, size: size, mood: mood)
             }
         }
     }
 
-    /// The Metal world; a finger swirls it. A new scene builds a new world.
+    /// The Metal worlds; a finger swirls or steers them.
     private var world: some View {
         GeometryReader { geometry in
-            MetalWorldView(scene: scene, sample: worldSample, touch: worldTouch, stats: worldStats)
-                .id(scene)
+            MetalWorldView(sample: worldSample, touch: worldTouch, stats: worldStats)
                 .contentShape(Rectangle())
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8)
@@ -117,10 +136,9 @@ struct ExperienceView: View {
     }
 
     /// What the world reads each frame: Rust's scene frame from what the
-    /// analyser hears, the pulse and the palette.
+    /// analyser hears, and the pulse.
     private var worldSample: @MainActor () -> WorldSample {
         let comfort = comfort
-        let palette = palette
         let stretch = stretch
         let beats = beats
         let listener = listener
@@ -133,7 +151,6 @@ struct ExperienceView: View {
                 frame: feed.frame(heard: heard, at: t, comfort: comfort),
                 pulse: Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil,
                                   heard: heard, calm: comfort.calm),
-                palette: palette,
                 calm: comfort.calm,
                 reduceMotion: comfort.reduceMotion,
                 soundPlaying: stretch.isPlaying || beats.isOn || listener.isHearing
@@ -213,7 +230,7 @@ struct ExperienceView: View {
                     .accessibilityIdentifier("experience.playPause")
                 }
             }
-            if let failure = worldStats.failures[scene] {
+            if let failure = worldStats.failure {
                 Text(failure)
                     .font(.caption)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,21 +244,30 @@ struct ExperienceView: View {
                     .accessibilityIdentifier("experience.performanceSummary")
             }
             Spacer()
-            Picker("Scene", selection: $scene) {
-                ForEach(ExperienceScene.allCases, id: \.self) { scene in
-                    Text(scene.title).tag(scene)
+            presetStrip
+            HStack {
+                Toggle(isOn: $journey) {
+                    Label("Journey", systemImage: "sparkles")
                 }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("experience.scene")
-            Picker("Palette", selection: $palette) {
-                ForEach(ExperiencePalette.allCases, id: \.self) { palette in
-                    Text(palette.title).tag(palette)
+                .toggleStyle(.forgeChoice)
+                .accessibilityHint("Moves to the next preset when the music changes section")
+                .accessibilityIdentifier("experience.journey")
+                Spacer()
+                Menu {
+                    Picker("Palette", selection: $paletteChoice) {
+                        Text("Preset’s Own").tag("")
+                        ForEach(Self.palettes, id: \.key) { palette in
+                            Text(palette.title).tag(palette.key)
+                        }
+                    }
+                } label: {
+                    Label(chosenPalette?.title ?? "Preset’s Own", systemImage: "paintpalette")
                 }
+                .accessibilityLabel("Palette, \(chosenPalette?.title ?? "preset’s own")")
+                .accessibilityIdentifier("experience.palette")
             }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("experience.palette")
-            Text(drawsWorld ? "Drag to \(scene.touchVerb) · tap to hide the controls" : "Tap anywhere to hide the controls")
+            .buttonStyle(.bordered)
+            Text(drawsWorld ? "Drag to \((preset?.world ?? .bloom).touchVerb) · tap to hide the controls" : "Tap anywhere to hide the controls")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
         }
@@ -249,20 +275,70 @@ struct ExperienceView: View {
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
     }
+
+    /// Every preset, in the Journey's order, as a strip of buttons.
+    private var presetStrip: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Self.presets, id: \.id) { item in
+                        let selected = item.id == presetId
+                        Button {
+                            presetId = item.id
+                        } label: {
+                            VStack(spacing: 2) {
+                                Text(item.name).font(.subheadline.weight(.semibold))
+                                Text(item.world.title).font(.caption2).opacity(0.7)
+                            }
+                        }
+                        .buttonStyle(.forgeChoice(isSelected: selected))
+                        .id(item.id)
+                        .accessibilityLabel("\(item.name), \(item.world.title)")
+                        .accessibilityIdentifier("experience.preset.\(item.id)")
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+            .onAppear { reader.scrollTo(presetId, anchor: .center) }
+            .onChange(of: presetId) { _, id in
+                withAnimation { reader.scrollTo(id, anchor: .center) }
+            }
+        }
+        .accessibilityIdentifier("experience.presets")
+    }
 }
 
-/// Rust's scene director and the time of its last frame. A class, so a
-/// frame taken while the picture is drawn changes no view state.
+/// Rust's scene director and the time of its last frame. A frame taken
+/// while the picture is drawn changes no view state at once; when the
+/// Journey moves on, `presetId` follows just after.
 @MainActor
+@Observable
 final class SceneFeed {
-    private let director = SceneDirector()
-    private var last: Double?
+    @ObservationIgnored private let director = SceneDirector()
+    @ObservationIgnored private var last: Double?
+    /// The preset the director is showing, once it has drawn a frame.
+    private(set) var presetId: String?
+
+    func start(preset: String, journey: Bool, palette: ScenePalette?) {
+        director.setPalette(palette: palette)
+        _ = director.choosePreset(id: preset)
+        director.setJourney(on: journey)
+    }
+
+    func choose(_ id: String) { _ = director.choosePreset(id: id) }
+    func setJourney(_ on: Bool) { director.setJourney(on: on) }
+    func setPalette(_ palette: ScenePalette?) { director.setPalette(palette: palette) }
 
     /// The scene frame at `t` (seconds), from what is heard now.
     func frame(heard: SoundFeatures?, at t: Double, comfort: SceneComfort) -> SceneFrame {
         let elapsed = last.map { t - $0 } ?? 0
         last = t
-        return director.frame(heard: heard, seconds: elapsed, comfort: comfort)
+        let frame = director.frame(heard: heard, seconds: elapsed, comfort: comfort)
+        if frame.presetId != presetId {
+            let id = frame.presetId
+            Task { @MainActor in self.presetId = id }
+        }
+        return frame
     }
 }
 
@@ -272,7 +348,6 @@ struct Mood {
     let frame: SceneFrame
     /// 0...1, at the beat's speed.
     let pulse: Double
-    let palette: ExperiencePalette
 
     /// The band level at `fraction` of the way from the lowest band to the
     /// highest.
@@ -287,15 +362,12 @@ struct Mood {
     }
 
     func colour(_ t: Double, brightness: Double = 1, opacity: Double) -> Color {
-        let rgb = palette.colour(t, hue: frame.hue)
+        let rgb = ScenePalette.colour(t, terms: frame.layers.last?.palette ?? [], hue: frame.hue)
         return Color(red: rgb.x * brightness, green: rgb.y * brightness, blue: rgb.z * brightness, opacity: opacity)
     }
 }
 
-/// The GPU worlds; each is one fragment function in `WorldShaders.swift`.
-enum ExperienceScene: String, CaseIterable {
-    case bloom, flow, tunnel
-
+extension SceneWorld {
     var title: String {
         switch self {
         case .bloom: "Bloom"
@@ -304,7 +376,14 @@ enum ExperienceScene: String, CaseIterable {
         }
     }
 
-    var fragment: String { "\(rawValue)_fragment" }
+    /// Its fragment function in `WorldShaders.swift`.
+    var fragment: String {
+        switch self {
+        case .bloom: "bloom_fragment"
+        case .flow: "flow_fragment"
+        case .tunnel: "tunnel_fragment"
+        }
+    }
 
     /// What a drag does, for the hint under the controls.
     var touchVerb: String {
@@ -315,47 +394,29 @@ enum ExperienceScene: String, CaseIterable {
     }
 }
 
-/// The palettes every scene can be drawn in: cosine palettes (Iñigo
-/// Quilez), offset + amount × cos(2π(frequency × t + phase)), per channel.
-enum ExperiencePalette: String, CaseIterable {
-    case spectrum, ember, ocean, dusk
-
+extension ScenePalette {
     var title: String {
         switch self {
         case .spectrum: "Spectrum"
         case .ember: "Ember"
         case .ocean: "Ocean"
         case .dusk: "Dusk"
+        case .aurora: "Aurora"
+        case .psychedelic: "Psychedelic"
+        case .cosmos: "Cosmos"
         }
     }
 
-    struct Terms {
-        let offset: SIMD3<Float>
-        let amount: SIMD3<Float>
-        let frequency: SIMD3<Float>
-        let phase: SIMD3<Float>
-    }
+    /// What the choice is saved as.
+    var key: String { title.lowercased() }
 
-    var terms: Terms {
-        switch self {
-        case .spectrum:
-            Terms(offset: [0.5, 0.5, 0.5], amount: [0.5, 0.5, 0.5], frequency: [1, 1, 1], phase: [0, 0.33, 0.67])
-        case .ember:
-            Terms(offset: [0.55, 0.4, 0.3], amount: [0.45, 0.4, 0.3], frequency: [1, 1, 1], phase: [0, 0.1, 0.2])
-        case .ocean:
-            Terms(offset: [0.2, 0.4, 0.6], amount: [0.2, 0.3, 0.4], frequency: [1, 1, 1], phase: [0, 0.1, 0.2])
-        case .dusk:
-            Terms(offset: [0.8, 0.5, 0.4], amount: [0.2, 0.4, 0.2], frequency: [2, 1, 1], phase: [0, 0.25, 0.25])
-        }
-    }
-
-    /// The colour at `t`, each channel 0...1, as the shaders' `tint`: the
-    /// hue moves every channel's phase on by the same amount.
-    func colour(_ t: Double, hue: Double = 0) -> SIMD3<Double> {
-        let k = terms
+    /// The colour at `t`, each channel 0...1, as the shaders' `tint`, from
+    /// a palette's twelve terms (offset, amount, frequency, phase): the hue
+    /// moves every channel's phase on by the same amount.
+    static func colour(_ t: Double, terms k: [Double], hue: Double = 0) -> SIMD3<Double> {
+        guard k.count >= 12 else { return SIMD3(1, 1, 1) }
         func channel(_ i: Int) -> Double {
-            let value = Double(k.offset[i]) + Double(k.amount[i])
-                * cos(2 * .pi * (Double(k.frequency[i]) * t + Double(k.phase[i]) + hue))
+            let value = k[i] + k[3 + i] * cos(2 * .pi * (k[6 + i] * t + k[9 + i] + hue))
             return min(max(value, 0), 1)
         }
         return SIMD3(channel(0), channel(1), channel(2))

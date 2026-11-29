@@ -29,6 +29,7 @@ pub mod musicbrainz;
 pub mod offline;
 pub mod playback;
 pub mod playlist_plan;
+pub mod presets;
 pub mod queue;
 pub mod scene;
 pub mod search;
