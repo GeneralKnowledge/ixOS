@@ -117,7 +117,7 @@ Artwork(song)
 |---|---|---|
 | Current artwork | `.ambientLightSource`, or the controller told the song | The palette (`LightingPalette.from(rgba:)`) |
 | Active visual scene | The Experience's scene, which brings its own palette | The palette, while the Experience is open |
-| Audio energy | Rust's signal layer (`visual_signals`, stage 3 of `visual-engine.md` in PR #493), eased as the Experience eases it | Glow strength, at Levels 2 and 3 only; Level 1 never reacts to sound |
+| Audio energy | Rust's signal layer (`SoundAnalyser` in `rust/src/signal.rs`, read through `SoundListener`; `visual-engine.md`), eased as the Experience eases it | Glow strength, at Levels 2 and 3 only; Level 1 never reacts to sound |
 | Interaction | The control itself (`isPressed`, selected) | That control's level, locally |
 | App theme | Appearance and accessibility settings | Light deeper on light screens; Reduce Motion, Reduce Transparency, Increase Contrast as above |
 | Playback state | The player | Transitions: a new song eases the light over about a second; paused dims it slightly |

@@ -93,8 +93,9 @@ Ideas he raised the same night; each its own PR once the stretch passes on the p
 2. **Experience** (built, the PR after Beats; Reuben 29 November: "an entire experience"). Full-screen live
    visuals moved by the sound, opened from Stretch or Beats › Experience. Four scenes: Spiral (golden-angle
    Fibonacci phyllotaxis), Flower (Flower of Life with Metatron's Cube), Mandala (twelve-fold kaleidoscope, a
-   ring per band), Tree (five fractal trees). Rust's `StretchBlock.band_levels` gives each band's level for
-   the block playing, so bass moves the centre and highs the rim; with Beats on, scenes breathe at the beat.
+   ring per band), Tree (five fractal trees). Rust's signal layer (`SoundAnalyser`, `docs/visual-engine.md`)
+   hears whatever plays and gives each band's level, so bass moves the centre and highs the rim; scenes pulse
+   with the music's beat, or with Beats when they're on. Also from Now Playing › More › Experience.
    SwiftUI `Canvas` at 30 fps (no Metal shaders: they don't compile on Linux); the screen stays awake. Tap to
    hide the controls.
    Gentle on the eyes: the pulse never runs faster than 2 Hz (a fast beat is halved until it fits, so the

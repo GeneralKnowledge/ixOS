@@ -1,6 +1,6 @@
-//! The rules behind the Experience's GPU worlds (`docs/visual-engine.md`):
-//! what the sound says to the picture, and how hard the phone may work to
-//! draw it.
+//! How hard the phone may work to draw the Experience's GPU worlds
+//! (`docs/visual-engine.md`). What the sound says to the picture is the
+//! signal layer, `signal.rs`.
 //!
 //! Swift draws with Metal and reports how long each frame took on the GPU;
 //! [`VisualGovernor`] answers how many frames a second to draw and at what
@@ -187,63 +187,6 @@ fn round_scale(scale: f64) -> f64 {
     (scale * 100.0).round() / 100.0
 }
 
-/// What the sound says to the picture, each 0 to 1.
-#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq, Default)]
-pub struct VisualSignals {
-    /// The lowest third of the bands.
-    pub bass: f64,
-    pub mid: f64,
-    /// The highest third.
-    pub treble: f64,
-    /// All bands together.
-    pub energy: f64,
-}
-
-/// Turns the band levels of the block playing (RMS, lowest band first) into
-/// the signals the worlds read. Levels sit around 0.01 to 0.2, so each is
-/// lifted (square root) to move visibly with a quiet song. No bands give
-/// silence.
-#[uniffi::export]
-pub fn visual_signals(band_levels: Vec<f32>) -> VisualSignals {
-    let lifted: Vec<f64> = band_levels
-        .iter()
-        .map(|&l| {
-            let l = if l.is_finite() {
-                l.max(0.0) as f64
-            } else {
-                0.0
-            };
-            (l.sqrt() * 2.2).min(1.0)
-        })
-        .collect();
-    if lifted.is_empty() {
-        return VisualSignals::default();
-    }
-    let mean = |part: &[f64]| {
-        if part.is_empty() {
-            0.0
-        } else {
-            part.iter().sum::<f64>() / part.len() as f64
-        }
-    };
-    let n = lifted.len();
-    let third = n.div_ceil(3);
-    let bass = mean(&lifted[..third.min(n)]);
-    let treble = mean(&lifted[n.saturating_sub(third)..]);
-    let middle = &lifted[third.min(n)..n.saturating_sub(third).max(third.min(n))];
-    let mid = if middle.is_empty() {
-        (bass + treble) / 2.0
-    } else {
-        mean(middle)
-    };
-    VisualSignals {
-        bass,
-        mid,
-        treble,
-        energy: mean(&lifted),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -381,17 +324,5 @@ mod tests {
                 }
             );
         }
-    }
-
-    #[test]
-    fn signals_split_the_bands() {
-        let s = visual_signals(vec![0.2, 0.2, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-        assert!(s.bass > 0.9 && s.mid == 0.0 && s.treble == 0.0, "{s:?}");
-        assert!((s.energy - s.bass / 3.0).abs() < 1e-9);
-        let one = visual_signals(vec![0.05]);
-        assert_eq!(one.bass, one.treble);
-        assert_eq!(visual_signals(vec![]), VisualSignals::default());
-        let wild = visual_signals(vec![f32::NAN, 9.0, -1.0]);
-        assert!(wild.energy <= 1.0 && wild.energy >= 0.0);
     }
 }

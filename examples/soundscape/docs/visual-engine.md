@@ -10,9 +10,9 @@ in [stretch.md](stretch.md).
 
 | Stage | Deliverable | State |
 |---|---|---|
-| 1 | A native Metal prototype on the iPhone, measured for battery, heat and sustained frame rate | Built: the **Flow** world, below. Not yet compiled or run |
+| 1 | A native Metal prototype on the iPhone, measured for battery, heat and sustained frame rate | Built: the **Flow** world, below. On the phone 29 November ("the visuals are also working"); the 30-minute benchmark is still to run |
 | 2 | Three polished worlds: fluid, fractal and particle | |
-| 3 | The audio analysis connected to their parameters (Rust signal layer: onsets, energy, beat phase) | |
+| 3 | The audio analysis connected to their parameters (Rust signal layer: onsets, energy, beat phase) | Signal layer built (below), moved forward by Reuben's review of 29 November: integration before more worlds. Not yet run on the phone |
 | 4 | Touch, palettes and saved presets | |
 | 5 | Still images, recordings and seamless loops | |
 | 6 | More advanced 3D, simulations and effects | |
@@ -55,11 +55,47 @@ Under that ceiling, a frame that takes more than three quarters of its time on t
 steps (to 50%) before lowering the frame rate; light frames climb back, frame rate first. It waits 45 frames
 between changes so the picture doesn't pump. 120 fps on ProMotion waits for the battery measurements.
 
-`visual_signals` (Rust) turns the stretch's band levels into bass, mid, treble and energy; Swift eases them with
-the same limit on how fast they may change as the Canvas scenes (slower with Dim Flashing Lights). Ordinary
-playback doesn't feed the visuals yet: that is stage 3's signal layer.
+Flow reads the signal layer's bass, mid, treble and energy (an onset adds a moment of light to the ridges);
+Swift eases them with the same limit on how fast they may change as the Canvas scenes (slower with Dim Flashing
+Lights).
 
 **Show Performance** (the gauge button) shows frames a second, resolution, GPU time and thermal state.
+
+## The signal layer
+
+Reuben's review (29 November) put integration and validation before more worlds: one analyser for every
+source, then scenes and presets kept apart from it. The Canvas scenes stay; Metal is one renderer among others.
+
+**What it hears.** Rust's `SoundAnalyser` (`rust/src/signal.rs`) takes mono samples from whatever is playing and
+gives, each 0 to 1:
+
+| Feature | How |
+|---|---|
+| Eight bands, 40 Hz to 16 kHz, even in pitch | FFT of 1,024 samples every 512, each band against its own peak of the last few seconds (30 dB of range), so a quiet song moves as much as a loud one |
+| Bass, mid, treble | Bands 1-2, 3-5 and 6-8 |
+| Energy and loudness | The overall level against its recent peak: energy quick (20 ms up, 300 ms down), loudness over about a second |
+| Onset and accent | Spectral flux on log magnitudes, a peak well above the median of the last half second, at least 0.1 s apart; 1 on the onset, fading in 0.15 s. Accent is its strength against recent onsets |
+| Tempo, pulse rate and phase | Autocorrelation of the onset envelope over 8 seconds, 60 to 180 BPM, leaning towards 120; trusted only when the beats are regular, dropped after 2 s without. The beat follows the onsets; the pulse is the beat halved until it is at most 2 a second |
+
+Everything runs on the sample clock, so the tests feed synthetic sound (clicks at 100, 120, 140 and 150 BPM,
+tones, noise, silence) and check the answers on Linux; the same sound gives the same features however it is
+split up. The methods are the published ones (Bello et al. 2005 for onsets; Davies and Plumbley 2004 and Ellis
+2007 for tempo), written from the papers, not from aubio (GPL).
+
+**Where the samples come from** (`Sources/AppHost/SoundListening.swift`). A stretch and Beats copy what their
+engines' mixers play (`installTap`); every song and take gets an `MTAudioProcessingTap` on its `AVPlayerItem`.
+Each copies into its own small ring, without allocating on the audio thread, and only while an Experience is
+open. `SoundListener` drains them 40 times a second on a background queue into Rust; with several playing it
+takes a stretch or song over Beats (Beats under music is a steady tone that would hide the music's beat), and
+the louder of two songs crossfading. Live radio (HLS) gives the tap nothing, so its visuals drift on their own.
+
+**What the scenes do with it.** The Canvas scenes draw the eight bands; Flow reads bass, mid, treble and
+energy. The pulse follows Beats when they're on, the music's beat when the analyser hears a steady one, and a
+slow breath otherwise; with Dim Flashing Lights it is always the slow breath. Experience opens from Now Playing ›
+More too, so ordinary playback has visuals of its own.
+
+**Next.** Scenes and presets kept apart from the signal layer (a scene's geometry, its mappings from features,
+palette and motion as separate parts), then the stage 2 worlds.
 
 ## Phone checks (Device Lab)
 
@@ -69,6 +105,12 @@ playback doesn't feed the visuals yet: that is stage 3's signal layer.
 3. Turn on Show Performance: about 60 fps at 100% while cool.
 4. Pause the stretch: it keeps drifting, at 30 fps.
 5. Turn on Low Power Mode: 30 fps.
-6. **Benchmark (stage 1's purpose):** with a stretch and Flow playing, phone unplugged, note the battery
+6. **The signal layer.** Play an ordinary song with a clear beat, open Now Playing › More › Experience: the
+   scenes move with the song (bass at the centre, highs at the rim) and pulse on its beat within about five
+   seconds. Pause it: the picture settles into a slow drift. A quiet song moves about as much as a loud one.
+7. Turn on Beats under the song: the pulse follows Beats. Turn on Dim Flashing Lights: a slow breath only.
+8. With live radio playing, open Beats › Experience (Beats off): it drifts on its own (no samples from a stream);
+   nothing breaks.
+9. **Benchmark (stage 1's purpose):** with a stretch and Flow playing, phone unplugged, note the battery
    percentage, leave it 30 minutes, then note the battery, whether the phone feels warm, the Show Performance
    line (fps, resolution, thermal) and whether the sound ever broke up.

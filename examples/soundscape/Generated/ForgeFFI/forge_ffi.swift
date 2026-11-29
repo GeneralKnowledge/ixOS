@@ -2338,6 +2338,175 @@ public func FfiConverterTypeSecureStore_lower(_ value: SecureStore) -> UInt64 {
 
 
 /**
+ * Listens to whatever is playing and says what the visuals should know.
+ * Push samples from a background queue; read features once a frame.
+ */
+public protocol SoundAnalyserProtocol: AnyObject, Sendable {
+    
+    func features()  -> SoundFeatures
+    
+    /**
+     * Mono samples, oldest first. A new sample rate starts afresh;
+     * samples that aren't numbers count as silence.
+     */
+    func push(samples: [Float], sampleRate: UInt32) 
+    
+    /**
+     * Forgets everything heard, for a new source.
+     */
+    func reset() 
+    
+}
+/**
+ * Listens to whatever is playing and says what the visuals should know.
+ * Push samples from a background queue; read features once a frame.
+ */
+open class SoundAnalyser: SoundAnalyserProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_soundscape_core_fn_clone_soundanalyser(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_constructor_soundanalyser_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_soundscape_core_fn_free_soundanalyser(handle, $0) }
+    }
+
+    
+
+    
+open func features() -> SoundFeatures  {
+    return try!  FfiConverterTypeSoundFeatures_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_soundanalyser_features(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Mono samples, oldest first. A new sample rate starts afresh;
+     * samples that aren't numbers count as silence.
+     */
+open func push(samples: [Float], sampleRate: UInt32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_soundanalyser_push(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceFloat.lower(samples),
+        FfiConverterUInt32.lower(sampleRate),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Forgets everything heard, for a new source.
+     */
+open func reset()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_soundanalyser_reset(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSoundAnalyser: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = SoundAnalyser
+
+    public static func lift(_ handle: UInt64) throws -> SoundAnalyser {
+        return SoundAnalyser(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: SoundAnalyser) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SoundAnalyser {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: SoundAnalyser, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSoundAnalyser_lift(_ handle: UInt64) throws -> SoundAnalyser {
+    return try FfiConverterTypeSoundAnalyser.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSoundAnalyser_lower(_ value: SoundAnalyser) -> UInt64 {
+    return FfiConverterTypeSoundAnalyser.lower(value)
+}
+
+
+
+
+
+
+/**
  * The app's core. The Swift app opens one per process and shares it.
  */
 public protocol SoundscapeCoreProtocol: AnyObject, Sendable {
@@ -10944,6 +11113,179 @@ public func FfiConverterTypeSongSummary_lower(_ value: SongSummary) -> RustBuffe
 
 
 /**
+ * What the sound is doing now; every level is 0 to 1.
+ */
+public struct SoundFeatures: Equatable, Hashable {
+    /**
+     * Each band's level against its own recent peak, lowest first.
+     */
+    public var bands: [Double]
+    /**
+     * About 40 to 180 Hz, 180 Hz to 1.7 kHz, and 1.7 to 16 kHz.
+     */
+    public var bass: Double
+    public var mid: Double
+    public var treble: Double
+    /**
+     * The overall level, quick to rise and slower to fall.
+     */
+    public var energy: Double
+    /**
+     * The overall level eased over about a second: quiet and loud passages.
+     */
+    public var loudness: Double
+    /**
+     * 1 on an onset (a note or a drum hit), fading over a fraction of a
+     * second.
+     */
+    public var onset: Double
+    /**
+     * How strong the last onset was against recent ones.
+     */
+    public var accent: Double
+    /**
+     * Beats a minute, 0 while there's no steady beat.
+     */
+    public var tempoBpm: Double
+    /**
+     * How fast the picture may pulse with the beat: the tempo halved until
+     * it is at most 2 a second, so it falls on every beat, every second
+     * beat and so on. 0 with no tempo.
+     */
+    public var pulseHz: Double
+    /**
+     * Where the pulse is, 0 to 1, 0 on the beat.
+     */
+    public var pulsePhase: Double
+    /**
+     * Nothing heard for a second.
+     */
+    public var silent: Bool
+    /**
+     * Seconds of sound analysed (the sample clock).
+     */
+    public var seconds: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Each band's level against its own recent peak, lowest first.
+         */bands: [Double], 
+        /**
+         * About 40 to 180 Hz, 180 Hz to 1.7 kHz, and 1.7 to 16 kHz.
+         */bass: Double, mid: Double, treble: Double, 
+        /**
+         * The overall level, quick to rise and slower to fall.
+         */energy: Double, 
+        /**
+         * The overall level eased over about a second: quiet and loud passages.
+         */loudness: Double, 
+        /**
+         * 1 on an onset (a note or a drum hit), fading over a fraction of a
+         * second.
+         */onset: Double, 
+        /**
+         * How strong the last onset was against recent ones.
+         */accent: Double, 
+        /**
+         * Beats a minute, 0 while there's no steady beat.
+         */tempoBpm: Double, 
+        /**
+         * How fast the picture may pulse with the beat: the tempo halved until
+         * it is at most 2 a second, so it falls on every beat, every second
+         * beat and so on. 0 with no tempo.
+         */pulseHz: Double, 
+        /**
+         * Where the pulse is, 0 to 1, 0 on the beat.
+         */pulsePhase: Double, 
+        /**
+         * Nothing heard for a second.
+         */silent: Bool, 
+        /**
+         * Seconds of sound analysed (the sample clock).
+         */seconds: Double) {
+        self.bands = bands
+        self.bass = bass
+        self.mid = mid
+        self.treble = treble
+        self.energy = energy
+        self.loudness = loudness
+        self.onset = onset
+        self.accent = accent
+        self.tempoBpm = tempoBpm
+        self.pulseHz = pulseHz
+        self.pulsePhase = pulsePhase
+        self.silent = silent
+        self.seconds = seconds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SoundFeatures: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSoundFeatures: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SoundFeatures {
+        return
+            try SoundFeatures(
+                bands: FfiConverterSequenceDouble.read(from: &buf), 
+                bass: FfiConverterDouble.read(from: &buf), 
+                mid: FfiConverterDouble.read(from: &buf), 
+                treble: FfiConverterDouble.read(from: &buf), 
+                energy: FfiConverterDouble.read(from: &buf), 
+                loudness: FfiConverterDouble.read(from: &buf), 
+                onset: FfiConverterDouble.read(from: &buf), 
+                accent: FfiConverterDouble.read(from: &buf), 
+                tempoBpm: FfiConverterDouble.read(from: &buf), 
+                pulseHz: FfiConverterDouble.read(from: &buf), 
+                pulsePhase: FfiConverterDouble.read(from: &buf), 
+                silent: FfiConverterBool.read(from: &buf), 
+                seconds: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SoundFeatures, into buf: inout [UInt8]) {
+        FfiConverterSequenceDouble.write(value.bands, into: &buf)
+        FfiConverterDouble.write(value.bass, into: &buf)
+        FfiConverterDouble.write(value.mid, into: &buf)
+        FfiConverterDouble.write(value.treble, into: &buf)
+        FfiConverterDouble.write(value.energy, into: &buf)
+        FfiConverterDouble.write(value.loudness, into: &buf)
+        FfiConverterDouble.write(value.onset, into: &buf)
+        FfiConverterDouble.write(value.accent, into: &buf)
+        FfiConverterDouble.write(value.tempoBpm, into: &buf)
+        FfiConverterDouble.write(value.pulseHz, into: &buf)
+        FfiConverterDouble.write(value.pulsePhase, into: &buf)
+        FfiConverterBool.write(value.silent, into: &buf)
+        FfiConverterDouble.write(value.seconds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSoundFeatures_lift(_ buf: RustBuffer) throws -> SoundFeatures {
+    return try FfiConverterTypeSoundFeatures.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSoundFeatures_lower(_ value: SoundFeatures) -> RustBuffer {
+    return FfiConverterTypeSoundFeatures.lower(value)
+}
+
+
+/**
  * A station to start, for the Listen screen's shelf.
  */
 public struct Station: Equatable, Hashable {
@@ -11882,89 +12224,6 @@ public func FfiConverterTypeVisualPlan_lift(_ buf: RustBuffer) throws -> VisualP
 #endif
 public func FfiConverterTypeVisualPlan_lower(_ value: VisualPlan) -> RustBuffer {
     return FfiConverterTypeVisualPlan.lower(value)
-}
-
-
-/**
- * What the sound says to the picture, each 0 to 1.
- */
-public struct VisualSignals: Equatable, Hashable {
-    /**
-     * The lowest third of the bands.
-     */
-    public var bass: Double
-    public var mid: Double
-    /**
-     * The highest third.
-     */
-    public var treble: Double
-    /**
-     * All bands together.
-     */
-    public var energy: Double
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * The lowest third of the bands.
-         */bass: Double, mid: Double, 
-        /**
-         * The highest third.
-         */treble: Double, 
-        /**
-         * All bands together.
-         */energy: Double) {
-        self.bass = bass
-        self.mid = mid
-        self.treble = treble
-        self.energy = energy
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension VisualSignals: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeVisualSignals: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VisualSignals {
-        return
-            try VisualSignals(
-                bass: FfiConverterDouble.read(from: &buf), 
-                mid: FfiConverterDouble.read(from: &buf), 
-                treble: FfiConverterDouble.read(from: &buf), 
-                energy: FfiConverterDouble.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: VisualSignals, into buf: inout [UInt8]) {
-        FfiConverterDouble.write(value.bass, into: &buf)
-        FfiConverterDouble.write(value.mid, into: &buf)
-        FfiConverterDouble.write(value.treble, into: &buf)
-        FfiConverterDouble.write(value.energy, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeVisualSignals_lift(_ buf: RustBuffer) throws -> VisualSignals {
-    return try FfiConverterTypeVisualSignals.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeVisualSignals_lower(_ value: VisualSignals) -> RustBuffer {
-    return FfiConverterTypeVisualSignals.lower(value)
 }
 
 
@@ -15858,6 +16117,31 @@ fileprivate struct FfiConverterSequenceFloat: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceDouble: FfiConverterRustBuffer {
+    typealias SwiftType = [Double]
+
+    public static func write(_ value: [Double], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterDouble.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Double] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Double]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterDouble.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -17498,20 +17782,6 @@ public func stretchedLength(songSeconds: Double, factor: Double) -> String  {
     )
 })
 }
-/**
- * Turns the band levels of the block playing (RMS, lowest band first) into
- * the signals the worlds read. Levels sit around 0.01 to 0.2, so each is
- * lifted (square root) to move visibly with a quiet song. No bands give
- * silence.
- */
-public func visualSignals(bandLevels: [Float]) -> VisualSignals  {
-    return try!  FfiConverterTypeVisualSignals_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_soundscape_core_fn_func_visual_signals(
-        FfiConverterSequenceFloat.lower(bandLevels),uniffiCallStatus
-    )
-})
-}
 
 private enum InitializationResult {
     case ok
@@ -17646,9 +17916,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_stretched_length() != 27353) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_soundscape_core_checksum_func_visual_signals() != 20700) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_method_soundscapecore_add_catalogue_tracks() != 7908) {
@@ -18068,6 +18335,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_soundscape_core_checksum_method_httptransport_cancel() != 42409) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_soundscape_core_checksum_method_soundanalyser_features() != 30030) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_soundanalyser_push() != 17077) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_soundanalyser_reset() != 50930) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_soundscape_core_checksum_method_stretcher_append() != 56821) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -18111,6 +18387,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_constructor_beatgenerator_new() != 13898) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_constructor_soundanalyser_new() != 40742) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_constructor_stretcher_new() != 63860) {
