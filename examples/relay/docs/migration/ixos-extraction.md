@@ -140,9 +140,16 @@ one-line edit; nothing else in `crates/` or `apps/` changes):
   `include_str!` path (`../../../rust/src/` becomes `../../../core/src/`).
 - `apps/relay-iphone/Xcode/Relay.xcodeproj`: the build phase's
   `REPO_ROOT` (ixOS's scripts) is `$FORGE_WORKSPACE` instead of three
-  folders up.
+  folders up. These scripts need an ixOS checkout, so every iPhone build
+  needs `FORGE_WORKSPACE`: `forge` and xtool take it from the shell; an
+  optional Xcode build takes it as a build setting (`xcodebuild
+  FORGE_WORKSPACE=<ixOS checkout>`, or a user-defined build setting),
+  since build settings reach script phases as environment variables.
+  Unset, the phase stops at once with "set FORGE_WORKSPACE to an ixOS
+  checkout" rather than failing later.
 - `apps/relay-iphone/Package.swift`: ForgeKit from `$FORGE_WORKSPACE/forgekit`
-  when that is set, else the ForgeKit release.
+  when that is set, else the ForgeKit release. This fallback covers only
+  the ForgeKit package, not the build phase's scripts.
 - Markdown links into ixOS (57 of them) become GitHub links to ixOS
   `main`; links between moved files become their new relative paths.
   `scripts/check-doc-links.sh` runs in CI.
