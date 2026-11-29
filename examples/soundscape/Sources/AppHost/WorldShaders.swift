@@ -28,7 +28,7 @@ enum WorldShader {
     }
 
     // a: time, aspect, bass, mid. b: treble, energy, pulse, calm.
-    // c: touch x, touch y, touch strength, travel. d: glow, hue.
+    // c: touch x, touch y, touch strength, travel. d: glow, hue, hearing (1 while sound is heard).
     // lo, hi: the eight bands. age, power: four shockwaves.
     // pa, pb, pc, pd: the palette (offset, amount, frequency, phase).
     // e: the preset's shape (symmetry, density, detail, haze). f: streaks,
@@ -248,7 +248,7 @@ enum WorldShader {
         // Dim Flashing Lights (calm) keeps the eye open.
         float open = 1.0 - 0.97 * (1.0 - calm) * bell((fract(time / 9.0) - 0.5) * 45.0);
         float across = saturate(1.0 - (d.x / w) * (d.x / w));
-        float edge = min(d.y + h * open * across, h * open * across * 0.85 - d.y);
+        float edge = min(d.y + h * open * across, h * open * across * 0.85 - d.y) - max(abs(d.x) - w, 0.0);
 
         // The iris: the world, with fibres running out from the pupil and a
         // dark ring at the rim; the pupil opens with the bass.
@@ -304,12 +304,12 @@ enum WorldShader {
         return min(d.y + h * open * across, h * open * across * lower - d.y) - max(abs(d.x) - w, 0.0);
     }
 
-    // The mouth, `m` measured from its centre: closed in silence, opening
-    // with the music's loudness (`energy`), less with Dim Flashing Lights.
-    // The colour inside, and how far inside the lips `m` is.
-    static float4 a_mouth(float2 m, float wide, float energy, float bass, float calm, float glow, float hue,
-                          float4 pa, float4 pb, float4 pc, float4 pd) {
-        float gape = wide * (0.03 + mix(0.5, 0.2, calm) * saturate(energy));
+    // The mouth, `m` measured from its centre: a line when nothing is heard
+    // (`hearing` 0), opening with the music's loudness (`energy`), less with
+    // Dim Flashing Lights. The colour inside, and how far inside the lips `m` is.
+    static float4 a_mouth(float2 m, float wide, float energy, float hearing, float bass, float calm, float glow,
+                          float hue, float4 pa, float4 pb, float4 pc, float4 pd) {
+        float gape = wide * hearing * (0.03 + mix(0.5, 0.2, calm) * saturate(energy));
         float edge = almond(m, wide, gape, 1.0, 1.0);
         // Dark inside, with a glow from deep in the mouth that the bass
         // brightens, and a lit line along each lip.
@@ -344,7 +344,7 @@ enum WorldShader {
 
         // The mouth, below them.
         float wide = min(aspect, 0.8) * 0.55;
-        float4 mouth = a_mouth(e - float2(0.0, 0.42), wide, energy, bass, calm, glow, hue, pa, pb, pc, pd);
+        float4 mouth = a_mouth(e - float2(0.0, 0.42), wide, energy, d.z, bass, calm, glow, hue, pa, pb, pc, pd);
 
         // Around them: dark, the world faint and far away, a glow around
         // each part and distant stars.

@@ -74,7 +74,7 @@ piece. Our original eyes, maybe the mouth works on some type of amplitude"). The
 a time, each its own function in the shader. So far: two of the original eye (`an_eye`, the same eye the eye
 presets draw, smaller), side by side and looking the same way, each with the world as its iris (the right one
 mirrored, so the face is symmetrical); and a mouth (`a_mouth`) that is a closed line in silence and opens with the
-music's loudness (the analyser's energy; less with Dim Flashing Lights), dark inside with a glow the bass
+music's loudness (the analyser's energy; less with Dim Flashing Lights), and shut while nothing is heard, dark inside with a glow the bass
 brightens. Around them it is dark, with the world faint, a glow around each part and distant stars. More parts
 (brows, a nose, the outline of a head) come one at a time, as each is looked at.
 Seven palettes: Spectrum, Psychedelic, Cosmos, Aurora, Ember, Ocean, Dusk.
