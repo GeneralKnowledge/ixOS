@@ -159,22 +159,28 @@ enum SoundTaps {
     }
 
     /// What was heard since the last call, from the source that matters
-    /// most: the highest priority that played anything, then the one that
-    /// played most (two songs crossfading). The rest is dropped.
-    static func takeHeard() -> (samples: [Float], sampleRate: Double)? {
+    /// most: the highest priority that played anything, staying with
+    /// `current` while it plays (two songs crossfading), else the one that
+    /// played most. The rest is dropped.
+    static func takeHeard(staying current: ObjectIdentifier?)
+        -> (source: ObjectIdentifier, samples: [Float], sampleRate: Double)? {
         let taps = registry.withLock { $0.entries.compactMap(\.tap) }
-        var best: (priority: Int, samples: [Float], sampleRate: Double)?
+        var best: (tap: SoundTap, samples: [Float], sampleRate: Double)?
         for tap in taps {
             let heard = tap.drain()
             guard !heard.samples.isEmpty, heard.sampleRate > 0 else { continue }
-            if let current = best,
-               current.priority > tap.priority
-                || (current.priority == tap.priority && current.samples.count >= heard.samples.count) {
-                continue
+            if let chosen = best {
+                if chosen.tap.priority != tap.priority {
+                    if chosen.tap.priority > tap.priority { continue }
+                } else if ObjectIdentifier(chosen.tap) == current {
+                    continue
+                } else if ObjectIdentifier(tap) != current, chosen.samples.count >= heard.samples.count {
+                    continue
+                }
             }
-            best = (tap.priority, heard.samples, heard.sampleRate)
+            best = (tap, heard.samples, heard.sampleRate)
         }
-        return best.map { ($0.samples, $0.sampleRate) }
+        return best.map { (ObjectIdentifier($0.tap), $0.samples, $0.sampleRate) }
     }
 }
 
@@ -277,9 +283,17 @@ final class SoundListener {
         hearing: @escaping @Sendable (Bool) -> Void
     ) -> @Sendable () -> Void {
         let told = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        let source = OSAllocatedUnfairLock<ObjectIdentifier?>(initialState: nil)
         return {
             let now = Date()
-            if let heard = SoundTaps.takeHeard() {
+            if let heard = SoundTaps.takeHeard(staying: source.withLock { $0 }) {
+                // A new source (the next song) starts afresh: none of the
+                // last one's peaks or tempo.
+                let changed = source.withLock { current in
+                    defer { current = heard.source }
+                    return current != nil && current != heard.source
+                }
+                if changed { analyser.reset() }
                 analyser.push(samples: heard.samples, sampleRate: UInt32(heard.sampleRate.rounded()))
                 lastHeard.withLock { $0 = now }
             }

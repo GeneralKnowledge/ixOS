@@ -10,7 +10,7 @@ in [stretch.md](stretch.md).
 
 | Stage | Deliverable | State |
 |---|---|---|
-| 1 | A native Metal prototype on the iPhone, measured for battery, heat and sustained frame rate | Built: the **Flow** world, below. On the phone 29 November ("the visuals are also working"); the 30-minute benchmark is still to run |
+| 1 | A native Metal prototype on the iPhone, measured for battery, heat and sustained frame rate | Built: the **Flow** world, below. Works on the phone (Reuben, 29 November: "Flow did work"); the 30-minute benchmark is still to run |
 | 2 | Three polished worlds: fluid, fractal and particle | |
 | 3 | The audio analysis connected to their parameters (Rust signal layer: onsets, energy, beat phase) | Signal layer built (below), moved forward by Reuben's review of 29 November: integration before more worlds. Not yet run on the phone |
 | 4 | Touch, palettes and saved presets | |
@@ -87,7 +87,7 @@ engines' mixers play (`installTap`); every song and take gets an `MTAudioProcess
 Each copies into its own small ring, without allocating on the audio thread, and only while an Experience is
 open. `SoundListener` drains them 40 times a second on a background queue into Rust; with several playing it
 takes a stretch or song over Beats (Beats under music is a steady tone that would hide the music's beat), and
-the louder of two songs crossfading. Live radio (HLS) gives the tap nothing, so its visuals drift on their own.
+stays with one song through a crossfade. A new source (the next song) starts the analysis afresh. Live radio (HLS) gives the tap nothing, so its visuals drift on their own.
 
 **What the scenes do with it.** The Canvas scenes draw the eight bands; Flow reads bass, mid, treble and
 energy. The pulse follows Beats when they're on, the music's beat when the analyser hears a steady one, and a

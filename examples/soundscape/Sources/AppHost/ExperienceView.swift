@@ -71,13 +71,15 @@ struct ExperienceView: View {
     private var canvas: some View {
         TimelineView(.animation(minimumInterval: 1.0 / framesPerSecond)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let heard = listener.features(at: timeline.date)
-            let levels = listener.isHearing
-                ? smooth.ease(heard.bands, at: t, maxChangePerSecond: dimFlashingLights ? 0.4 : 2.5)
-                : []
+            let time = reduceMotion ? t * 0.2 : t
+            let heard = listener.isHearing ? listener.features(at: timeline.date) : nil
+            // With nothing heard, the bands drift on their own; both go
+            // through the same easing, so the change between them is gentle.
+            let targets = heard?.bands ?? Mood.drift(at: time, count: 8)
+            let levels = smooth.ease(targets, at: t, maxChangePerSecond: dimFlashingLights ? 0.4 : 2.5)
             Canvas { context, size in
                 let mood = Mood(
-                    time: reduceMotion ? t * 0.2 : t,
+                    time: time,
                     levels: levels,
                     pulse: Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil,
                                       heard: heard, calm: dimFlashingLights)
@@ -118,10 +120,9 @@ struct ExperienceView: View {
         return {
             let now = Date()
             let t = now.timeIntervalSinceReferenceDate
-            let heard = listener.features(at: now)
-            let raw = listener.isHearing
-                ? [heard.bass, heard.mid, min(heard.treble + 0.4 * heard.onset, 1), heard.energy]
-                : [0, 0, 0, 0]
+            let heard = listener.isHearing ? listener.features(at: now) : nil
+            let raw = heard.map { [$0.bass, $0.mid, min($0.treble + 0.4 * $0.onset, 1), $0.energy] }
+                ?? [0, 0, 0, 0]
             let eased = smoothSignals.ease(raw, at: t, maxChangePerSecond: calm ? 0.4 : 2.5)
             return WorldSample(
                 bass: eased[0], mid: eased[1], treble: eased[2], energy: eased[3],
@@ -271,10 +272,19 @@ struct Mood {
     /// 0...1, at the beat's speed.
     let pulse: Double
 
+    /// Levels that drift on their own, for when nothing is heard.
+    static func drift(at time: Double, count: Int) -> [Double] {
+        (0..<count).map { drift(at: time, Double($0) / Double(max(count - 1, 1))) }
+    }
+
+    static func drift(at time: Double, _ fraction: Double) -> Double {
+        0.35 + 0.15 * sin(time * 0.4 + fraction * 6)
+    }
+
     /// The level at `fraction` of the way from the lowest band to the
     /// highest; a gentle drift when there are none.
     func level(_ fraction: Double) -> Double {
-        guard !levels.isEmpty else { return 0.35 + 0.15 * sin(time * 0.4 + fraction * 6) }
+        guard !levels.isEmpty else { return Self.drift(at: time, fraction) }
         let at = min(max(fraction, 0), 1) * Double(levels.count - 1)
         let low = Int(at.rounded(.down))
         let high = min(low + 1, levels.count - 1)
