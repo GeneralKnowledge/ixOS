@@ -84,7 +84,7 @@ record and a journal; everything else is reused.
 | Identity | The device's iroh key | `node.rs` |
 | Who may connect | The trusted-device list; revoked stays refused | `trust.rs` |
 | Who may use what | N5 grants by name, `SavedDevice::grants` | `trust.rs`, `capability.rs` |
-| Own device or someone else's | `SavedDevice::person`: set means a person's device. Unset means only "not labelled as someone else's", not proof of ownership (see Permissions, rule 1) | `trust.rs` |
+| Own device or someone else's | `SavedDevice::person`: set means a person's device. Unset means only "not labelled as someone else's", not proof of ownership, so W1 adds `SavedDevice::mine`, which only the person sets (see Permissions, rule 1) | `trust.rs` |
 | Finding and reaching a device | The resolver (Bonjour, Tailscale, pkarr, relay in Hybrid only) | `resolver.rs` |
 | Durable delivery | The one outbox: stable ids, retries, in order per device, receiver drops duplicates (45 days) | `outbox.rs` |
 | Inputs and outputs | iroh-blobs: resumable, verified by BLAKE3, offered to one endpoint only | `node.rs`, `code_send.rs` |
@@ -179,16 +179,22 @@ Reuben's permission levels, mapped to the smallest set that W1 to W3 need:
 
 Rules, in addition to N5's six:
 
-1. **Own devices only until W8.** A `work:` grant is refused for a device
-   whose `person` is set, and a request from one is refused. (N5 lets a
-   person's device be granted Sites; Workshop doesn't, by Reuben's
-   decision of 2026-11-29.) An unlabelled device is not proven to be the
-   person's own: Relay has no ownership proof until My Devices' signed
-   list (N1). So the gate is the explicit grant, which the person gives
-   one device at a time, and the CLI and app say "only for your own
-   devices" where it is given; marking a device as a person's later takes
-   its work grants away. When N1's signed device list exists, a work grant
-   requires the device to be on it.
+1. **Own devices only until W8, marked as such.** An unlabelled device is
+   not proven to be the person's own: a device trusted from a word code
+   could be anyone's, and Relay has no ownership proof until My Devices'
+   signed list (N1). So a device gets a `work:` grant only once the person
+   has **marked it as one of theirs** (`SavedDevice::mine`, `relay mine
+   <device> on`, or "This is my device" in the app). The mark is enforced
+   in Rust, not by a warning: `set_work_grant` refuses an unmarked device
+   (`NotMine`) and `work_level` gives nothing to one, so a grant saved
+   without the mark grants nothing. The mark is off when a device is
+   trusted; marking a device as a person's, revoking, forgetting or
+   trusting it again clear it; unmarking takes its work grants away. A
+   device whose `person` is set can't be marked, and a request from one
+   is refused. (N5 lets a person's device be granted Sites; Workshop
+   doesn't, by Reuben's decision of 2026-11-29, and he asked the same day
+   for the explicit mark over relying on the grant alone.) When N1's
+   signed device list exists, the mark comes from it.
 2. **Approval by default.** A new grant is `work:<capability>`: every task
    waits on the worker until its person approves it there (CLI, or the
    device screen on a future worker app). `:auto` is a separate, deliberate
@@ -232,8 +238,8 @@ time, oldest first.
 Draft ──▶ Submitted ──▶ AwaitingApproval ──▶ Queued ──▶ Running ──▶ Completed
               │               │                 │          │
               ▼               ▼                 ▼          ├──▶ Failed
-           (refused)       Declined          Expired       ├──▶ Cancelled
-                                                           └──▶ Interrupted
+       OutcomeUnknown      Declined          Expired       ├──▶ Cancelled
+       (requester only)                                    └──▶ Interrupted
 ```
 
 | State | Where it is decided | Meaning |
@@ -247,13 +253,14 @@ Draft ──▶ Submitted ──▶ AwaitingApproval ──▶ Queued ──▶ 
 | Failed | Worker | Ended with a failure from the closed list |
 | Declined | Worker | Its person said no, or the task was refused on arrival (no grant, unknown version, bad params) |
 | Cancelled | Worker | Stopped on request, or because the grant or trust went |
-| Expired | Worker or requester | On the worker: not started by its deadline. On the requester: the outbox ended the submission undelivered (30 days); the requester records Expired itself, since the worker never heard of it |
+| Expired | Worker | Not started by its deadline. The requester shows Expired only when the worker says so, or says it never heard of the task (see Reconciling) |
+| OutcomeUnknown | Requester | The requester can't tell what happened: the outbox gave up on the submission (30 days), or the worker was revoked or forgotten before it answered. The worker may have it, may be running it, or may have finished it. **Not final, and never retried:** only an answer from the worker moves it on |
 | Interrupted | Worker | Was Running when the worker stopped (crash, power, quit). Not known to have finished; **never run again by itself** |
 
 Paused is reserved for long jobs (W4/W5) and not built in W2.
 
 Completed, Failed, Declined, Cancelled, Expired and Interrupted are final
-for an attempt. On the requester, a final task with outputs that have
+for an attempt; OutcomeUnknown is not. On the requester, a final task with outputs that have
 arrived is **Ready to review**; the person's review (keep, save, share,
 run next) is local and needs no protocol.
 
@@ -281,9 +288,13 @@ so the worker keeps an **execution journal** in `relay.db`:
    **Interrupted**, and its result (state only) is queued to the requester.
    Nothing runs it again.
 5. A **retry** is explicit: the requester asks for attempt n+1 of a task
-   that is Failed, Cancelled, Interrupted or Expired. The worker accepts
-   only exactly n+1, and approval applies again. Each attempt has its own
-   events.
+   whose attempt n the **worker** has said is Failed, Cancelled,
+   Interrupted or Expired. Never from Submitted or OutcomeUnknown, and
+   never from Completed: while attempt n might still be waiting, running
+   or done, there is no retry. The worker checks the same against its own
+   record and refuses a `WorkRetry` for an attempt it holds as not final
+   or Completed. It accepts only exactly n+1, and approval applies again.
+   Each attempt has its own events. Inputs for a retry: see below.
 
 Exactly-once **execution** can't be promised for work with side effects
 outside the worker's directory, and Workshop says so in the CLI and the
@@ -291,13 +302,73 @@ app. `file.inspect` has none (it only reads its scratch copy and writes a
 report), so for it the guarantee is exact. Workers with outside effects
 (W5) declare themselves not idempotent, and the app warns before a retry.
 
+### Reconciling: when the requester can't tell
+
+A lost acknowledgement doesn't make a task run twice: the outbox sends the
+submission again, the worker finds (origin, `task_id`) already recorded
+and answers with its state (rule 2). The case left is the requester giving
+up without an answer: the outbox ends a delivery after 30 days, or the
+worker is revoked or forgotten first. The requester then can't know
+whether the worker recorded the task, so it records **OutcomeUnknown**,
+never Expired, and never offers a retry from it.
+
+It asks `TaskStatusAsk` for each OutcomeUnknown and open task whenever
+the worker is reachable (on `relay listen`, on reconnect, and on `relay
+work status`). The worker answers one of:
+
+- its state for that (origin, `task_id`), and for a final one its result
+  is queued again while the outputs are kept;
+- **NotKnown**: it has never recorded that task. Only this answer lets
+  the requester record Expired, and only then may the person retry (a
+  retry of a task the worker never recorded travels as a fresh
+  `WorkSubmit` for attempt n+1, so rule 2 still applies to it).
+
+For NotKnown to be a true answer, the worker never forgets a task id
+while the requester is trusted: when it purges a finished task (45 days)
+it keeps a **tombstone**, the row's key, attempt and final state with the
+body cleared (tens of bytes), and answers from it. Tombstones go only when
+the requester is revoked or forgotten, when it can't ask any more.
+
+A worker that is revoked or forgotten on the requester's side leaves its
+tasks OutcomeUnknown for good; the app says so ("Laptop isn't trusted
+now; what happened to this task isn't known") and offers deleting the
+record, never retrying it elsewhere by itself.
+
+### Inputs kept for a retry
+
+A retry is only offered when it can run:
+
+1. The worker **keeps the verified input blobs** of every attempt under
+   the task's own tag, not the delivery's, from `received` until **7 days
+   after the attempt's result is delivered** (the retry window, the same
+   as the outputs). The requester shows "retry possible until <date>".
+2. A `WorkRetry` carries the input references (hash, size) again. The
+   worker uses its kept blob when the hash matches (iroh-blobs verifies
+   it); otherwise it fetches the blob from the requester, which offers
+   it again if it still has the same bytes (the person's file, hashed
+   again).
+3. If neither has the input, the worker records attempt n+1 and ends it
+   at once as **Failed (`InputUnavailable`)**, before approval, and
+   queues that result: the retry is answered, never silently accepted
+   and left to wait. The app says the inputs are no longer kept on
+   either device and offers a new task with the files picked again.
+4. Revoking the requester, or the person deleting the task on the
+   worker, drops the tag and the blobs with it.
+
 ### Journal events
 
 `received`, `declined`, `approved`, `inputs_ready`, `queued`,
 `started{attempt}`, `progress{done,total}` (coalesced: at most one row per
 10 s per task), `finished{outcome}`, `result_queued`, `result_delivered`,
 `cancel_requested`, `cancelled`, `interrupted`, `expired`,
-`retry{attempt}`, `purged`. Each event has a time and, where it applies,
+`retry{attempt}`, `inputs_released`, `purged` (leaving a tombstone). The
+requester journals its own side: `submitted`, `delivered` (the outbox's
+Done), `seen{state}` (what a status answer or the result said; an older
+answer arriving late never moves a task back), `outcome_unknown`,
+`not_known` (the worker's answer that lets it record Expired),
+`cancel_requested`, `retry{attempt}`. A task that is stopped while running
+ends with `finished{cancelled}`; `cancelled` alone is for one that never
+started. Each event has a time and, where it applies,
 who caused it. **No content:** no file names beyond what the task already
 holds, no parameters' text, no prompts, no outputs.
 
@@ -342,14 +413,14 @@ anything is read otherwise:
 |---|---|
 | `Hello` | as on `relay/device/1` |
 | `CatalogAsk` | `Catalog { capabilities, resources, load, fresh_for_s }`, filtered to what the asker may use |
-| `TaskStatusAsk { task_ids }` | each task's state, attempt and last progress (only the asker's own tasks) |
+| `TaskStatusAsk { task_ids }` | each task's state, attempt and last progress, or `NotKnown` for a task it never recorded (only the asker's own tasks; see Reconciling) |
 | `Watch { task_id }` | a stream of `Progress { done, total, note }` until a final state or the asker hangs up |
 | `Approve` / `Decline` | **not** here: approval is only ever the worker's own person, locally |
 
 Monitoring is best-effort: if the live link drops, nothing is lost,
 because the result always comes back through the outbox. When the two
-devices meet again, the requester asks `TaskStatusAsk` for its open tasks
-to reconcile what it shows.
+devices meet again, the requester asks `TaskStatusAsk` for its open and
+OutcomeUnknown tasks to reconcile what it shows.
 
 Messages on both are CBOR, pinned by golden fixtures as `relay/device/1`
 is, so two builds keep understanding each other. Unknown variants are
@@ -499,9 +570,11 @@ configuration, one `meta` row, until W5 needs per-resource settings),
 by tags), `work_approvals` (an event), `work_attempts` (events carry the
 attempt), `work_resource_snapshots` (W7).
 
-**Retention:** a worker keeps a finished task's outputs until the result
-is delivered, then 7 days; its record and events 45 days (as delivered
-ids), then `purged`. A requester keeps its tasks until the person deletes
+**Retention:** a worker keeps a finished attempt's outputs, and its
+verified inputs (for a retry), until the result is delivered, then 7 days;
+its record and events 45 days (as delivered ids), then `purged`, leaving
+a tombstone (key, attempt, final state) for as long as the requester is
+trusted, so it can still answer `NotKnown` truthfully. A requester keeps its tasks until the person deletes
 them; deleting removes the record, events and stored outputs.
 
 ## Interfaces
@@ -512,6 +585,7 @@ them; deleting removes the record, events and stored outputs.
 relay work capabilities                     # what this device offers, and why not if not (tool missing, off)
 relay work enable|disable <capability>       # offer it or stop
 relay work capabilities <device>            # W1: what <device> offers me now
+relay mine <device> on|off                   # W1: mark a trusted device as one of yours
 relay grant <device> work:<capability> on|off|auto
 relay work submit <device> <capability> <file>… [--param k=v]… [--wait]
 relay work list                             # both roles: waiting for me, running, ready to review
@@ -559,6 +633,8 @@ build through the merge thread; the phone check needs that build.
 | A device that isn't trusted, or is revoked, submits work | Refused at connection (403), as today |
 | A trusted device without the grant | Refused per item; the capability isn't in its catalog |
 | A person's device (W8 is later) | Refused: `work:` grants can't be given to it |
+| A trusted device that isn't the person's (trusted from a code, never marked) | Refused: a grant needs the person's explicit mark, checked in Rust |
+| A lost acknowledgement makes the requester think a task expired, and it is retried while the first attempt runs | The requester records OutcomeUnknown, never Expired, without the worker's answer; no retry until the worker says the attempt is final or NotKnown |
 | A requester tries to read worker files through params | `file.inspect` has no path params; inputs come only as blobs it sent. Tests try `../`, absolute paths and symlinks in names |
 | A malicious input (a crafted file) | `file.inspect` reads with bounded parsers and size limits; tools run in a child process with limits (W5) |
 | A dropped connection makes a task run twice | The journal: known (origin, id) never starts again; Interrupted is never re-run by itself |
@@ -577,7 +653,7 @@ what is unverified.
 |---|---|---|
 | **W0** | This specification | Contracts and security boundaries agreed |
 | **W1** | Capability descriptor, local registry, `work:` grants, `forge-relay/work/1` catalog, leases, CLI | Two Linux nodes: one offers, the other sees it only with the grant; grant off or revoked stops it at once; a stale lease shows as stale. No execution |
-| **W2** | Task schema and journal, the outbox items, approval, one-at-a-time queue, status and watch, cancel, retry, startup reconciliation | Tasks survive restarts; a disconnected requester gets the state later; duplicates never create or run a task twice; cancelled and failed are told apart; an offline worker loses no accepted work. Uses a test-only worker |
+| **W2** | Task schema and journal, the outbox items, approval, one-at-a-time queue, status and watch, cancel, retry (with inputs kept for the retry window), startup reconciliation, OutcomeUnknown and `TaskStatusAsk` reconciliation | Tasks survive restarts; a disconnected requester gets the state later; a requester that can't tell never retries; duplicates never create or run a task twice; cancelled and failed are told apart; an offline worker loses no accepted work. Uses a test-only worker |
 | **W3** | The work room, `file.inspect`, outputs back through the outbox, iPhone controller | The first acceptance scenario below passes on Linux, then the iPhone submits to the laptop and saves the report |
 | W4 | `ai.inference` from `relay serve-ai`: model identity, context and time limits, durable result without a live stream (streaming as an extra) | A disconnected requester collects an AI result later; model and device recorded; refusal, timeout and failure visible |
 | W5 | `media.transcode`, `document.process`, `build.execute`, `storage.read/write` (folders as resources), the child-process backend | Each enabled on its own; scopes explicit; limits enforced; no capability reaches another's resources |
@@ -590,11 +666,11 @@ what is unverified.
 | PR | Scope |
 |---|---|
 | 1 | W0, this document |
-| 2 | W1: descriptor, local registry, `work:` grant names, CLI for this device |
+| 2 | W1: descriptor, local registry, `work:` grant names, the `mine` mark, CLI for this device |
 | 3 | W1: `forge-relay/work/1` catalog, grant filtering, leases, `relay work capabilities <device>` |
 | 4 | W2: schema step, task record and journal, state machine (pure, unit-tested) |
 | 5 | W2: the outbox items, approval, status and watch |
-| 6 | W2: cancel, retry, startup reconciliation, revocation |
+| 6 | W2: cancel, retry and its kept inputs, startup reconciliation, OutcomeUnknown and tombstones, revocation |
 | 7 | W3: the work room and `file.inspect` |
 | 8 | W3: outputs back, the end-to-end test, the iPhone controller (Swift) |
 
@@ -606,7 +682,9 @@ the laptop and a second Linux machine.
 
 1. Pair and trust the two devices as today.
 2. Run `relay listen` on the worker with `file.inspect` enabled.
-3. `relay grant <requester> work:file.inspect on` on the worker.
+3. `relay mine <requester> on`, then `relay grant <requester>
+   work:file.inspect on`, on the worker (the grant is refused before the
+   mark).
 4. The requester sees `file.inspect` in `relay work capabilities worker`;
    without the grant it sees nothing.
 5. Submit a file for inspection.
@@ -621,6 +699,12 @@ the laptop and a second Linux machine.
     shown on both sides, and not run again until retried.
 13. Turn the grant off: new submissions are refused, and a running task
     is cancelled with the cause.
+14. Lose the acknowledgement (a test that drops the worker's Done and
+    then ends the delivery): the requester shows OutcomeUnknown and offers
+    no retry; reconciling shows the worker's real state.
+15. Retry a failed task after its inputs were released on the worker and
+    deleted on the requester: attempt 2 ends Failed (`InputUnavailable`)
+    at once, and nothing waits.
 
 Then on the phone (needs the combined Device Lab build with W3's Swift,
 and the laptop running `relay listen`): the iPhone submits a photo to the
