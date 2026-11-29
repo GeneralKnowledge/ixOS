@@ -5074,8 +5074,8 @@ public protocol StretcherProtocol: AnyObject, Sendable {
     func nextBlock()  -> StretchBlock
     
     /**
-     * Moves to `song_seconds` into the original song. The sound already
-     * rendered fades into the new place rather than cutting.
+     * Moves to `song_seconds` into the original song: the next block is
+     * from there, with the windows still being laid fading out under it.
      */
     func seek(songSeconds: Double) 
     
@@ -5226,8 +5226,8 @@ open func nextBlock() -> StretchBlock  {
 }
     
     /**
-     * Moves to `song_seconds` into the original song. The sound already
-     * rendered fades into the new place rather than cutting.
+     * Moves to `song_seconds` into the original song: the next block is
+     * from there, with the windows still being laid fading out under it.
      */
 open func seek(songSeconds: Double)  {try! rustCall() {
         uniffiCallStatus in
@@ -17158,7 +17158,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_soundscape_core_checksum_method_stretcher_next_block() != 11973) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_soundscape_core_checksum_method_stretcher_seek() != 58356) {
+    if (uniffi_soundscape_core_checksum_method_stretcher_seek() != 65500) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_method_stretcher_set_settings() != 21650) {
