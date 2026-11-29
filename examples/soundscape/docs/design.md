@@ -452,7 +452,7 @@ Phone checks (about 4 minutes, Device Lab, dark mode):
 | R1 | Radio (above): station mixer in Rust, Like and Dislike, Hear Nonstop Music on Listen, continuous queue | In this PR |
 | R2 | Radio: cache songs ahead (downloadable rights only); live open radio (Radio Browser) | Next |
 | D1 | Small details, first batch (above) | Passed on the phone (Reuben, 2026-11-29) |
-| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 passed on the phone (Reuben, 2026-11-29: "S7 is working"); S8 next |
+| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 passed on the phone (Reuben, 2026-11-29: "S7 is working"); S8 and S9 passed (Device Lab 1.29933043, Reuben 2026-11-29: "These are all looking good"); S10 next |
 
 ## Phone checks (next combined Device Lab sitting, about 10 minutes)
 
