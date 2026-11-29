@@ -64,8 +64,36 @@ pub struct VoiceJob {
 struct JobState {
     phase: Phase,
     /// What has already been said about the plan, so each change is said
-    /// once.
+    /// once. `seen.plan` is the job's own plan once Talk has seen it.
     seen: Seen,
+    /// The job's request, to recognise its plan before Talk has seen it.
+    request: Option<String>,
+    /// The Python Lab project the job runs in.
+    project: Option<String>,
+}
+
+impl JobState {
+    /// Whether `plan` is this job's own. Talk only reads out, approves,
+    /// drops or answers its own plan: if the Bonsai screen moves to another
+    /// project, that project's plan is left alone.
+    fn owns(&self, plan: &HarnessPlan) -> bool {
+        match (&self.seen.plan, &self.request) {
+            (Some(id), _) => *id == plan.id,
+            (None, Some(request)) => plan.request.trim().eq_ignore_ascii_case(request.trim()),
+            (None, None) => false,
+        }
+    }
+
+    fn moved_away(&self) -> VoiceJobAction {
+        let text = match &self.project {
+            Some(project) => format!(
+                "The Bonsai screen is on another project. Open {} there to carry on with the job.",
+                project.replace('-', " ")
+            ),
+            None => "The Bonsai screen is on another project.".into(),
+        };
+        VoiceJobAction::Say { text }
+    }
 }
 
 #[derive(Default, Clone)]
@@ -106,9 +134,26 @@ impl VoiceJob {
         }
     }
 
-    /// Forget the job (a new conversation, or the harness was reset).
+    /// Forget the job (the harness couldn't start it).
     pub fn reset(&self) {
         *lock(&self.state) = JobState::default();
+    }
+
+    /// The project the job actually runs in, when Swift had to pick
+    /// another name because the first was taken.
+    pub fn started(&self, project: String) {
+        lock(&self.state).project = Some(project);
+    }
+
+    /// Talk ended or a new conversation began: drop anything waiting for
+    /// a yes (a hand-over or an answer), but keep a job Bonsai is on.
+    pub fn forget_unconfirmed(&self) {
+        let mut state = lock(&self.state);
+        match state.phase {
+            Phase::Confirming { .. } => state.phase = Phase::Idle,
+            Phase::ConfirmingAnswer { .. } => state.phase = Phase::Working,
+            Phase::Idle | Phase::Working => {}
+        }
     }
 
     /// Something you finished saying, with the harness's current plan (if
@@ -119,12 +164,19 @@ impl VoiceJob {
         let phase = state.phase.clone();
         match phase {
             Phase::Idle => {
+                let owned = plan.as_ref().is_some_and(|p| state.owns(p));
+                if owned && is_status_question(&heard) {
+                    // The job Talk started has ended: its result again.
+                    return VoiceJobAction::Say {
+                        text: status_line(plan.as_ref(), running, state.project.as_deref()),
+                    };
+                }
                 if running || plan.as_ref().is_some_and(is_open) {
                     // Bonsai is already busy with something started on its
                     // own screen: Talk can still tell you about it.
                     if is_status_question(&heard) {
                         return VoiceJobAction::Say {
-                            text: status_line(plan.as_ref(), running),
+                            text: status_line(plan.as_ref(), running, None),
                         };
                     }
                     if handover(&heard).is_some() {
@@ -152,6 +204,8 @@ impl VoiceJob {
                 if is_yes(&heard) {
                     state.phase = Phase::Working;
                     state.seen = Seen::default();
+                    state.request = Some(request.clone());
+                    state.project = Some(project.clone());
                     VoiceJobAction::StartJob {
                         request,
                         project,
@@ -180,6 +234,9 @@ impl VoiceJob {
                 }
                 if is_yes(&heard) {
                     state.phase = Phase::Working;
+                    if plan.as_ref().is_some_and(|p| !state.owns(p)) {
+                        return state.moved_away();
+                    }
                     state.seen.question = None;
                     VoiceJobAction::Answer {
                         answer,
@@ -198,6 +255,16 @@ impl VoiceJob {
                         say: "Stopping Bonsai.".into(),
                     };
                 }
+                if plan.as_ref().is_some_and(|p| !state.owns(p)) {
+                    if is_approve(&heard)
+                        || is_discard(&heard)
+                        || is_status_question(&heard)
+                        || handover(&heard).is_some()
+                    {
+                        return state.moved_away();
+                    }
+                    return VoiceJobAction::PassToChat;
+                }
                 let status = plan.as_ref().map(|p| p.status);
                 if status == Some(PlanState::AwaitingApproval) {
                     if is_approve(&heard) {
@@ -206,7 +273,8 @@ impl VoiceJob {
                         };
                     }
                     if is_no(&heard) || is_discard(&heard) {
-                        state.phase = Phase::Idle;
+                        // The job ends when the plan shows it was dropped
+                        // (observe), so a discard that fails keeps it.
                         return VoiceJobAction::Discard {
                             say: "Okay, I've dropped the plan.".into(),
                         };
@@ -221,7 +289,7 @@ impl VoiceJob {
                 }
                 if is_status_question(&heard) {
                     return VoiceJobAction::Say {
-                        text: status_line(plan.as_ref(), running),
+                        text: status_line(plan.as_ref(), running, state.project.as_deref()),
                     };
                 }
                 if handover(&heard).is_some() {
@@ -247,6 +315,9 @@ impl VoiceJob {
         let Some(plan) = plan else {
             return Vec::new();
         };
+        if !state.owns(&plan) {
+            return Vec::new();
+        }
         let mut lines = Vec::new();
         let first_sight = state.seen.plan.as_deref() != Some(plan.id.as_str());
         if first_sight {
@@ -302,7 +373,7 @@ impl VoiceJob {
                     }
                 }
                 PlanState::Completed => {
-                    lines.push(finished(&plan));
+                    lines.push(finished(&plan, state.project.as_deref()));
                     state.phase = Phase::Idle;
                 }
                 PlanState::Failed => {
@@ -359,9 +430,8 @@ pub fn voice_handover(heard: String) -> Option<String> {
 }
 
 fn handover(heard: &str) -> Option<String> {
-    let lower = heard.to_lowercase();
-    let at = find_word(&lower, "bonsai")?;
-    let rest = heard[at + "bonsai".len()..].trim_start_matches([',', ':', '.', ' ']);
+    let at = find_word(heard, "bonsai")?;
+    let rest = heard[at + "bonsai".len()..].trim_start_matches([',', ':', '.', ' ', '—', '–', '-']);
     let mut words: Vec<&str> = rest.split_whitespace().collect();
     // "Bonsai to write …", "Bonsai, please write …", "Bonsai could you …".
     while let Some(first) = words.first() {
@@ -384,20 +454,17 @@ fn handover(heard: &str) -> Option<String> {
     Some(request)
 }
 
-/// Where `word` starts in `text` as a whole word.
+/// Where the ASCII `word` starts in `text` as a whole word, ignoring case.
+/// The offset is into `text` itself, so it is safe to slice with
+/// (lowercasing first can change the length of other letters).
 fn find_word(text: &str, word: &str) -> Option<usize> {
-    let mut from = 0;
-    while let Some(i) = text[from..].find(word) {
-        let at = from + i;
-        let before = text[..at].chars().next_back();
-        let after = text[at + word.len()..].chars().next();
-        let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
-        if boundary(before) && boundary(after) {
-            return Some(at);
-        }
-        from = at + word.len();
-    }
-    None
+    let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+    text.char_indices().map(|(at, _)| at).find(|&at| {
+        text.get(at..at + word.len())
+            .is_some_and(|candidate| candidate.eq_ignore_ascii_case(word))
+            && boundary(text[..at].chars().next_back())
+            && boundary(text[at + word.len()..].chars().next())
+    })
 }
 
 fn clean(word: &str) -> String {
@@ -581,16 +648,27 @@ fn is_discard(heard: &str) -> bool {
 }
 
 fn is_stop(heard: &str) -> bool {
-    contains_phrase(
-        heard,
-        &[
-            "stop bonsai",
-            "stop the job",
-            "cancel the job",
-            "stop the plan",
-            "cancel the plan",
-        ],
-    )
+    let words: Vec<String> = heard
+        .split_whitespace()
+        .map(clean)
+        .filter(|w| !w.is_empty())
+        .collect();
+    let phrases = [
+        "stop bonsai",
+        "stop the job",
+        "cancel the job",
+        "stop the plan",
+        "cancel the plan",
+    ];
+    phrases.iter().any(|phrase| {
+        let phrase: Vec<&str> = phrase.split(' ').collect();
+        words.windows(phrase.len()).enumerate().any(|(at, window)| {
+            // "Don't stop Bonsai" is the opposite; "no, stop Bonsai" isn't.
+            let negated =
+                at > 0 && ["don't", "dont", "not", "never"].contains(&words[at - 1].as_str());
+            window == phrase.as_slice() && !negated
+        })
+    })
 }
 
 fn is_status_question(heard: &str) -> bool {
@@ -609,17 +687,19 @@ fn is_status_question(heard: &str) -> bool {
             "what is bonsai doing",
             "is it done",
             "is it finished",
-            "status",
-            "progress",
+            "what's the status",
+            "whats the status",
             "where is it up to",
             "where's it up to",
             "wheres it up to",
         ],
-    )
+    ) || is_phrase(heard, &["status", "progress"])
 }
 
-/// "How's it going?", from the plan's facts.
-fn status_line(plan: Option<&HarnessPlan>, running: bool) -> String {
+/// "How's it going?", from the plan's facts. `project` is the job's
+/// project when the plan is Talk's own, and None for a plan started on the
+/// Bonsai screen (which Talk can't approve).
+fn status_line(plan: Option<&HarnessPlan>, running: bool, project: Option<&str>) -> String {
     let Some(plan) = plan else {
         return if running {
             "Bonsai is working on a task.".into()
@@ -630,9 +710,12 @@ fn status_line(plan: Option<&HarnessPlan>, running: bool) -> String {
     let total = plan.tasks.len();
     match plan.status {
         PlanState::Planning => "Bonsai is still writing the plan.".into(),
-        PlanState::AwaitingApproval => {
+        PlanState::AwaitingApproval if project.is_some() => {
             format!("The plan has {total} steps and is waiting for you. Say go ahead to start it.")
         }
+        PlanState::AwaitingApproval => format!(
+            "The plan has {total} steps and is waiting for you. Approve it on the Bonsai screen."
+        ),
         PlanState::Running => {
             let current = plan
                 .tasks
@@ -652,7 +735,7 @@ fn status_line(plan: Option<&HarnessPlan>, running: bool) -> String {
             "It's waiting for your answer: {}",
             short_text(plan.question.as_deref().unwrap_or("it's stuck."), 200)
         ),
-        PlanState::Completed => finished(plan),
+        PlanState::Completed => finished(plan, project),
         PlanState::Failed => "It couldn't finish.".into(),
         PlanState::Stopped => "It was stopped.".into(),
         PlanState::Discarded => "The plan was dropped.".into(),
@@ -682,7 +765,7 @@ fn plan_ready(plan: &HarnessPlan) -> String {
     format!("Bonsai has a plan in {n} {steps_word}{list}{more}. Shall I start it?")
 }
 
-fn finished(plan: &HarnessPlan) -> String {
+fn finished(plan: &HarnessPlan, project: Option<&str>) -> String {
     let n = plan.tasks.len();
     let steps_word = if n == 1 { "step" } else { "steps" };
     let evidence = plan
@@ -690,9 +773,14 @@ fn finished(plan: &HarnessPlan) -> String {
         .as_deref()
         .map(|r| format!(" {}", sentence(&short_text(r, 200))))
         .unwrap_or_default();
-    format!(
-        "Bonsai has finished: all {n} {steps_word} passed.{evidence} The project is in Python Lab."
-    )
+    let place = match project {
+        Some(project) => format!(
+            "The project is in Python Lab, called {}.",
+            project.replace('-', " ")
+        ),
+        None => "The project is in Python Lab.".into(),
+    };
+    format!("Bonsai has finished: all {n} {steps_word} passed.{evidence} {place}")
 }
 
 /// A task description cut to its first sentence, at most about 80
@@ -921,10 +1009,125 @@ mod tests {
         );
         job.observe(Some(ready.clone()));
         assert!(matches!(
+            job.hear("scrap it".into(), Some(ready.clone()), false),
+            VoiceJobAction::Discard { .. }
+        ));
+        // If the discard failed, the plan still waits and the job is on.
+        assert_eq!(job.phase(), VoiceJobPhase::Working);
+        assert!(matches!(
             job.hear("scrap it".into(), Some(ready), false),
             VoiceJobAction::Discard { .. }
         ));
+        let mut dropped = plan(
+            PlanState::Discarded,
+            two_tasks(TaskStatus::Ready, TaskStatus::Ready),
+        );
+        dropped.reason = None;
+        assert!(job.observe(Some(dropped)).is_empty());
         assert_eq!(job.phase(), VoiceJobPhase::Idle);
+    }
+
+    #[test]
+    fn another_projects_plan_is_left_alone() {
+        let job = working();
+        let mut other = plan(
+            PlanState::AwaitingApproval,
+            two_tasks(TaskStatus::Ready, TaskStatus::Ready),
+        );
+        other.id = "p9".into();
+        other.request = "make a snake game".into();
+        // Not read out, and not approved, dropped or answered by voice.
+        assert!(job.observe(Some(other.clone())).is_empty());
+        let VoiceJobAction::Say { text } = job.hear("go ahead".into(), Some(other.clone()), false)
+        else {
+            panic!()
+        };
+        assert!(text.contains("Open prime checker there"), "{text}");
+        assert!(matches!(
+            job.hear("scrap it".into(), Some(other.clone()), false),
+            VoiceJobAction::Say { .. }
+        ));
+        // Stop still works.
+        assert!(matches!(
+            job.hear("stop Bonsai".into(), Some(other.clone()), false),
+            VoiceJobAction::Stop { .. }
+        ));
+        // Its own plan, once seen, stays the job's plan.
+        let ready = plan(
+            PlanState::AwaitingApproval,
+            two_tasks(TaskStatus::Ready, TaskStatus::Ready),
+        );
+        assert_eq!(job.observe(Some(ready.clone())).len(), 1);
+        other.request = "write a prime checker".into();
+        assert!(job.observe(Some(other.clone())).is_empty());
+        assert!(matches!(
+            job.hear("go ahead".into(), Some(ready), false),
+            VoiceJobAction::Approve { .. }
+        ));
+    }
+
+    #[test]
+    fn ending_talk_forgets_only_what_waits_for_a_yes() {
+        let job = VoiceJob::default();
+        job.hear("Bonsai, write a prime checker".into(), None, false);
+        job.forget_unconfirmed();
+        assert_eq!(job.phase(), VoiceJobPhase::Idle);
+        assert_eq!(
+            job.hear("yes".into(), None, false),
+            VoiceJobAction::PassToChat
+        );
+
+        let job = working();
+        let mut blocked = plan(
+            PlanState::Blocked,
+            two_tasks(TaskStatus::Failed, TaskStatus::Ready),
+        );
+        blocked.question = Some("Pounds or pence?".into());
+        job.observe(Some(blocked.clone()));
+        job.hear("Pounds".into(), Some(blocked), false);
+        assert_eq!(job.phase(), VoiceJobPhase::ConfirmingAnswer);
+        job.forget_unconfirmed();
+        assert_eq!(job.phase(), VoiceJobPhase::Working);
+    }
+
+    #[test]
+    fn phrases_inside_other_words_are_not_commands() {
+        assert!(!is_stop("don't stop Bonsai"));
+        assert!(!is_stop("Do not stop the job"));
+        assert!(is_stop("No, stop Bonsai."));
+        assert!(!is_status_question("Use a progress bar"));
+        assert!(is_status_question("Progress?"));
+        assert!(is_status_question("How's it going?"));
+        // A letter that changes length when lowercased can't break the
+        // hand-over.
+        assert_eq!(
+            handover("İ Bonsai—write a game").as_deref(),
+            Some("write a game")
+        );
+        assert_eq!(
+            handover("İstanbul: Bonsai, write a game").as_deref(),
+            Some("write a game")
+        );
+    }
+
+    #[test]
+    fn a_finished_job_can_be_asked_about_again() {
+        let job = working();
+        let done = plan(
+            PlanState::Completed,
+            two_tasks(TaskStatus::Completed, TaskStatus::Completed),
+        );
+        job.observe(Some(plan(
+            PlanState::Running,
+            two_tasks(TaskStatus::Running, TaskStatus::Ready),
+        )));
+        assert_eq!(job.observe(Some(done.clone())).len(), 3);
+        assert_eq!(job.phase(), VoiceJobPhase::Idle);
+        let VoiceJobAction::Say { text } = job.hear("how's it going".into(), Some(done), false)
+        else {
+            panic!()
+        };
+        assert!(text.starts_with("Bonsai has finished"), "{text}");
     }
 
     #[test]
@@ -961,7 +1164,7 @@ mod tests {
             job.observe(Some(done)),
             vec![
                 "Step 2 passed: Write test_primes.py and run it.",
-                "Bonsai has finished: all 2 steps passed. Ran 4 tests: OK. The project is in Python Lab."
+                "Bonsai has finished: all 2 steps passed. Ran 4 tests: OK. The project is in Python Lab, called prime checker."
             ]
         );
         assert_eq!(job.phase(), VoiceJobPhase::Idle);

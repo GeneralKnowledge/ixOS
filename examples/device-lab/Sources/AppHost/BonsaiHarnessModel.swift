@@ -376,14 +376,17 @@ extension PlanState {
 extension BonsaiHarnessModel: BonsaiJobs {
     public var plan: HarnessPlan? { snapshot?.plan }
 
-    public func startVoiceJob(request: String, project name: String) -> String? {
+    public func startVoiceJob(
+        request: String, project name: String
+    ) -> Result<String, BonsaiJobFailure> {
         guard harness != nil, let workspace else {
-            return error ?? "Bonsai Harness can't run in this build."
+            return .failure(BonsaiJobFailure(error ?? "Bonsai Harness can't run in this build."))
         }
-        guard !isRunning else { return "Bonsai is busy with another job." }
+        guard !isRunning else { return .failure(BonsaiJobFailure("Bonsai is busy with another job.")) }
         let downloaded = downloadedModels
         guard !downloaded.isEmpty else {
-            return "Download a Bonsai model first, in Tools, Bonsai on iPhone."
+            return .failure(
+                BonsaiJobFailure("Download a Bonsai model first, in Tools, Bonsai on iPhone."))
         }
         if isScripted || !downloaded.contains(where: { $0.id == modelID }) {
             // The larger model when there's a choice: voice jobs are the
@@ -401,14 +404,29 @@ extension BonsaiHarnessModel: BonsaiJobs {
         do {
             try workspace.createProject(name: chosen)
         } catch {
-            return "\(error)"
+            return .failure(BonsaiJobFailure("\(error)"))
+        }
+        let before = project
+        // Only the project this call made is removed, and only if the job
+        // couldn't start in it.
+        func giveUp(_ why: String) -> Result<String, BonsaiJobFailure> {
+            choose(project: before)
+            var message = why
+            do {
+                try workspace.deleteProject(name: chosen)
+            } catch {
+                message += " The empty project \(chosen) couldn't be removed: \(error)"
+            }
+            reloadProjects()
+            return .failure(BonsaiJobFailure(message))
         }
         reloadProjects()
         choose(project: chosen)
-        guard project == chosen else { return error ?? "The project couldn't be opened." }
+        guard project == chosen else { return giveUp(error ?? "The project couldn't be opened.") }
         self.request = request
         runPlan()
-        return error
+        if let error { return giveUp(error) }
+        return .success(chosen)
     }
 
     public func answerPlan(with answer: String) {

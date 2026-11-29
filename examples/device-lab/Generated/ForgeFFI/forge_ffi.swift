@@ -7439,6 +7439,12 @@ public func FfiConverterTypeVoiceChat_lower(_ value: VoiceChat) -> UInt64 {
 public protocol VoiceJobProtocol: AnyObject, Sendable {
     
     /**
+     * Talk ended or a new conversation began: drop anything waiting for
+     * a yes (a hand-over or an answer), but keep a job Bonsai is on.
+     */
+    func forgetUnconfirmed() 
+    
+    /**
      * Something you finished saying, with the harness's current plan (if
      * any) and whether it is running. Called before the words go to the
      * conversation, which gets them only on `PassToChat`.
@@ -7456,9 +7462,15 @@ public protocol VoiceJobProtocol: AnyObject, Sendable {
     func phase()  -> VoiceJobPhase
     
     /**
-     * Forget the job (a new conversation, or the harness was reset).
+     * Forget the job (the harness couldn't start it).
      */
     func reset() 
+    
+    /**
+     * The project the job actually runs in, when Swift had to pick
+     * another name because the first was taken.
+     */
+    func started(project: String) 
     
 }
 /**
@@ -7526,6 +7538,18 @@ public convenience init() {
 
     
     /**
+     * Talk ended or a new conversation began: drop anything waiting for
+     * a yes (a hand-over or an answer), but keep a job Bonsai is on.
+     */
+open func forgetUnconfirmed()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicejob_forget_unconfirmed(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Something you finished saying, with the harness's current plan (if
      * any) and whether it is running. Called before the words go to the
      * conversation, which gets them only on `PassToChat`.
@@ -7568,12 +7592,25 @@ open func phase() -> VoiceJobPhase  {
 }
     
     /**
-     * Forget the job (a new conversation, or the harness was reset).
+     * Forget the job (the harness couldn't start it).
      */
 open func reset()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_forge_ffi_fn_method_voicejob_reset(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The project the job actually runs in, when Swift had to pick
+     * another name because the first was taken.
+     */
+open func started(project: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicejob_started(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(project),uniffiCallStatus
     )
 }
 }
@@ -21315,6 +21352,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_forge_ffi_checksum_method_voicechat_take_speech() != 34011) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_forge_ffi_checksum_method_voicejob_forget_unconfirmed() != 45423) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_forge_ffi_checksum_method_voicejob_hear() != 64528) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21324,7 +21364,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_forge_ffi_checksum_method_voicejob_phase() != 44320) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_forge_ffi_checksum_method_voicejob_reset() != 57923) {
+    if (uniffi_forge_ffi_checksum_method_voicejob_reset() != 51405) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicejob_started() != 40301) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_method_workspace_clear_runs() != 44125) {

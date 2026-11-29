@@ -37,7 +37,8 @@ Each stage ends with a short phone check in the combined Device Lab build.
 - **Rust spots a hand-over.** You name Bonsai and ask it to build, write, make, create, fix or add something ("Bonsai, write…", "Can you get Bonsai to build…"). The request is what follows, in your words, and the project is named from its first two content words ("expenses tracker" becomes `expenses-tracker`, with a number added if that name is taken). Rules in Rust rather than the conversation model deciding means the same words always do the same thing, and it is tested on Linux. If a small model ever needs to spot requests that don't name Bonsai, that would be a later change.
 - **Talk reads the request back and waits for a clear yes.** For example: "I'll ask Bonsai to build an expenses tracker with tests in a new project called expenses. Shall I?" Only a plain yes ("yes", "go ahead", "do it") starts the job. Anything else continues the conversation.
 - **The job starts as Plan My Task does:** `start_custom_plan` in a new Python Lab project, never one of yours. It uses the Bonsai model chosen on the Bonsai screen, or the 9B if that one isn't downloaded. Plans wait for approval (the default).
-- **Phone check:** ask for something small by voice ("a function that checks if a number is prime, with tests"). The plan should appear in Talk.
+- **Talk only touches its own job.** It reads out, approves, drops and answers only the plan its job started. If the Bonsai screen moves to another project, Talk says to open the job's project there to carry on; "stop Bonsai" still works. Ending Talk or starting a new conversation drops a hand-over or answer still waiting for its yes, but not a job Bonsai is on.
+- **Phone check:** say "Bonsai, write a function that checks if a number is prime, with tests", wait for the read-back and say "yes". The plan should appear in Talk.
 
 ### V2: hear progress, and approve or answer by voice
 

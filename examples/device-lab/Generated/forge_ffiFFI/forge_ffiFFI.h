@@ -1578,6 +1578,11 @@ uint64_t uniffi_forge_ffi_fn_constructor_voicejob_new(RustCallStatus *_Nonnull o
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_FORGET_UNCONFIRMED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_FORGET_UNCONFIRMED
+void uniffi_forge_ffi_fn_method_voicejob_forget_unconfirmed(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_HEAR
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_HEAR
 RustBuffer uniffi_forge_ffi_fn_method_voicejob_hear(uint64_t ptr, RustBuffer heard, RustBuffer plan, int8_t running, RustCallStatus *_Nonnull out_status
@@ -1596,6 +1601,11 @@ RustBuffer uniffi_forge_ffi_fn_method_voicejob_phase(uint64_t ptr, RustCallStatu
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_RESET
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_RESET
 void uniffi_forge_ffi_fn_method_voicejob_reset(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_STARTED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_STARTED
+void uniffi_forge_ffi_fn_method_voicejob_started(uint64_t ptr, RustBuffer project, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_WORKSPACE
@@ -3195,6 +3205,12 @@ uint16_t uniffi_forge_ffi_checksum_method_voicechat_take_speech(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_FORGET_UNCONFIRMED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_FORGET_UNCONFIRMED
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_forget_unconfirmed(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_HEAR
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_HEAR
 uint16_t uniffi_forge_ffi_checksum_method_voicejob_hear(void
@@ -3216,6 +3232,12 @@ uint16_t uniffi_forge_ffi_checksum_method_voicejob_phase(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_RESET
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_RESET
 uint16_t uniffi_forge_ffi_checksum_method_voicejob_reset(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_STARTED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_STARTED
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_started(void
     
 );
 #endif

@@ -33,6 +33,11 @@ public protocol VoiceIO: AnyObject {
 /// Bonsai Harness as Talk drives it by voice (BonsaiHarnessModel on the
 /// phone): Talk hands Bonsai a project, and reads its plan as it changes.
 @MainActor
+public struct BonsaiJobFailure: Error {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+}
+
 public protocol BonsaiJobs: AnyObject {
     /// The harness's plan, as of the last `refresh()`.
     var plan: HarnessPlan? { get }
@@ -41,8 +46,9 @@ public protocol BonsaiJobs: AnyObject {
     var error: String? { get }
     func refresh()
     /// Starts Bonsai planning `request` in a new Python Lab project named
-    /// after `project`. Returns why it couldn't, or nil.
-    func startVoiceJob(request: String, project: String) -> String?
+    /// after `project`. Returns the project's actual name (a number is
+    /// added if the name is taken), or why it couldn't start.
+    func startVoiceJob(request: String, project: String) -> Result<String, BonsaiJobFailure>
     func continuePlan()
     func discardPlan()
     func answerPlan(with answer: String)
@@ -202,6 +208,10 @@ public final class VoiceChatModel {
         phase = .off
         hearing = ""
         level = 0
+        // A hand-over or answer still waiting for its yes isn't carried
+        // into the next conversation; a job Bonsai is on is.
+        job.forgetUnconfirmed()
+        jobPhase = job.phase()
     }
 
     /// Stops the reply now (the Stop button; speaking over it does the same).
@@ -213,7 +223,7 @@ public final class VoiceChatModel {
     public func newConversation() {
         interrupt()
         chat.clear()
-        if job.phase() != .working { job.reset() }
+        job.forgetUnconfirmed()
         jobLines = []
         jobPhase = job.phase()
         if jobPhase == .idle { jobPlan = nil }
@@ -331,19 +341,28 @@ public final class VoiceChatModel {
         case .say(let text):
             say(text)
         case .startJob(let request, let project, let text):
-            if let failure = bonsai.startVoiceJob(request: request, project: project) {
+            switch bonsai.startVoiceJob(request: request, project: project) {
+            case .failure(let failure):
                 job.reset()
-                say("Bonsai couldn't start: \(failure)")
+                say("Bonsai couldn't start: \(failure.message)")
                 return true
+            case .success(let name):
+                job.started(project: name)
+                talkWithAppleWhileBonsaiWorks()
+                say(text)
+                if name != project {
+                    let spoken = name.replacingOccurrences(of: "-", with: " ")
+                    say("That name was taken, so the project is called \(spoken).")
+                }
             }
-            talkWithAppleWhileBonsaiWorks()
-            say(text)
         case .approve(let text):
             bonsai.continuePlan()
             say(bonsai.error.map { "That didn't work: \($0)" } ?? text)
         case .discard(let text):
+            // The job ends when the plan shows it was dropped, so a
+            // discard that fails leaves it waiting, as on screen.
             bonsai.discardPlan()
-            say(text)
+            say(bonsai.error.map { "That didn't work: \($0)" } ?? text)
         case .answer(let answer, let text):
             bonsai.answerPlan(with: answer)
             say(bonsai.error.map { "That didn't work: \($0)" } ?? text)
@@ -387,7 +406,9 @@ public final class VoiceChatModel {
         io.speak(text)
         jobLines.append(text)
         if jobLines.count > 6 { jobLines.removeFirst(jobLines.count - 6) }
-        jobSaid = jobLines.suffix(2).joined(separator: " ")
+        // Every line that may still be queued, so none of them counts as
+        // you talking over it.
+        jobSaid = jobLines.joined(separator: " ")
     }
 
     static let appleID = "apple"
