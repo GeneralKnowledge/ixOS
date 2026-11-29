@@ -96,10 +96,30 @@ Ideas he raised the same night; each its own PR once the stretch passes on the p
    ring per band), Tree (five fractal trees). Rust's `StretchBlock.band_levels` gives each band's level for
    the block playing, so bass moves the centre and highs the rim; with Beats on, scenes breathe at the beat.
    SwiftUI `Canvas` at 30 fps (no Metal shaders: they don't compile on Linux); the screen stays awake. Tap to
-   hide the controls. Later: pixel fractals (Julia, Mandelbrot) rendered in Rust, and saving a video with
-   `AVAssetWriter`.
+   hide the controls.
+   Gentle on the eyes: the pulse never runs faster than 2 Hz (a fast beat is halved until it fits, so the
+   picture stays in time without flickering; WCAG 2.3.1 allows three flashes a second), and levels can change
+   only so fast, which caps how quickly the picture brightens. With **Dim Flashing Lights** on, brightness
+   changes are slowed further and the pulse becomes a slow breath. **Reduce Motion** slows the picture and
+   draws 15 frames a second; with nothing playing it draws 10 (iOS stops drawing in the background).
    Phone checks: (e) start a stretch, open Experience: each scene moves with the sound and changes smoothly
-   between scenes; (f) with Beats on, the picture pulses at the beat; (g) the phone doesn't lock while it shows.
+   between scenes; (f) with Beats on, the picture pulses in time with the beat, never flickers, even at
+   Gamma; (g) the phone doesn't lock while it shows; (h) with Dim Flashing Lights on (Settings › Accessibility
+   › Motion), brightness only drifts; (i) leave it on for 30 minutes with a stretch: the sound doesn't break
+   up, the phone isn't hot, and Settings › Battery shows how much it used.
+
+   **Reuben's review (29 November).** A strong direction: Soundscape as something you experience, not only
+   listen to. Keep #491 focused and get it running on the phone. Then, in order: (1) a better visual engine,
+   transients and onsets, a smoothed overall energy, and these accessibility and power controls; (2) presets,
+   with the scene kept separate from the audio response (the same fractal with bass on zoom, or treble on
+   colour, or the beat on rotation), palettes, motion and sensitivity; (3) more families: fractal worlds
+   (Julia, Mandelbrot, zooms) and fluids and particles, alongside the organic and sacred-geometry scenes;
+   (4) Metal for the heavy scenes, with a simpler fallback. The visuals must not stay tied to Stretch:
+   ordinary playback should drive them too. Saving videos and lots of extra effects wait until the live
+   experience is excellent. Later, Experience may become its own part of the app (Listen, Experience,
+   Create, Discover). References he picked to study, not port: projectM and Butterchurn (MilkDrop presets
+   and transitions), Ollin (Swift and Metal), Fosfora (particles, fluids), aubio (onsets and beats), Shader
+   Playground (fractals); the study of their source is `visual-engine-research.md`, in its own docs PR.
 3. **Spatial.** Each NessStretch band placed in its own direction around the listener, drifting slowly (the bass
    centred, the high bands circling). For true direction on headphones, the bands go through Apple's
    `AVAudioEnvironmentNode` (HRTF; head tracking with AirPods) rather than our own spatialiser.

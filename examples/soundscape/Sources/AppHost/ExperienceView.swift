@@ -8,11 +8,19 @@ import UIKit
 /// (Rust's `band_levels`) drives its own part of the picture, bass at the
 /// centre and highs at the edge; with Beats on, the picture breathes at
 /// the beat. Tap to show the scenes and Close; the screen stays awake.
+///
+/// Gentle on the eyes by design: the picture's pulse never goes faster
+/// than twice a second (well under the three flashes a second that WCAG
+/// 2.3.1 sets), and with Dim Flashing Lights on, brightness changes are
+/// slowed further and the pulse drops to a slow breath. Reduce Motion
+/// slows the picture and draws it 15 times a second; with nothing playing
+/// it draws 10 times a second (iOS stops drawing it in the background).
 struct ExperienceView: View {
     @Environment(StretchPlayer.self) private var stretch
     @Environment(BeatsPlayer.self) private var beats
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDimFlashingLights) private var dimFlashingLights
     @AppStorage("soundscape.experience.scene") private var scene: ExperienceScene = .spiral
     @State private var showingControls = true
     /// Levels eased towards the latest, so the picture glides.
@@ -21,9 +29,10 @@ struct ExperienceView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / framesPerSecond)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let levels = smooth.update(stretch.bandLevels, at: t)
+                let levels = smooth.update(stretch.bandLevels, at: t,
+                                           maxChangePerSecond: dimFlashingLights ? 0.4 : 2.5)
                 Canvas { context, size in
                     let mood = Mood(
                         time: reduceMotion ? t * 0.2 : t,
@@ -48,10 +57,27 @@ struct ExperienceView: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
-    /// 0...1 at the beat's speed with Beats on; a slow breath otherwise.
+    /// Fewer frames with Reduce Motion or nothing playing, to save power.
+    private var framesPerSecond: Double {
+        if reduceMotion { return 15 }
+        return stretch.isPlaying || beats.isOn ? 30 : 10
+    }
+
+    /// 0...1, in time with Beats when they're on, a slow breath otherwise.
     private func pulse(at t: Double) -> Double {
-        let hz = beats.isOn ? beats.settings.beatHz : 0.1
-        return 0.5 + 0.5 * sin(2 * .pi * hz * t)
+        let hz = beats.isOn && !dimFlashingLights ? Self.visibleBeat(beats.settings.beatHz) : 0.1
+        let depth = dimFlashingLights ? 0.3 : 1.0
+        return 0.5 + 0.5 * depth * sin(2 * .pi * hz * t)
+    }
+
+    /// A beat the eye can follow and that never flickers: a fast beat is
+    /// halved until it is at most 2 Hz, so the picture stays on every
+    /// second, fourth or eighth beat (a 40 Hz beat drawn at 30 frames a
+    /// second would otherwise alias into a flicker).
+    static func visibleBeat(_ hz: Double) -> Double {
+        var visible = max(hz, 0.05)
+        while visible > 2 { visible /= 2 }
+        return visible
     }
 
     private var controls: some View {
@@ -104,14 +130,20 @@ final class SmoothLevels {
     private var values: [Double] = []
     private var last: Double = 0
 
-    func update(_ levels: [Float], at t: Double) -> [Double] {
-        let step = last == 0 ? 1 : min(max((t - last) * 4, 0), 1)
+    /// Eases each level towards the latest, and never lets it move more
+    /// than `maxChangePerSecond` a second, which caps how fast the picture
+    /// can brighten or darken.
+    func update(_ levels: [Float], at t: Double, maxChangePerSecond: Double) -> [Double] {
+        let elapsed = last == 0 ? 0 : min(max(t - last, 0), 0.25)
+        // The first frame starts from nothing, so the picture fades in.
+        let step = min(elapsed * 4, 1)
         last = t
         if values.count != levels.count { values = Array(repeating: 0, count: levels.count) }
         for i in levels.indices {
             // Levels are RMS around 0.01-0.2; lift them into 0...1.
             let target = min(sqrt(Double(levels[i])) * 2.2, 1)
-            values[i] += (target - values[i]) * step
+            let most = maxChangePerSecond * elapsed
+            values[i] += min(max((target - values[i]) * step, -most), most)
         }
         return values
     }
