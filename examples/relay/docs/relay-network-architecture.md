@@ -259,6 +259,8 @@ Design explorations that refer back here:
   execution.
 - [relay-workshop.md](relay-workshop.md): Workshop, moving work between
   your devices (N8, experimental).
+- [relay-private-ai.md](relay-private-ai.md): a persistent, owner-controlled
+  AI with a public life, built on Workshop (parked).
 - [relay-rooms-protocols.md](relay-rooms-protocols.md): group
   communication.
 - [relay-foundations-study.md](relay-foundations-study.md): research and
