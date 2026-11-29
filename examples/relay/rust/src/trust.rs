@@ -105,6 +105,13 @@ pub struct SavedDevice {
     /// and Chats shows this name rather than the device's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// Whether the person said this is one of their own devices (W1,
+    /// docs/relay-workshop.md). An unset `person` doesn't prove it: a
+    /// device trusted from a code could be anyone's. Workshop grants need
+    /// this; it is off until the person sets it, and cleared when the
+    /// device is marked a person's, revoked, forgotten or trusted again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mine: bool,
     /// The capabilities granted to it, by name (N5): each off until the
     /// person turns it on, and cleared when it is revoked, forgotten or
     /// trusted again. A name this version doesn't know is kept, and grants
@@ -239,6 +246,7 @@ impl Devices {
                 d.sees_devices = false;
                 d.introduced_by = None;
                 d.revoked_by = None;
+                d.mine = false;
                 d.grants.clear();
                 d.mailbox = None;
                 if !name.is_empty() {
@@ -263,6 +271,7 @@ impl Devices {
                 introduced_by: None,
                 revoked_by: None,
                 person: None,
+                mine: false,
                 grants: Vec::new(),
                 mailbox: None,
             }),
@@ -285,10 +294,11 @@ impl Devices {
     }
 
     /// Marks a trusted device as a person's (`Some(name)`) or as one of
-    /// the person's own devices (`None`) (N4 step 1). Marking it a
-    /// person's turns off introducing and seeing the device list, which a
-    /// person's device never has, and takes away its Workshop grants. Returns false for a device that isn't
-    /// trusted, or an empty name.
+    /// the person's own devices (`None`, which sets [`SavedDevice::mine`])
+    /// (N4 step 1). Marking it a person's turns off introducing and seeing
+    /// the device list, which a person's device never has, and takes away
+    /// its Workshop grants. Returns false for a device that isn't trusted,
+    /// or an empty name.
     pub fn set_person(&mut self, endpoint_id: &str, person: Option<&str>) -> bool {
         let person = person.map(str::trim);
         if person.is_some_and(str::is_empty) {
@@ -297,6 +307,7 @@ impl Devices {
         match self.get_mut(endpoint_id) {
             Some(d) if d.trust == SavedTrust::Trusted => {
                 d.person = person.map(str::to_string);
+                d.mine = d.person.is_none();
                 if d.person.is_some() {
                     d.introduces = false;
                     d.sees_devices = false;
@@ -378,6 +389,7 @@ impl Devices {
                     d.trust = SavedTrust::Revoked;
                     d.addresses.clear();
                     d.revoked_by = Some(introducer.to_string());
+                    d.mine = false;
                     d.grants.clear();
                     d.mailbox = None;
                     done.revoked.push(id.clone());
@@ -415,6 +427,7 @@ impl Devices {
                 d.trust = SavedTrust::Revoked;
                 d.addresses.clear();
                 d.revoked_by = None;
+                d.mine = false;
                 d.grants.clear();
                 d.mailbox = None;
                 true
@@ -430,6 +443,7 @@ impl Devices {
             Some(d) if d.trust == SavedTrust::Trusted => {
                 d.trust = SavedTrust::Forgotten;
                 d.addresses.clear();
+                d.mine = false;
                 d.grants.clear();
                 d.mailbox = None;
                 true
@@ -455,9 +469,34 @@ impl Devices {
         }
     }
 
+    /// Says whether a trusted device is one of the person's own
+    /// ([`SavedDevice::mine`]). Unmarking it takes away its Workshop
+    /// grants. A person's device can't be marked: mark it as theirs
+    /// with `set_person(None)` first.
+    pub fn set_mine(&mut self, endpoint_id: &str, mine: bool) -> Result<(), WorkError> {
+        let d = match self.get_mut(endpoint_id) {
+            Some(d) if d.trust == SavedTrust::Trusted => d,
+            _ => {
+                return Err(WorkError::UnknownDevice {
+                    id: endpoint_id.to_string(),
+                })
+            }
+        };
+        if mine && d.person.is_some() {
+            return Err(WorkError::PersonsDevice);
+        }
+        d.mine = mine;
+        if !mine {
+            d.grants
+                .retain(|g| crate::capability::work_grant(g).is_none());
+        }
+        Ok(())
+    }
+
     /// Grants a Workshop capability to the device at `level`, or takes it
     /// away with `WorkLevel::Off` (W1, docs/relay-workshop.md). Only for a
-    /// trusted device that is one of the person's own: never a person's.
+    /// trusted device the person has marked as one of their own
+    /// ([`SavedDevice::mine`]): never a person's, never an unmarked one.
     /// Any earlier level for the same capability is replaced.
     pub fn set_work_grant(
         &mut self,
@@ -476,6 +515,11 @@ impl Devices {
         if d.person.is_some() && level.allows() {
             return Err(WorkError::PersonsDevice);
         }
+        if !d.mine && level.allows() {
+            return Err(WorkError::NotMine {
+                name: d.name.clone(),
+            });
+        }
         d.grants
             .retain(|g| crate::capability::work_grant(g).is_none_or(|(c, _)| c != capability));
         d.grants.extend(level.grant_name(capability));
@@ -483,11 +527,11 @@ impl Devices {
     }
 
     /// What the device may do with a Workshop capability here now:
-    /// nothing unless it is trusted, one of the person's own, and granted
-    /// it.
+    /// nothing unless it is trusted, marked as one of the person's own,
+    /// and granted it.
     pub fn work_level(&self, endpoint_id: &str, capability: &str) -> WorkLevel {
         match self.get(endpoint_id) {
-            Some(d) if d.trust == SavedTrust::Trusted && d.person.is_none() => {
+            Some(d) if d.trust == SavedTrust::Trusted && d.mine && d.person.is_none() => {
                 WorkLevel::of(&d.grants, capability)
             }
             _ => WorkLevel::Off,
@@ -895,6 +939,45 @@ mod tests {
     }
 
     #[test]
+    fn only_a_device_marked_mine_can_be_given_work() {
+        let mut devices = Devices::default();
+        devices.trust("laptop", "Laptop", 1);
+        devices.trust("sam", "iPhone", 1);
+        assert!(devices.set_person("sam", Some("Sam")));
+        let inspect = "file.inspect";
+        assert!(!devices.get("laptop").unwrap().mine, "off until set");
+        assert_eq!(devices.set_mine("sam", true), Err(WorkError::PersonsDevice));
+        assert!(matches!(
+            devices.set_mine("nobody", true),
+            Err(WorkError::UnknownDevice { .. })
+        ));
+        devices.set_mine("laptop", true).unwrap();
+        devices
+            .set_work_grant("laptop", inspect, WorkLevel::Automatic)
+            .unwrap();
+        assert!(devices.set_grant("laptop", Capability::Sites, true));
+        // Unmarking takes Workshop grants away, and nothing else.
+        devices.set_mine("laptop", false).unwrap();
+        assert_eq!(devices.get("laptop").unwrap().grants, ["sites"]);
+        assert_eq!(devices.work_level("laptop", inspect), WorkLevel::Off);
+        // A grant saved without the mark (an older build's) gives nothing.
+        devices
+            .get_mut("laptop")
+            .unwrap()
+            .grants
+            .push("work:file.inspect".into());
+        assert_eq!(devices.work_level("laptop", inspect), WorkLevel::Off);
+        // Revoking, forgetting and trusting again each clear the mark.
+        for undo in [Devices::revoke, Devices::forget] {
+            devices.trust("laptop", "Laptop", 2);
+            devices.set_mine("laptop", true).unwrap();
+            assert!(undo(&mut devices, "laptop"));
+            devices.trust("laptop", "Laptop", 3);
+            assert!(!devices.get("laptop").unwrap().mine);
+        }
+    }
+
+    #[test]
     fn a_work_grant_is_per_capability_own_devices_only_and_never_by_trust() {
         let mut devices = Devices::default();
         devices.trust("laptop", "Laptop", 1);
@@ -903,6 +986,14 @@ mod tests {
         let inspect = "file.inspect";
         assert_eq!(devices.work_level("laptop", inspect), WorkLevel::Off);
 
+        // Trusted isn't enough: the person marks it as theirs first.
+        assert_eq!(
+            devices.set_work_grant("laptop", inspect, WorkLevel::EachTask),
+            Err(WorkError::NotMine {
+                name: "Laptop".into()
+            })
+        );
+        devices.set_mine("laptop", true).unwrap();
         devices
             .set_work_grant("laptop", inspect, WorkLevel::EachTask)
             .unwrap();
@@ -941,7 +1032,9 @@ mod tests {
             .unwrap();
         assert!(devices.set_person("laptop", Some("Alex")));
         assert_eq!(devices.work_level("laptop", inspect), WorkLevel::Off);
+        assert!(!devices.get("laptop").unwrap().mine);
         assert!(devices.set_person("laptop", None));
+        assert!(devices.get("laptop").unwrap().mine);
         assert_eq!(
             devices.work_level("laptop", inspect),
             WorkLevel::Off,

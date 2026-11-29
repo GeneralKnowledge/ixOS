@@ -73,8 +73,13 @@ pub enum TaskState {
     Declined,
     /// Stopped on request, or because the grant or trust went.
     Cancelled,
-    /// Not started by its deadline, or never delivered.
+    /// Not started by its deadline. On the requester, only once the
+    /// worker said so, or said it never heard of the task.
     Expired,
+    /// The requester can't tell: its outbox gave up, or the worker went
+    /// before it answered. Not final, never retried; only the worker's
+    /// answer moves it on.
+    OutcomeUnknown,
     /// Was running when the worker stopped. Never run again by itself.
     Interrupted,
 }
@@ -105,7 +110,7 @@ impl TaskState {
     fn rank(self) -> u8 {
         match self {
             TaskState::Draft => 0,
-            TaskState::Submitted => 1,
+            TaskState::Submitted | TaskState::OutcomeUnknown => 1,
             TaskState::AwaitingApproval => 2,
             TaskState::Queued => 3,
             TaskState::Running => 4,
@@ -126,6 +131,7 @@ impl TaskState {
             TaskState::Cancelled => "cancelled",
             TaskState::Expired => "expired",
             TaskState::Interrupted => "interrupted",
+            TaskState::OutcomeUnknown => "outcome_unknown",
         }
     }
 }
@@ -261,6 +267,12 @@ pub enum Event {
     Seen {
         state: TaskState,
     },
+    /// The outbox ended the submission with no answer, or the worker was
+    /// revoked or forgotten first.
+    OutcomeUnknown,
+    /// The worker said it never recorded the task: the only way a
+    /// requester's task becomes Expired.
+    NotKnown,
     // The worker's.
     /// Recorded here, inputs fetched and verified.
     Received,
@@ -294,8 +306,7 @@ pub enum Event {
         cause: CancelCause,
     },
     CancelRequested,
-    /// Not started by its deadline (worker), or never delivered
-    /// (requester).
+    /// Not started by its deadline (worker only).
     Expired,
     /// The other side has the result.
     ResultDelivered,
@@ -303,6 +314,8 @@ pub enum Event {
     Retry {
         attempt: u32,
     },
+    /// Its kept inputs were let go (the retry window ended).
+    InputsReleased,
     /// Its outputs were let go.
     Purged,
 }
@@ -313,6 +326,8 @@ impl Event {
             Event::Submitted => "submitted",
             Event::Delivered => "delivered",
             Event::Seen { .. } => "seen",
+            Event::OutcomeUnknown => "outcome_unknown",
+            Event::NotKnown => "not_known",
             Event::Received => "received",
             Event::Declined { .. } => "declined",
             Event::Approved => "approved",
@@ -328,6 +343,7 @@ impl Event {
             Event::Expired => "expired",
             Event::ResultDelivered => "result_delivered",
             Event::Retry { .. } => "retry",
+            Event::InputsReleased => "inputs_released",
             Event::Purged => "purged",
         }
     }
@@ -437,18 +453,34 @@ impl Task {
             event: event.name(),
         };
         let next = match event {
-            E::Submitted | E::Delivered | E::Seen { .. } if worker => return Err(wrong_side()),
+            E::Submitted | E::Delivered | E::Seen { .. } | E::OutcomeUnknown | E::NotKnown
+                if worker =>
+            {
+                return Err(wrong_side())
+            }
+            E::OutcomeUnknown => match state {
+                // Asked and not answered: anything short of a final state
+                // the worker reported.
+                _ if state.is_final() || state == S::Draft => return Err(not_now()),
+                _ => S::OutcomeUnknown,
+            },
+            // Only after the delivery ended: while it is still in the
+            // outbox, "not known" may just mean "not arrived yet".
+            E::NotKnown => match state {
+                S::OutcomeUnknown => S::Expired,
+                _ => return Err(not_now()),
+            },
             E::Submitted => match state {
                 S::Draft => S::Submitted,
                 _ => return Err(not_now()),
             },
             E::Delivered => match state {
-                S::Submitted => S::Submitted,
+                S::Submitted | S::OutcomeUnknown => state,
                 _ if state.rank() > S::Submitted.rank() => state,
                 _ => return Err(not_now()),
             },
             E::Seen { state: seen } => {
-                if *seen == S::Draft || *seen == S::Submitted {
+                if matches!(*seen, S::Draft | S::Submitted | S::OutcomeUnknown) {
                     return Err(not_now());
                 }
                 if state == S::Draft {
@@ -529,10 +561,9 @@ impl Task {
             },
             E::Expired => match state {
                 S::AwaitingApproval | S::Queued if worker => S::Expired,
-                S::Submitted if !worker => S::Expired,
                 _ => return Err(not_now()),
             },
-            E::ResultDelivered | E::Purged => match state {
+            E::ResultDelivered | E::InputsReleased | E::Purged => match state {
                 _ if state.is_final() => state,
                 _ => return Err(not_now()),
             },
@@ -909,6 +940,8 @@ mod tests {
             Event::Seen {
                 state: TaskState::Queued,
             },
+            Event::OutcomeUnknown,
+            Event::NotKnown,
         ] {
             assert!(
                 matches!(t.apply(&e, 1), Err(TaskError::WrongSide { .. })),
@@ -989,10 +1022,45 @@ mod tests {
     }
 
     #[test]
-    fn an_undelivered_submission_expires_on_the_requester() {
+    fn a_requester_with_no_answer_never_guesses_and_never_retries() {
         let mut r = Task::draft(PHONE, LAPTOP, "file.inspect", 1, TaskBody::default(), 1);
-        assert!(r.apply(&Event::Expired, 1).is_err(), "a draft isn't sent");
-        run(&mut r, &[Event::Submitted, Event::Expired]);
+        assert!(
+            r.apply(&Event::OutcomeUnknown, 1).is_err(),
+            "a draft isn't sent"
+        );
+        run(&mut r, &[Event::Submitted]);
+        // Its own outbox can't make it Expired, and a "not known" while
+        // the submission may still be on its way means nothing.
+        assert!(r.apply(&Event::Expired, 1).is_err());
+        assert!(r.apply(&Event::NotKnown, 1).is_err());
+        // The acknowledgement was lost and the outbox gave up.
+        run(&mut r, &[Event::OutcomeUnknown]);
+        assert_eq!(r.state, TaskState::OutcomeUnknown);
+        assert!(!r.state.is_final());
+        assert!(matches!(
+            r.apply(&Event::Retry { attempt: 2 }, 1),
+            Err(TaskError::NotNow { .. })
+        ));
+        // The worker had it after all, and finished it: no retry.
+        let mut done = r.clone();
+        run(
+            &mut done,
+            &[Event::Seen {
+                state: TaskState::Completed,
+            }],
+        );
+        assert!(done.apply(&Event::Retry { attempt: 2 }, 1).is_err());
+        // Still running there: followed, and still no retry.
+        let mut running = r.clone();
+        run(
+            &mut running,
+            &[Event::Seen {
+                state: TaskState::Running,
+            }],
+        );
+        assert!(running.apply(&Event::Retry { attempt: 2 }, 1).is_err());
+        // Never heard of it: now it expired, and only now a retry.
+        run(&mut r, &[Event::NotKnown]);
         assert_eq!(r.state, TaskState::Expired);
         run(&mut r, &[Event::Retry { attempt: 2 }]);
         assert_eq!((r.state, r.attempt), (TaskState::Submitted, 2));
