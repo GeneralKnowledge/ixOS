@@ -154,7 +154,9 @@ final class StretchPlayer {
             feed.resume()
             phase = .playing
         case .ended:
+            // seek refreshes the lock screen itself when it restarts.
             seek(to: 0)
+            return
         default:
             return
         }
