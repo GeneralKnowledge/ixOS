@@ -190,6 +190,8 @@ pub enum WorkError {
     UnknownDevice { id: String },
     #[error("Workshop is for your own devices for now, not a person's")]
     PersonsDevice,
+    #[error("{name} isn't marked as one of your devices; `relay mine {name} on` marks it")]
+    NotMine { name: String },
     #[error("{0}")]
     Relay(#[from] crate::model::RelayError),
 }

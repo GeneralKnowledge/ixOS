@@ -24,6 +24,8 @@
 //! relay receive <code>               receive what someone sends with a code
 //! relay grant <device> sites on|off  whether a trusted device may open
 //!                                    the site this one shares (N5)
+//! relay mine <device> on|off         whether a trusted device is one of
+//!                                    yours, which Workshop grants need
 //! relay grant <device> work:<capability> on|off|auto
 //!                                    whether one of your own trusted devices
 //!                                    may use a Workshop capability here:
@@ -95,7 +97,7 @@ messages <device> | groups | group create NAME <device>... | \
 group (add GROUP <device>... | remove GROUP <device> | rename GROUP NAME | leave GROUP | \
 send GROUP TEXT | send-file GROUP PATH | messages GROUP) | status [<device>] | revoke <device> | forget <device> | \
 trust <device> | asks <device> on|off | introduces <device> on|off | \
-sees-devices <device> on|off | grant <device> sites on|off | grant <device> work:<capability> on|off|auto | \
+sees-devices <device> on|off | grant <device> sites on|off | mine <device> on|off | grant <device> work:<capability> on|off|auto | \
 work capabilities | work enable|disable <capability> | \
 site [FOLDER | 127.0.0.1:PORT | --stop] | web <device> [--port N] | listen [--site FOLDER|127.0.0.1:PORT] | person <device> (NAME | --mine) | sync <device> [--accept] | policy [codes-only | ask | automatic] | \
 connections [everywhere | private | this-network] | servers [--own] [--relay URL] [--lookup URL] [--mailbox ID] [--none] | \
@@ -341,6 +343,7 @@ fn shared(core: &RelayCore, command: &str, rest: &[String]) -> Option<Result<Str
                 };
                 let whose = match &d.person {
                     Some(person) => format!(" ({person}'s)"),
+                    None if d.trusted && core.is_mine(&d.endpoint_id) => " (yours)".to_string(),
                     None => String::new(),
                 };
                 let sites = if d.grants.contains(&relay_core::Capability::Sites) {
@@ -481,9 +484,30 @@ fn shared(core: &RelayCore, command: &str, rest: &[String]) -> Option<Result<Str
             ))
             .map_err(|e| e.to_string())?;
             out += &format!("{}: {}.\n", device.name, work_words(capability, level));
-            if level.allows() {
-                out += "Workshop is only for your own devices: grant it only to one of yours.\n";
-            }
+            Ok(())
+        })(),
+        // W1: whether a trusted device is one of yours. Workshop grants
+        // need it, since being trusted doesn't say whose a device is.
+        "mine" => (|| {
+            let [who, on] = rest else {
+                return Err(USAGE.to_string());
+            };
+            let mine = match on.as_str() {
+                "on" => true,
+                "off" => false,
+                _ => return Err(USAGE.to_string()),
+            };
+            let device = find_device(core, who)
+                .ok_or_else(|| format!("no device {who}; `relay devices` lists them"))?;
+            block_on(core.set_mine(device.endpoint_id.clone(), mine)).map_err(|e| e.to_string())?;
+            out += &if mine {
+                format!("{} is one of your devices.\n", device.name)
+            } else {
+                format!(
+                    "{} isn't marked as yours now, and may not use Workshop here.\n",
+                    device.name
+                )
+            };
             Ok(())
         })(),
         "work" => work_command(core, rest).map(|text| out += &text),
