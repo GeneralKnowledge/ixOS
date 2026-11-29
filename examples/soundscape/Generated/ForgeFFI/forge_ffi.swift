@@ -673,6 +673,211 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * Makes the two tones, a block at a time, for the audio engine.
+ */
+public protocol BeatGeneratorProtocol: AnyObject, Sendable {
+    
+    /**
+     * Whether a fade out has reached silence.
+     */
+    func isSilent()  -> Bool
+    
+    /**
+     * The next `frames` frames, stereo interleaved (left, right, ...).
+     */
+    func nextBlock(frames: UInt32)  -> [Float]
+    
+    /**
+     * Fades in (`true`) or out (`false`).
+     */
+    func setOn(on: Bool) 
+    
+    /**
+     * Glides to new settings.
+     */
+    func setSettings(settings: BeatSettings) 
+    
+    func settings()  -> BeatSettings
+    
+}
+/**
+ * Makes the two tones, a block at a time, for the audio engine.
+ */
+open class BeatGenerator: BeatGeneratorProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_soundscape_core_fn_clone_beatgenerator(self.handle, $0) }
+    }
+    /**
+     * Silent until `start`; starting fades in.
+     */
+public convenience init(sampleRate: UInt32, settings: BeatSettings) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_constructor_beatgenerator_new(
+        FfiConverterUInt32.lower(sampleRate),
+        FfiConverterTypeBeatSettings_lower(settings),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_soundscape_core_fn_free_beatgenerator(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Whether a fade out has reached silence.
+     */
+open func isSilent() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_beatgenerator_is_silent(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The next `frames` frames, stereo interleaved (left, right, ...).
+     */
+open func nextBlock(frames: UInt32) -> [Float]  {
+    return try!  FfiConverterSequenceFloat.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_beatgenerator_next_block(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(frames),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Fades in (`true`) or out (`false`).
+     */
+open func setOn(on: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_beatgenerator_set_on(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Glides to new settings.
+     */
+open func setSettings(settings: BeatSettings)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_beatgenerator_set_settings(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeBeatSettings_lower(settings),uniffiCallStatus
+    )
+}
+}
+    
+open func settings() -> BeatSettings  {
+    return try!  FfiConverterTypeBeatSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_method_beatgenerator_settings(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBeatGenerator: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = BeatGenerator
+
+    public static func lift(_ handle: UInt64) throws -> BeatGenerator {
+        return BeatGenerator(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: BeatGenerator) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BeatGenerator {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: BeatGenerator, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBeatGenerator_lift(_ handle: UInt64) throws -> BeatGenerator {
+    return try FfiConverterTypeBeatGenerator.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBeatGenerator_lower(_ value: BeatGenerator) -> UInt64 {
+    return FfiConverterTypeBeatGenerator.lower(value)
+}
+
+
+
+
+
+
+/**
  * Where the host delivers a streamed body, in order. None of
  * its calls block.
  */
@@ -5490,6 +5695,142 @@ public func FfiConverterTypeArchiveItem_lift(_ buf: RustBuffer) throws -> Archiv
 #endif
 public func FfiConverterTypeArchiveItem_lower(_ value: ArchiveItem) -> RustBuffer {
     return FfiConverterTypeArchiveItem.lower(value)
+}
+
+
+/**
+ * A choice the app offers: its name and value in hertz.
+ */
+public struct BeatChoice: Equatable, Hashable {
+    public var label: String
+    public var hz: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(label: String, hz: Double) {
+        self.label = label
+        self.hz = hz
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BeatChoice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBeatChoice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BeatChoice {
+        return
+            try BeatChoice(
+                label: FfiConverterString.read(from: &buf), 
+                hz: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BeatChoice, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterDouble.write(value.hz, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBeatChoice_lift(_ buf: RustBuffer) throws -> BeatChoice {
+    return try FfiConverterTypeBeatChoice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBeatChoice_lower(_ value: BeatChoice) -> RustBuffer {
+    return FfiConverterTypeBeatChoice.lower(value)
+}
+
+
+/**
+ * What the beats sound like.
+ */
+public struct BeatSettings: Equatable, Hashable {
+    /**
+     * The left ear's tone, in hertz.
+     */
+    public var baseHz: Double
+    /**
+     * How far above it the right ear's tone is: the speed of the pulse.
+     */
+    public var beatHz: Double
+    /**
+     * How loud, 0 to 1 (1 is a sine at full scale; the app keeps it low).
+     */
+    public var level: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The left ear's tone, in hertz.
+         */baseHz: Double, 
+        /**
+         * How far above it the right ear's tone is: the speed of the pulse.
+         */beatHz: Double, 
+        /**
+         * How loud, 0 to 1 (1 is a sine at full scale; the app keeps it low).
+         */level: Double) {
+        self.baseHz = baseHz
+        self.beatHz = beatHz
+        self.level = level
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BeatSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBeatSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BeatSettings {
+        return
+            try BeatSettings(
+                baseHz: FfiConverterDouble.read(from: &buf), 
+                beatHz: FfiConverterDouble.read(from: &buf), 
+                level: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BeatSettings, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.baseHz, into: &buf)
+        FfiConverterDouble.write(value.beatHz, into: &buf)
+        FfiConverterDouble.write(value.level, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBeatSettings_lift(_ buf: RustBuffer) throws -> BeatSettings {
+    return try FfiConverterTypeBeatSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBeatSettings_lower(_ value: BeatSettings) -> RustBuffer {
+    return FfiConverterTypeBeatSettings.lower(value)
 }
 
 
@@ -15076,6 +15417,31 @@ fileprivate struct FfiConverterSequenceTypeArchiveItem: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeBeatChoice: FfiConverterRustBuffer {
+    typealias SwiftType = [BeatChoice]
+
+    public static func write(_ value: [BeatChoice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBeatChoice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BeatChoice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BeatChoice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBeatChoice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCatalogueTrack: FfiConverterRustBuffer {
     typealias SwiftType = [CatalogueTrack]
 
@@ -16208,6 +16574,36 @@ public func songFieldMaxChars() -> UInt32  {
 })
 }
 /**
+ * The base tones offered, lowest first.
+ */
+public func beatBaseTones() -> [BeatChoice]  {
+    return try!  FfiConverterSequenceTypeBeatChoice.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_beat_base_tones(uniffiCallStatus
+    )
+})
+}
+/**
+ * The beats offered, slowest first, by the names the bands are known by.
+ */
+public func beatSpeeds() -> [BeatChoice]  {
+    return try!  FfiConverterSequenceTypeBeatChoice.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_beat_speeds(uniffiCallStatus
+    )
+})
+}
+/**
+ * The settings Beats opens with.
+ */
+public func defaultBeatSettings() -> BeatSettings  {
+    return try!  FfiConverterTypeBeatSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_default_beat_settings(uniffiCallStatus
+    )
+})
+}
+/**
  * Whether `listened` seconds of a song `length` seconds long count as a
  * play: 30 seconds, or half of a shorter song.
  */
@@ -16637,6 +17033,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_song_field_max_chars() != 52764) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_beat_base_tones() != 54402) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_beat_speeds() != 7877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_default_beat_settings() != 26566) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_counts_as_played() != 36228) {
@@ -17095,6 +17500,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_soundscape_core_checksum_method_soundscapecore_unsave_live_station() != 6884) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_soundscape_core_checksum_method_beatgenerator_is_silent() != 59101) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_beatgenerator_next_block() != 6304) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_beatgenerator_set_on() != 35693) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_beatgenerator_set_settings() != 59490) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_method_beatgenerator_settings() != 61288) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_soundscape_core_checksum_method_localnotifier_schedule() != 19447) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17171,6 +17591,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_constructor_soundscapecore_start_fresh() != 10569) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_constructor_beatgenerator_new() != 13898) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_constructor_stretcher_new() != 63860) {

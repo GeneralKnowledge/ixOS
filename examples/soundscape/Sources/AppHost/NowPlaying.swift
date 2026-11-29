@@ -26,6 +26,8 @@ struct NowPlayingView: View {
     @State private var showingQueue = false
     @State private var addingToPlaylist = false
     @State private var stretching = false
+    @State private var showingBeats = false
+    @Environment(BeatsPlayer.self) private var beats
     @Environment(StretchPlayer.self) private var stretch
     @Environment(LivePlayer.self) private var live
     /// A Jamendo lookup for Go to Album or Go to Artist; a newer one, or
@@ -93,6 +95,9 @@ struct NowPlayingView: View {
                 StretchView(song: current, songSeconds: player.duration, music: player, live: live)
                     .environment(stretch)
             }
+        }
+        .sheet(isPresented: $showingBeats) {
+            BeatsView().environment(beats)
         }
         .sheet(isPresented: $addingToPlaylist) {
             if let trackId = player.current?.trackId {
@@ -346,6 +351,10 @@ struct NowPlayingView: View {
                 }
                 .accessibilityIdentifier("nowPlayingSheet.stretch")
             }
+            Button(beats.isOn ? "Beats On" : "Beats", systemImage: "waveform.circle") {
+                showingBeats = true
+            }
+            .accessibilityIdentifier("nowPlayingSheet.beats")
             Section {
                 SleepTimerMenu(player: player)
                 SpeedMenu(model: model, player: player)

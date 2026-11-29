@@ -81,9 +81,15 @@ cargo run --release --example stretch_wav -- song.wav out.wav 50 10 single 0.4  
 
 Ideas he raised the same night; each its own PR once the stretch passes on the phone.
 
-1. **Beats.** Binaural beats as sounds he likes (no wellness claims): two pure tones, one per ear, a few Hz apart
-   (e.g. 200 Hz left and 210 Hz right gives a 10 Hz beat), with base tones such as 432, 528 and 741 Hz. Played
-   on their own or quietly under a stretch. Generated in Rust; no dependency.
+1. **Beats** (built, the PR after Stretch). Binaural beats as sounds he likes (no wellness claims): the left ear
+   hears the base tone, the right ear the base plus the beat (200 Hz and 210 Hz give a 10 Hz pulse). Base tones
+   100, 136.1, 200, 432, 528, 741 Hz; beats Delta 2, Theta 6, Alpha 10, Beta 18, Gamma 40 Hz; a volume. Rust
+   `rust/src/beats.rs` makes the tones (every change glides, start and stop fade); `BeatsPlayer.swift` plays them
+   on their own engine, so they go on alone, under a stretch or under a song. Open from the Listen tab's
+   waveform button or Now Playing › More › Beats.
+   Phone checks: (a) with headphones, Play Beats: a soft tone that pulses; (b) change Base Tone and Beat while
+   it plays: they glide, no click; (c) start a stretch or a song: beats keep going underneath; (d) Stop Beats
+   fades out. Not yet: beats on the lock screen, and picking up again after a call.
 2. **Spatial.** Each NessStretch band placed in its own direction around the listener, drifting slowly (the bass
    centred, the high bands circling). For true direction on headphones, the bands go through Apple's
    `AVAudioEnvironmentNode` (HRTF; head tracking with AirPods) rather than our own spatialiser.
