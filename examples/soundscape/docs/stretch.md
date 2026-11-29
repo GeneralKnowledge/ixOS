@@ -95,8 +95,9 @@ Ideas he raised the same night; each its own PR once the stretch passes on the p
    Tunnel; `docs/visual-engine.md`) replaced the first four Canvas scenes (Spiral, Flower, Mandala, Tree) after
    Reuben found them too basic; Canvas now draws Garden (Mandala, Flower of Life and the seed spiral in one)
    only if Metal can't build a world. Rust's signal layer (`SoundAnalyser`, `docs/visual-engine.md`) hears
-   whatever plays and gives each band's level, so bass moves the centre and highs the rim; scenes pulse
-   with the music's beat, or with Beats when they're on. Also from Now Playing › More › Experience.
+   a stretch, Beats, songs and takes (not live radio, whose stream gives no samples: it drifts on its own)
+   and gives each band's level, so bass moves the centre and highs the rim; scenes pulse with the music's
+   beat, or with Beats when they're on. Also from Now Playing › More › Experience.
    The screen stays awake. Tap to hide the controls.
    Gentle on the eyes: the pulse never runs faster than 2 Hz (a fast beat is halved until it fits, so the
    picture stays in time without flickering; WCAG 2.3.1 allows three flashes a second), and levels can change
