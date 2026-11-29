@@ -598,6 +598,7 @@ private struct FeaturedCard: View {
             Spacer(minLength: 0)
             Text(group.name)
                 .font(.headline)
+                .headingDesign()
                 .foregroundStyle(theme.colors.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -897,6 +898,7 @@ private struct ProductTile: View {
                 .accessibilityHidden(true)
             Text(product.name)
                 .font(.subheadline.weight(.semibold))
+                .headingDesign()
                 .foregroundStyle(theme.colors.textPrimary)
                 .lineLimit(2, reservesSpace: true)
             if let price = product.price {
