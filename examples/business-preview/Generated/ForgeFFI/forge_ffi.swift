@@ -1116,6 +1116,18 @@ public struct BusinessView: Equatable, Hashable {
      */
     public var brand: BrandColors?
     /**
+     * The store's look, from its theme: the nearest Apple system face for its
+     * heading and body fonts (its own font files are never used), and its
+     * button corner radius in points. `Standard` and None keep ForgeUI's.
+     */
+    public var headingFace: FontFace
+    public var bodyFace: FontFace
+    public var cornerRadius: UInt32?
+    /**
+     * The site's theme and version ("Dawn 15.2"), for the person checking it.
+     */
+    public var themeName: String?
+    /**
      * Where the logo and hero image are on the phone.
      */
     public var logoPath: String?
@@ -1166,6 +1178,14 @@ public struct BusinessView: Equatable, Hashable {
          * the profile has no colour: the preview keeps ForgeUI's own.
          */brand: BrandColors?, 
         /**
+         * The store's look, from its theme: the nearest Apple system face for its
+         * heading and body fonts (its own font files are never used), and its
+         * button corner radius in points. `Standard` and None keep ForgeUI's.
+         */headingFace: FontFace, bodyFace: FontFace, cornerRadius: UInt32?, 
+        /**
+         * The site's theme and version ("Dawn 15.2"), for the person checking it.
+         */themeName: String?, 
+        /**
          * Where the logo and hero image are on the phone.
          */logoPath: String?, heroPath: String?, words: Words, services: [ServiceView], 
         /**
@@ -1196,6 +1216,10 @@ public struct BusinessView: Equatable, Hashable {
         self.primaryColor = primaryColor
         self.accentColor = accentColor
         self.brand = brand
+        self.headingFace = headingFace
+        self.bodyFace = bodyFace
+        self.cornerRadius = cornerRadius
+        self.themeName = themeName
         self.logoPath = logoPath
         self.heroPath = heroPath
         self.words = words
@@ -1235,6 +1259,10 @@ public struct FfiConverterTypeBusinessView: FfiConverterRustBuffer {
                 primaryColor: FfiConverterOptionString.read(from: &buf), 
                 accentColor: FfiConverterOptionString.read(from: &buf), 
                 brand: FfiConverterOptionTypeBrandColors.read(from: &buf), 
+                headingFace: FfiConverterTypeFontFace.read(from: &buf), 
+                bodyFace: FfiConverterTypeFontFace.read(from: &buf), 
+                cornerRadius: FfiConverterOptionUInt32.read(from: &buf), 
+                themeName: FfiConverterOptionString.read(from: &buf), 
                 logoPath: FfiConverterOptionString.read(from: &buf), 
                 heroPath: FfiConverterOptionString.read(from: &buf), 
                 words: FfiConverterTypeWords.read(from: &buf), 
@@ -1260,6 +1288,10 @@ public struct FfiConverterTypeBusinessView: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.primaryColor, into: &buf)
         FfiConverterOptionString.write(value.accentColor, into: &buf)
         FfiConverterOptionTypeBrandColors.write(value.brand, into: &buf)
+        FfiConverterTypeFontFace.write(value.headingFace, into: &buf)
+        FfiConverterTypeFontFace.write(value.bodyFace, into: &buf)
+        FfiConverterOptionUInt32.write(value.cornerRadius, into: &buf)
+        FfiConverterOptionString.write(value.themeName, into: &buf)
         FfiConverterOptionString.write(value.logoPath, into: &buf)
         FfiConverterOptionString.write(value.heroPath, into: &buf)
         FfiConverterTypeWords.write(value.words, into: &buf)
@@ -2638,6 +2670,114 @@ public func FfiConverterTypeContactKind_lower(_ value: ContactKind) -> RustBuffe
     return FfiConverterTypeContactKind.lower(value)
 }
 
+
+
+/**
+ * The Apple system face nearest a site's font: SF, New York, SF Rounded or
+ * SF Mono.
+ */
+
+public enum FontFace: Equatable, Hashable {
+    
+    case standard
+    case serif
+    case rounded
+    case mono
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FontFace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFontFace: FfiConverterRustBuffer {
+    typealias SwiftType = FontFace
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FontFace {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .standard
+        
+        case 2: return .serif
+        
+        case 3: return .rounded
+        
+        case 4: return .mono
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FontFace, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .standard:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .serif:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .rounded:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .mono:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFontFace_lift(_ buf: RustBuffer) throws -> FontFace {
+    return try FfiConverterTypeFontFace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFontFace_lower(_ value: FontFace) -> RustBuffer {
+    return FfiConverterTypeFontFace.lower(value)
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
