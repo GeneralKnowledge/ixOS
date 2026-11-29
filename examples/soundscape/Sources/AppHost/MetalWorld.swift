@@ -259,6 +259,12 @@ final class WorldRenderer: NSObject, MTKViewDelegate {
             func at(_ i: Int) -> Float { i < values.count ? Float(values[i]) : 0 }
             return SIMD4(at(start), at(start + 1), at(start + 2), at(start + 3))
         }
+        /// Three values and a 0, for a palette term.
+        func three(_ values: [Double], from start: Int) -> SIMD4<Float> {
+            var value = four(values, from: start)
+            value.w = 0
+            return value
+        }
         var withTravel = touch
         withTravel.w = Float(frame.travel)
         let palette = layer.palette
@@ -272,10 +278,10 @@ final class WorldRenderer: NSObject, MTKViewDelegate {
             four(frame.bands, from: 4),
             four(frame.shockAges, from: 0),
             four(frame.shockPowers, from: 0),
-            SIMD4(four(palette, from: 0).xyz, 0),
-            SIMD4(four(palette, from: 3).xyz, 0),
-            SIMD4(four(palette, from: 6).xyz, 0),
-            SIMD4(four(palette, from: 9).xyz, 0),
+            three(palette, from: 0),
+            three(palette, from: 3),
+            three(palette, from: 6),
+            three(palette, from: 9),
             SIMD4(Float(shape.symmetry), Float(shape.density), Float(shape.detail), Float(shape.haze)),
             SIMD4(Float(shape.streaks), 0, 0, 0),
         ]
