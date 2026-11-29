@@ -70,12 +70,13 @@ struct ToolsView: View {
             Section {
                 NavigationLink {
                     VoiceChatView(model: talk)
+                        .onAppear { talk.bonsai = harness }
                 } label: {
                     Label("Talk", systemImage: "waveform")
                 }
                 .accessibilityIdentifier("tools.talk")
             } footer: {
-                Text("A hands-free spoken conversation with Apple's model or Bonsai: talk over it, and it can cut in or speak up on its own.")
+                Text("A hands-free spoken conversation with Apple's model or Bonsai: talk over it, and it can cut in or speak up on its own. Say \"Bonsai, write…\" to hand Bonsai a project.")
             }
             Section {
                 NavigationLink {
