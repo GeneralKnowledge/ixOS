@@ -57,9 +57,12 @@ mod trust;
 mod trust_props;
 mod web;
 pub mod work;
-// The task record and journal; the outbox items that use it come next (W2).
+// The task record and journal (W2); some of its rules wait for the
+// worker (PR 4) and reconciliation (stage 3).
+mod work_pool;
 #[allow(dead_code)]
-mod work_task;
+pub mod work_task;
+pub use work_pool::TaskView;
 pub mod workshop;
 
 use std::collections::{HashMap, VecDeque};
@@ -2222,6 +2225,52 @@ impl device::DeviceInbound for CoreDevices {
             .map_err(|e| RelayError::Declined {
                 reason: e.to_string(),
             })
+    }
+
+    fn work_arrive(
+        &self,
+        from: &str,
+        task: work_pool::Submission,
+    ) -> Result<work_pool::Arrived, RelayError> {
+        let core = self.core.upgrade().ok_or(RelayError::Stopped {
+            kind: forge_app::ErrorKind::ShutDown,
+        })?;
+        core.work_arrive(from, task)
+            .map_err(|e| RelayError::Declined {
+                reason: e.to_string(),
+            })
+    }
+
+    fn work_still_allowed(&self, from: &str, capability: &str) -> bool {
+        self.core
+            .upgrade()
+            .is_some_and(|core| core.work_still_allowed(from, capability))
+    }
+
+    fn work_inputs(
+        &self,
+        from: &str,
+        id: &str,
+        fetched: Result<(), String>,
+    ) -> Result<(), RelayError> {
+        let core = self.core.upgrade().ok_or(RelayError::Stopped {
+            kind: forge_app::ErrorKind::ShutDown,
+        })?;
+        core.work_inputs(from, id, fetched)
+    }
+
+    fn work_cancel(&self, from: &str, id: &str, attempt: u32) -> Result<(), RelayError> {
+        let core = self.core.upgrade().ok_or(RelayError::Stopped {
+            kind: forge_app::ErrorKind::ShutDown,
+        })?;
+        core.work_cancel_asked(from, id, attempt)
+    }
+
+    fn work_result(&self, from: &str, result: work_pool::WorkerWord) -> Result<(), RelayError> {
+        let core = self.core.upgrade().ok_or(RelayError::Stopped {
+            kind: forge_app::ErrorKind::ShutDown,
+        })?;
+        core.work_result(from, result)
     }
 
     fn still_takes_from(&self, from: &str) -> bool {
