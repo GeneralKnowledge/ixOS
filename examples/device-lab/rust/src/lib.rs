@@ -23,6 +23,7 @@ pub mod power;
 pub mod python_highlight;
 pub mod stats;
 pub mod transfer_test;
+pub mod voice_chat;
 pub mod workspace;
 
 use std::sync::{Arc, Mutex};

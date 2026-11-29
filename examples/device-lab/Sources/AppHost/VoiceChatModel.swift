@@ -1,0 +1,292 @@
+@preconcurrency import ForgeFFI
+import Foundation
+import Observation
+
+/// The phone's microphone and voice, as Talk uses them (PhoneVoice.swift is
+/// the iPhone's: on-device speech recognition and the best installed voice,
+/// with echo cancellation so you can talk over it).
+@MainActor
+public protocol VoiceIO: AnyObject {
+    /// Asks for the microphone and speech recognition, then starts listening.
+    func start() async throws
+    func stop()
+    /// What speech recognition has heard since the last `clearHeard()`.
+    var heard: String { get }
+    /// When `heard` began, and when it last changed.
+    var heardStartedAt: Date? { get }
+    var heardChangedAt: Date? { get }
+    func clearHeard()
+    /// The microphone's level, 0 to 1, for the screen.
+    var level: Float { get }
+    /// Reads `text` aloud after anything already queued.
+    func speak(_ text: String)
+    /// Stops reading at once and drops the queue.
+    func stopSpeaking()
+    var isSpeaking: Bool { get }
+    /// The voice reading replies, and whether recognition stays on the phone.
+    var voiceName: String { get }
+    var recognitionOnDevice: Bool { get }
+    /// Why listening broke down for good, once it has; Talk then ends.
+    var problem: String? { get }
+}
+
+/// Talk: a hands-free spoken conversation with one of AI Lab's models
+/// (rust/src/voice_chat.rs). Rust keeps the conversation, decides when you
+/// have finished, when it may cut in and when a reply wraps up; this loop
+/// moves words between Rust and the phone's microphone and voice.
+@MainActor
+@Observable
+public final class VoiceChatModel {
+    /// A model Talk can use.
+    public struct Choice: Identifiable {
+        public let id: String
+        public let name: String
+        public let make: () -> AiModel
+        public init(id: String, name: String, make: @escaping () -> AiModel) {
+            self.id = id
+            self.name = name
+            self.make = make
+        }
+    }
+
+    public enum Phase: Equatable {
+        /// Not listening.
+        case off
+        case listening
+        /// You've finished; the model hasn't said anything yet.
+        case thinking
+        case speaking
+    }
+
+    public let choices: [Choice]
+    public private(set) var choiceID: String
+    public private(set) var snapshot: VoiceChatSnapshot
+    public private(set) var phase: Phase = .off
+    /// What the microphone is hearing now (before it becomes a turn).
+    public private(set) var hearing = ""
+    public private(set) var level: Float = 0
+    public private(set) var error: String?
+    /// How often you talked over it, and it cut in on you, this conversation.
+    public private(set) var bargeIns = 0
+    public private(set) var cutIns = 0
+    public private(set) var speakUps = 0
+    /// Whether it may speak up on its own after a quiet spell.
+    public var speaksUp = true
+
+    @ObservationIgnored private let io: VoiceIO
+    @ObservationIgnored private var chats: [String: VoiceChat] = [:]
+    @ObservationIgnored private var chat: VoiceChat
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    /// Whether the model was answering or speaking at the last tick.
+    @ObservationIgnored private var wasTalking = false
+    /// You spoke over the current reply: what was heard is yours, not echo.
+    @ObservationIgnored private var bargedIn = false
+    /// The reply being read now, for telling echo from you.
+    @ObservationIgnored private var beingSaid = ""
+    /// The last time anyone said anything, for speaking up after a quiet
+    /// spell.
+    @ObservationIgnored private var lastSound = Date()
+    /// Bumped by `end`, so a Start still waiting for permission when Talk
+    /// ended doesn't turn the microphone on afterwards.
+    @ObservationIgnored private var session = 0
+    @ObservationIgnored private var backgroundObserver: NSObjectProtocol?
+
+    public init(io: VoiceIO, choices: [Choice]) {
+        precondition(!choices.isEmpty)
+        self.io = io
+        self.choices = choices
+        choiceID = choices[0].id
+        let chat = VoiceChat(model: choices[0].make())
+        chats[choices[0].id] = chat
+        self.chat = chat
+        snapshot = chat.snapshot()
+        // Talk never listens in the background (Device Lab may keep audio
+        // running there for Pocket Library's read-aloud).
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: Notification.Name("UIApplicationDidEnterBackgroundNotification"),
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    public var isOn: Bool { phase != .off }
+    public var voiceName: String { io.voiceName }
+    public var recognitionOnDevice: Bool { io.recognitionOnDevice }
+
+    /// Switches model. Each model keeps its own conversation.
+    public func choose(_ id: String) {
+        guard id != choiceID, let choice = choices.first(where: { $0.id == id }) else { return }
+        interrupt()
+        if chats[id] == nil { chats[id] = VoiceChat(model: choice.make()) }
+        chat = chats[id]!
+        choiceID = id
+        snapshot = chat.snapshot()
+        _ = chat.refreshModel()
+    }
+
+    public func start() async {
+        guard loop == nil else { return }
+        _ = chat.refreshModel()
+        snapshot = chat.snapshot()
+        guard snapshot.model.available else {
+            error = snapshot.model.unavailableReason ?? "This model can't answer now."
+            return
+        }
+        let current = session
+        do {
+            try await io.start()
+        } catch {
+            if current == session { self.error = "\(error.localizedDescription)" }
+            return
+        }
+        guard current == session else {
+            // Talk ended while this Start waited for permission.
+            io.stop()
+            return
+        }
+        guard loop == nil else { return }
+        error = nil
+        io.clearHeard()
+        phase = .listening
+        wasTalking = false
+        bargedIn = false
+        beingSaid = ""
+        lastSound = Date()
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.tick()
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    public func end() {
+        session += 1
+        loop?.cancel()
+        loop = nil
+        interrupt()
+        io.stop()
+        phase = .off
+        hearing = ""
+        level = 0
+    }
+
+    /// Stops the reply now (the Stop button; speaking over it does the same).
+    public func interrupt() {
+        chat.stop()
+        io.stopSpeaking()
+    }
+
+    public func newConversation() {
+        interrupt()
+        chat.clear()
+        io.clearHeard()
+        bargeIns = 0
+        cutIns = 0
+        speakUps = 0
+        lastSound = Date()
+        snapshot = chat.snapshot()
+    }
+
+    /// Updates the screen without listening (the conversation while off).
+    public func refresh() {
+        let next = chat.snapshot()
+        if next != snapshot { snapshot = next }
+    }
+
+    private func tick() {
+        if let problem = io.problem {
+            end()
+            error = problem
+            return
+        }
+        refresh()
+        level = io.level
+        for piece in chat.takeSpeech() {
+            io.speak(piece)
+        }
+        let answering = snapshot.answering
+        let talking = answering || io.isSpeaking
+        let heard = io.heard
+        if hearing != heard { hearing = heard }
+
+        if talking {
+            beingSaid = snapshot.turns.last?.reply ?? ""
+            phase = io.isSpeaking ? .speaking : .thinking
+            if !bargedIn, !heard.isEmpty, voiceIsBargeIn(heard: heard, beingSaid: beingSaid) {
+                // You spoke over it: it stops at once, and what you're
+                // saying becomes your next turn.
+                bargedIn = true
+                bargeIns += 1
+                interrupt()
+            }
+            wasTalking = true
+            lastSound = Date()
+            return
+        }
+
+        if wasTalking {
+            // The reply is over. What the microphone heard while it spoke
+            // was its own voice, unless you spoke over it.
+            if !bargedIn { io.clearHeard() }
+            wasTalking = false
+            bargedIn = false
+            beingSaid = ""
+        }
+        phase = .listening
+
+        let now = Date()
+        if let changed = io.heardChangedAt, changed > lastSound { lastSound = changed }
+        if speaksUp, io.heard.isEmpty,
+            chat.shouldSpeakUp(quietMs: Self.ms(now.timeIntervalSince(lastSound)))
+        {
+            do {
+                _ = try chat.speakUp()
+                speakUps += 1
+                phase = .thinking
+                wasTalking = true
+            } catch let failure as VoiceChatError {
+                error = failure.message
+            } catch {
+                self.error = "\(error)"
+            }
+            lastSound = now
+            refresh()
+            return
+        }
+        let silence = io.heardChangedAt.map { now.timeIntervalSince($0) } ?? 0
+        let speaking = io.heardStartedAt.map { now.timeIntervalSince($0) } ?? 0
+        let decision = voiceTurnDecision(
+            heard: io.heard, silenceMs: Self.ms(silence), speakingMs: Self.ms(speaking))
+        guard decision != .wait else { return }
+        let words = io.heard
+        io.clearHeard()
+        hearing = ""
+        do {
+            _ = try chat.send(heard: words, cutIn: decision == .cutIn)
+            if decision == .cutIn { cutIns += 1 }
+            error = nil
+            phase = .thinking
+            wasTalking = true
+        } catch let failure as VoiceChatError {
+            error = failure.message
+        } catch {
+            self.error = "\(error)"
+        }
+        refresh()
+    }
+
+    private static func ms(_ seconds: TimeInterval) -> UInt32 {
+        UInt32(max(0, min(seconds * 1000, Double(UInt32.max))))
+    }
+}
+
+extension VoiceChatError {
+    var message: String {
+        switch self {
+        case .Busy: "The model is still answering. Stop it first."
+        case .NothingHeard: "Nothing was heard."
+        }
+    }
+}
