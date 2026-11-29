@@ -316,6 +316,9 @@ struct ExperienceView: View {
 final class SceneFeed {
     @ObservationIgnored private let director = SceneDirector()
     @ObservationIgnored private var last: Double?
+    /// The newest preset, from the director or a choice; a publication
+    /// queued earlier reads this, so it never undoes a later choice.
+    @ObservationIgnored private var latest: String?
     /// The preset the director is showing, once it has drawn a frame.
     private(set) var presetId: String?
 
@@ -325,7 +328,11 @@ final class SceneFeed {
         director.setJourney(on: journey)
     }
 
-    func choose(_ id: String) { _ = director.choosePreset(id: id) }
+    func choose(_ id: String) {
+        guard director.choosePreset(id: id) else { return }
+        latest = id
+        presetId = id
+    }
     func setJourney(_ on: Bool) { director.setJourney(on: on) }
     func setPalette(_ palette: ScenePalette?) { director.setPalette(palette: palette) }
 
@@ -334,9 +341,11 @@ final class SceneFeed {
         let elapsed = last.map { t - $0 } ?? 0
         last = t
         let frame = director.frame(heard: heard, seconds: elapsed, comfort: comfort)
-        if frame.presetId != presetId {
-            let id = frame.presetId
-            Task { @MainActor in self.presetId = id }
+        if frame.presetId != latest {
+            latest = frame.presetId
+            Task { @MainActor in
+                if self.presetId != self.latest { self.presetId = self.latest }
+            }
         }
         return frame
     }
