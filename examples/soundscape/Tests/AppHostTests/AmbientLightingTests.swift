@@ -117,4 +117,17 @@ final class AmbientLightingTests: XCTestCase {
         controller.setEnergy(7)
         XCTAssertEqual(controller.energy, 1)
     }
+
+    func testIncreaseContrastEdgeSurvivesPause() {
+        let paused = LightingIntensity.drawn(
+            at: .ambient, strength: AmbientLightingController.pausedStrength,
+            reduceMotion: false, reduceTransparency: false, increaseContrast: true
+        )
+        XCTAssertGreaterThanOrEqual(paused.edgeOpacity, 0.8)
+        let ordinary = LightingIntensity.drawn(
+            at: .ambient, strength: AmbientLightingController.pausedStrength,
+            reduceMotion: false, reduceTransparency: false, increaseContrast: false
+        )
+        XCTAssertLessThan(ordinary.edgeOpacity, LightingIntensity.at(.ambient).edgeOpacity)
+    }
 }

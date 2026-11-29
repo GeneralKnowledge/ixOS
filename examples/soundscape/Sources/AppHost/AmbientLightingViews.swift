@@ -86,11 +86,13 @@ private struct AmbientGlass<S: InsettableShape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        let intensity = LightingIntensity.at(lighting.level).adapted(
+        let intensity = LightingIntensity.drawn(
+            at: lighting.level,
+            strength: strength,
             reduceMotion: reduceMotion,
             reduceTransparency: reduceTransparency,
             increaseContrast: contrast == .increased
-        ).scaled(by: strength)
+        )
         let layers = LightLayers(
             palette: lighting.palette.adapted(darkAppearance: colorScheme == .dark),
             intensity: intensity,
