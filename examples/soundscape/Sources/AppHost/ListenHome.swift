@@ -212,6 +212,9 @@ struct ListenHome: View {
 /// A wide card for the song to carry on with, drawn in its artwork's
 /// colours.
 private struct ContinueCard: View {
+    /// Which song the card shows (its track or queue id), for its change
+    /// and its colours.
+    let song: String
     let title: String
     let subtitle: String
     let artworkUrl: String?
@@ -225,6 +228,7 @@ private struct ContinueCard: View {
 
     /// The song in the player.
     init(player: TakePlayer, current: TakePlayer.Loaded, open: @escaping () -> Void) {
+        song = current.id
         title = current.song
         subtitle = current.artist ?? current.label
         artworkUrl = current.artworkUrl
@@ -237,6 +241,7 @@ private struct ContinueCard: View {
 
     /// The last song played, to start again.
     init(track: LibraryTrack, play: @escaping () -> Void) {
+        song = track.id
         title = track.title
         subtitle = track.artist
         artworkUrl = track.artworkUrl
@@ -248,9 +253,6 @@ private struct ContinueCard: View {
     }
 
     @Environment(\.dynamicTypeSize) private var typeSize
-
-    /// Which song the card shows, for its change and its colours.
-    private var song: String { "\(title)|\(artworkUrl ?? "")" }
 
     var body: some View {
         // At the accessibility sizes the words go under the artwork, so
