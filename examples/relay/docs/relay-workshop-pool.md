@@ -59,7 +59,10 @@ case of an administered network.
 
 P1 to P4 are proved **between the owner's own devices first**, as W1
 to W3 are: the laptop is the authority and a donor, the phone requests.
-Invited contributors come only at P5.
+Invited contributors come only at P5, and **P5 starts only once P1 to P4
+have passed their acceptance tests** (below), by the owner's decision,
+not because the earlier PRs merged. That keeps W8's spirit: evaluate
+before expanding.
 
 ## Two permissions, neither replacing the other
 
@@ -130,10 +133,15 @@ network_id        the authority's public key
 member_id         the member device's endpoint id
 display_name      for people; never used for a decision
 roles             any of: requester, donor
-issued_at, expires_at
+issued_at
 policy_version    the version in force when signed
 signature
 ```
+
+A membership has **no expiry of its own**: a member is active only
+while it holds at least one unexpired grant, so membership is kept alive
+by renewing grants and there is one expiry system, not two that could
+disagree. Suspending or revoking a member is a policy change (below).
 
 **Grant** (what a member may request or donate)
 
@@ -143,7 +151,8 @@ network_id
 subject_device_id
 capability        a Workshop capability name, e.g. file.inspect
 scope             request | donate, and its limits (largest input,
-                  longest run, workload class)
+                  longest run, workload class; for donate, the resource
+                  types it may offer)
 issued_at, expires_at
 policy_version
 signature
@@ -163,11 +172,20 @@ signature
 ### Verifying
 
 A device accepts a membership or grant only when all of these hold:
-it is signed by the pinned key; it names this device or the asker; it
-hasn't expired; its `policy_version` is not older than the newest
+it is signed by the pinned key; it names this device or the asker; a
+grant hasn't expired; its `policy_version` is not older than the newest
 policy this device has seen revoke that subject; and the subject isn't
 revoked in that policy. Anything else is refused, and the refusal says
 which check failed.
+
+**Clock rollback.** Expiry is only as good as the device's clock. Each
+device keeps the latest time it has trusted (the newest of its own
+clock readings saved at each check, and the `issued_at` of every signed
+record it has accepted), in `relay.db`. If its clock reads earlier than
+that, it doesn't trust the clock: every check that depends on time fails
+closed (grants are treated as expired, nothing new is accepted) until
+the clock is past the saved time again. An expired grant never becomes
+valid again because a clock moved backwards.
 
 ### Revocation and an offline authority
 
@@ -191,11 +209,38 @@ requester by hand doesn't scale, and trusting a stranger fully would
 give them far more than compute (messages, files, devices list).
 
 So the pool reuses the **group contact** pattern from groups: the
-authority introduces members to each other as **pool contacts**. A pool
-contact is reachable for Workshop items only, as a group contact is for
-group items only. It gets no messages, no files, no device list, no
-asks, no sites. It stops being reachable when the authority revokes it,
-when its membership expires, or when this device leaves the network.
+authority introduces members to each other as **pool contacts**, and a
+pool contact is reachable for Workshop only, as a group contact is for
+group items only. It stops being reachable when the authority revokes
+it, when its last grant expires, or when this device leaves the network.
+
+The restriction is a **protocol-level allowlist, deny by default**,
+enforced where each item is read on `relay/device/1` and
+`forge-relay/work/1` (the same place a group contact's `GROUP_ONLY`
+rights are enforced today), never only in the app:
+
+| Relay capability | Pool contact |
+|---|---|
+| Workshop task submission, cancel, retry | Allowed |
+| Workshop results | Allowed |
+| Catalog and task status on `forge-relay/work/1` | Allowed |
+| Task-scoped input artifacts | Allowed: only the blobs a task in flight names, fetched for that task, never saved to the received folder |
+| Ordinary messages and notes | Denied |
+| General file sharing | Denied |
+| Device discovery and the device list | Denied |
+| Asks (AI) and sites | Denied |
+| Group membership and group items | Denied |
+| Anything this build doesn't list | Denied |
+
+P1 has a test for every denied row: the item is refused before anything
+it carries is read.
+
+**The two relationships stay independent.** If a pool contact's device
+is also a trusted Relay device of this one (the same person, known
+both ways), each relationship keeps only its own rights: being a pool
+contact adds nothing to the Relay trust, and being trusted adds nothing
+to the pool. A local `work:` grant and a pool grant are checked
+separately, and a task names which one it runs under.
 
 ## Donations
 
@@ -212,9 +257,15 @@ and enforced there.
 | maximum allocation | The most one task may use, and the most all tasks may use together |
 | availability | When it accepts work: always, or daily windows in the donor's time zone |
 | workloads | The workload classes it accepts (a subset of what the network approves) |
-| approval | Each task (default) or automatic, per workload class |
+| approval | Each task. Automatic approval is not offered for pool tasks through P5 (below) |
 | expires_at | When the person must renew it |
 | status | Active, Paused, Withdrawn, Expired |
+
+An offer needs network authorisation too: the donor must hold an
+unexpired **donate** grant for the capability, resource types and
+workload class it offers. A signed offer alone authorises nothing; the
+authority won't register it, and other members won't send to it,
+without that grant.
 
 The donor tells the authority **what it offers**, signed with its own
 device key, so the authority can match and account. The authority can't
@@ -225,9 +276,17 @@ The donor's controls, always within reach and never behind the
 authority:
 
 - **Pause**: no new tasks. Tasks already accepted carry on.
-- **Withdraw**: no new tasks, waiting tasks cancelled, and the person
-  chooses whether the running task finishes or stops now.
-- **Stop this task**: one running task, now.
+- **Withdraw**, with one of two choices the person makes there and then:
+  - **Stop now**: no new tasks, waiting tasks Cancelled (worker), and the
+    running task stopped at once (Cancelled (worker)).
+  - **Finish current task**: no new tasks, waiting tasks Cancelled
+    (worker), and the running task allowed to finish normally; the offer
+    becomes Withdrawn when it has.
+- **Stop this task**: always cancels that one running task, now.
+
+Whichever is chosen is journalled on each task it touches
+(`cancelled{cause: worker}` or `finished{cancelled}` with a note of the
+withdrawal and the choice), so the record says why.
 
 ### Its life
 
@@ -236,16 +295,17 @@ authority:
 | Offer | The donor's person turns donations on and sets the limits |
 | Register | The donor sends its signed offer to the authority, which records it |
 | Allocate | The requester picks a donor (manual first); the allocation is checked against network policy and the offer |
-| Authorise | The donor checks the requester's grant, the workload class, the task's limits against what's left of the offer, its availability window, and approval |
+| Authorise | The donor checks its own **donate** grant, the requester's **request** grant, the workload class, the task's limits against what's left of the offer, its availability window, and its person's approval |
 | Execute | The built-in worker runs under the offer's limits, and the donor measures what it uses |
 | Account | The donor records the result and an execution receipt; the requester acknowledges the result |
 | Withdraw | At any time, by the donor's person, with the cancellation rules of W0 |
 
 A paused or withdrawn donor gets no new work: the authority stops
 matching it, and the donor refuses a submission even if one arrives.
-Pausing never touches a task already accepted. Withdrawing during a run
-ends that task **Cancelled (worker)** through `finished{cancelled}`, its
-result is queued, and it is never retried by itself. A donor that just
+Pausing never touches a task already accepted. Withdrawing with **Stop
+now** ends the running task Cancelled (worker) through
+`finished{cancelled}`; with **Finish current task** it ends however it
+ends. Either way its result is queued, and nothing is retried by itself. A donor that just
 disappears is the W2 case it already handles: its running task is
 Interrupted at its next start, and the requester sees OutcomeUnknown
 until they meet again.
@@ -258,7 +318,7 @@ The donor enforces its offer itself; the authority only describes it.
 |---|---|
 | Execution | Built-in workers only |
 | CPU | Thread count passed to the worker; a CPU quota through a cgroup where the platform allows (Linux, a user systemd scope), and said plainly where it doesn't |
-| Memory | A hard limit through the same cgroup, or `RLIMIT_AS` for a child process; a task over it ends Failed (`TooLarge`) |
+| Memory | A hard limit through the same cgroup (`memory.max`), the preferred way. Where no cgroup is available, the fallback is `RLIMIT_AS` on a child process, which caps **virtual address space**, not physical memory: it is weaker (it can refuse a task that would fit, and doesn't count shared memory), and the app and receipt say which was used. A task over its limit ends Failed (`TooLarge`) |
 | GPU | One whole device, chosen by the donor, exclusive for the task; no fractional sharing. The worker sees only that device |
 | Files | Only the task's input artifacts, in its own scratch folder |
 | Network | None for the worker by default |
@@ -322,7 +382,7 @@ policy_version, grant_id
 Contribution events are **append-only**: a correction is a new event
 that names the one it corrects, never an edit.
 
-### Execution receipts, and what "verified" means
+### Execution receipts: reported, acknowledged, validated
 
 When a task ends, the donor signs an **execution receipt** with its
 device key: the task and attempt, the outcome, start and finish times,
@@ -331,11 +391,27 @@ the grant it ran under. The receipt travels with the result.
 
 When the result arrives, the requester signs a short
 **acknowledgement** of that receipt (it has the result, and the outcome
-matches). A contribution is **verified** only with both signatures.
-With the receipt alone it is "reported by the donor"; with neither it
-is not counted. The authority records both, but can't make a
-contribution verified on its own word, and a worker's self-reported
-success is never enough.
+matches what the receipt says).
+
+Three states, never mixed:
+
+| State | Meaning | Built |
+|---|---|---|
+| **Reported** | The donor signed the execution receipt: it claims it did the work and measured this much | P3 |
+| **Acknowledged** | The requester also signed: it received the result and agrees it matches the receipt | P3 |
+| **Validated** | The work passed an independent correctness check | Later |
+
+Acknowledged is **agreement about the receipt, not proof that the
+computation was right**: a faulty worker can return a wrong result that
+the requester acknowledges without being able to tell. Validation comes
+later and differs by workload: deterministic jobs (`file.inspect`) can
+be re-run or checked against known answers; AI inference has no simple
+check and is never called validated by default. Reports count a
+contribution as acknowledged only with both signatures, as reported
+with the donor's alone, and not at all with neither. The authority
+records all of them but can't raise a contribution's state on its own
+word, and a worker's self-reported success is never enough. Any future
+reputation is built on validated work, not acknowledged work.
 
 ### Measuring honestly
 
@@ -357,7 +433,8 @@ A contribution report on the donor, built from its own ledger:
 - capacity offered over the period;
 - measured compute consumed;
 - tasks accepted, completed, failed, cancelled;
-- recent activity: workload class, duration, outcome, verified or not.
+- recent activity: workload class, duration, outcome, and whether it
+  is reported, acknowledged or validated.
 
 Never task content: no file names beyond what the task already showed
 for approval, no inputs, no outputs. The authority's view is the same
@@ -367,9 +444,10 @@ shape across members.
 
 A task may go to a donor only when all hold:
 
-- the donor is an admitted member, not revoked or expired;
+- the donor is an admitted member, not revoked, holding an unexpired
+  **donate** grant for the capability, resources and workload class;
 - the donor has an active offer, inside its availability window;
-- the requester holds an unexpired grant for the capability;
+- the requester holds an unexpired **request** grant for the capability;
 - the donor accepts the task's workload class;
 - the task's requested resources fit within what the offer has left;
 - the network's policy permits the requester and the workload;
@@ -387,7 +465,18 @@ A donor runs a pool task as a Standard task (W0's `PrivacyProfile`):
 its person and its operating system can see the task's inputs and
 results. For the owner's own devices that is fine. For invited
 contributors, P5 accepts only workload classes whose content may be
-seen by the donor, and the app says so before a task is sent. Work that
+seen by the donor, and says so on both sides:
+
+- **Requester**, before sending: "The donor's device and its operator
+  can see this task's inputs and results. Don't send confidential
+  material."
+- **Donor**, on the approval screen of every incoming pool task: the
+  privacy profile (Standard), the requester (a pool member's display
+  name), the workload class, the resources asked for, and "Task content
+  is visible to you".
+
+Encrypted transport doesn't make computing confidential, and nothing
+says it does. Work that
 the donor must not see waits for the confidential-compute track (C0, its own
 specification in PR #508), which
 this specification doesn't change.
@@ -399,7 +488,12 @@ this specification doesn't change.
 | A device that isn't a member submits work | Refused before any input is fetched |
 | A member has a grant but the donor has no offer | No allocation; the submission is refused |
 | The donor pauses | No new allocations; the running task carries on |
-| The donor withdraws during a run | The task ends Cancelled (worker), never retried by itself |
+| The donor withdraws with Stop now during a run | The running task ends Cancelled (worker); waiting tasks Cancelled; never retried by itself |
+| The donor withdraws with Finish current task | No new or waiting tasks run; the running task completes normally; then the offer is Withdrawn |
+| A donor without a donate grant offers capacity | The offer isn't registered, and submissions to it are refused |
+| A pool contact sends a message, a file, an ask, a device-list ask, a site request or a group item | Each refused at the protocol before anything it carries is read |
+| A pool contact is also a trusted device | Neither relationship gains rights from the other |
+| The device's clock is moved back past a grant's expiry | The grant stays expired; time-dependent checks fail closed |
 | The authority revokes a member | New work from it refused once the policy arrives, and at the latest when its grant expires |
 | The requester disconnects | The donor keeps the task's state; the result waits in the outbox |
 | The donor crashes | The task is Interrupted at its next start, never rerun |
@@ -407,7 +501,7 @@ this specification doesn't change.
 | A task asks for more than the offer allows | Refused on arrival; a running task over its memory limit is stopped |
 | A task fails halfway | The measured use and the failure are recorded; nothing counts as delivered |
 | The authority goes offline | Existing grants work until they expire; local limits still hold; no new grants |
-| An execution receipt or acknowledgement is missing | The contribution isn't reported as verified |
+| An execution receipt or acknowledgement is missing | The contribution isn't reported as acknowledged |
 
 ## Decisions locked for the first implementation
 
@@ -417,26 +511,56 @@ this specification doesn't change.
 | Network | Private, invitation only |
 | Donations | Voluntary, no credits |
 | Who | The owner's own devices first, then invited contributors (P5) |
-| Approval | Each task, by default |
+| Approval | Each task. No automatic approval for pool tasks through P5 |
 | Scheduling | Manual device choice |
 | Execution | Built-in workers only |
-| Accounting | Measured use and signed execution receipts |
+| Accounting | Measured use; reported and acknowledged receipts (validated later) |
+| Authority key | Made on the laptop, encrypted offline backup, documented recovery; loss of both = a new network |
+| Joining | A one-time, expiring word-code invitation bound to the joining device's public key |
+| Grant lifetime | 7 days, renewed while the member stays admitted |
 | GPU | One whole device per task |
-| Withdrawal | The donor can stop new work and revoke consent at any time |
+| Withdrawal | The donor can stop new work at any time: Stop now or Finish current task |
 | Anonymity | Not a goal for the first test |
+
+## The authority key
+
+- The Ed25519 key is generated on the laptop (the authority device), and
+  its secret key is kept in a file readable only by the user Relay runs
+  as (mode 0600), outside the Relay data that is backed up or synced.
+- An **encrypted offline backup** is made when the network is created,
+  with a passphrase the owner keeps, and the owner keeps the backup off
+  the laptop (a USB key, printed). Restoring from it is an explicit
+  procedure documented in P1, never automatic.
+- The secret key is never put in ordinary Relay backups, never sent to
+  a member, never synced.
+- Losing both the key and its backup is losing that network's identity:
+  the owner creates a new network and members join again. No other
+  recovery is invented. Key rotation is a later specification.
+
+## Joining
+
+A word code is the invitation, never the member's identity, and grants
+nothing by itself:
+
+1. The authority creates a **one-time invitation**: a word code, as
+   pairing has today, that expires after a short time (15 minutes to
+   start).
+2. The joining device uses its own existing Relay key pair (its iroh
+   endpoint key); nothing new is generated for it, and nothing secret
+   leaves it.
+3. During enrolment the invitation is **bound to that device's public
+   key**: the authority signs a membership for exactly that endpoint id.
+4. The invitation is then used up: a second use, or a use after it
+   expires, is refused.
+5. Grants come separately, from the authority, as policy allows. The
+   code itself grants no compute.
 
 ## What W0.5 leaves open
 
-- **Where the authority key lives** and how it's backed up. The laptop
-  is headless; losing the key means a new network. A backup the owner
-  keeps offline is the likely answer, decided at P1.
-- **How a contributor joins.** A word code from the authority (as
-  pairing works today) is the likely first step; an invite link later.
-- **Grant lifetime.** 7 days is a starting value, to be tuned once
-  revocation is tested.
 - **Whether a donor sees who asked.** The first test shows the
   requester's display name to the donor's person for approval; a
   pseudonymous mode is a later stage.
-- **Automatic approval for pool tasks.** Allowed per workload class in
-  the offer, but whether P5 permits it at all is the owner's call when
-  P5 starts.
+- **Automatic approval for narrow workload classes**, after P5, once
+  real use and security testing justify it. It's off until then.
+- **Validation** of results, workload by workload, before any
+  reputation is built on the ledger.
