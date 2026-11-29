@@ -46,13 +46,15 @@ reachable for Workshop items only, nothing else.
 
 1. On the laptop: `relay pool create`, then `relay pool backup FILE`
    (P1 part 1, done).
-2. `relay pool invite` prints a one-time word code (15 minutes).
-3. On the contributor: `relay pool join CODE`. Its own Relay key is
-   bound into a membership signed for exactly that device; the code is
-   used up.
+2. `relay pool invite Contributor donate` prints a one-time four-word
+   code and the laptop's device id (15 minutes; `relay listen` keeps
+   running on the laptop to answer).
+3. On the contributor: `relay pool join <laptop-device-id> CODE [--to
+   host:port]`. Its own Relay key is bound into a membership signed for
+   exactly that device; the code is used up. (Built in PR 1.)
 4. On the laptop: `relay pool grant contributor file.inspect donate`
    and `relay pool grant laptop file.inspect request`. Records reach
-   members through the outbox.
+   members through the outbox (`relay pool sync` sends them again).
 5. On the contributor: `relay pool donate --cpu 5% --memory 256MB`
    (the offer, signed by the contributor). It refuses if this computer
    can't enforce those limits (below).

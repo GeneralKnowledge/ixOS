@@ -164,6 +164,15 @@ pub(crate) enum DeviceMsg {
         name: String,
         size: u64,
     },
+    /// Compute pool records (docs/relay-workshop-pool.md), each as its
+    /// authority signed it. Taken only for the pool this device pinned,
+    /// and only those whose signature checks; answered `Done`.
+    PoolRecords { records: Vec<serde_bytes::ByteBuf> },
+    /// Instead of an item: joining a compute pool with a one-time
+    /// invitation. `invite` names it; `proof` shows the code was known and
+    /// binds it to the sender's endpoint id. Answered with the network's
+    /// `PoolRecords` (its policy and the new membership), or `Refused`.
+    PoolJoin { invite: [u8; 16], proof: [u8; 32] },
 }
 
 impl DeviceMsg {
@@ -280,6 +289,25 @@ pub(crate) trait DeviceInbound: Send + Sync + 'static {
     fn note(&self, from: &str, id: [u8; 16], text: String) -> Result<(), RelayError>;
     /// A group item arrived (N7); returns when it is saved, or why it
     /// isn't taken.
+    /// Compute pool records arrived; returns when they are saved, or why
+    /// they aren't taken.
+    fn pool_records(&self, _from: &str, _records: Vec<Vec<u8>>) -> Result<(), RelayError> {
+        Err(RelayError::Declined {
+            reason: "This device isn't in a compute pool".into(),
+        })
+    }
+    /// A device asks to join with an invitation: the records to give it,
+    /// or why not.
+    fn pool_join(
+        &self,
+        _from: &str,
+        _invite: [u8; 16],
+        _proof: [u8; 32],
+    ) -> Result<Vec<Vec<u8>>, RelayError> {
+        Err(RelayError::Declined {
+            reason: "This device has no open invitation".into(),
+        })
+    }
     fn group(&self, _from: &str, _item: crate::group::GroupItem) -> Result<(), RelayError> {
         Err(RelayError::Declined {
             reason: "This device doesn't take group chats".into(),
@@ -334,6 +362,7 @@ impl DeviceInbound for TrustsAll {
             may_ask: true,
             sees_devices: true,
             group_only: false,
+            pool_only: false,
         })
     }
     fn my_name(&self) -> String {
@@ -430,6 +459,11 @@ pub(crate) struct Rights {
     /// Not paired here: a member of one of this device's groups, introduced
     /// by its admin, that may send group items and nothing else.
     pub group_only: bool,
+    /// Not paired here: a compute pool contact (a member in standing, the
+    /// pool's authority, or a device holding an open invitation), that may
+    /// send pool items and nothing else (W0.5, How members reach each
+    /// other: deny by default).
+    pub pool_only: bool,
 }
 
 impl Rights {
@@ -438,6 +472,14 @@ impl Rights {
         may_ask: false,
         sees_devices: false,
         group_only: true,
+        pool_only: false,
+    };
+    pub const POOL_ONLY: Rights = Rights {
+        receives_from: false,
+        may_ask: false,
+        sees_devices: false,
+        group_only: false,
+        pool_only: true,
     };
 }
 
@@ -679,6 +721,49 @@ impl DeviceHandler {
                 | DeviceMsg::GroupLeave { .. }
                 | DeviceMsg::GroupFile { .. }
         );
+        let is_pool = matches!(
+            item,
+            DeviceMsg::PoolRecords { .. } | DeviceMsg::PoolJoin { .. }
+        );
+        if rights.pool_only && !is_pool {
+            let reason = "This device takes only compute pool items from yours".into();
+            say(&mut send, &DeviceMsg::Refused { reason }).await?;
+            send.finish().ok();
+            return Ok(());
+        }
+        if is_pool && (rights.pool_only || rights.receives_from) {
+            let host = Arc::clone(&self.host);
+            let from = them.to_string();
+            let reply = tokio::task::spawn_blocking(move || match item {
+                DeviceMsg::PoolRecords { records } => {
+                    let records = records.into_iter().map(|b| b.into_vec()).collect();
+                    match host.pool_records(&from, records) {
+                        Ok(()) => DeviceMsg::Done,
+                        Err(err) => DeviceMsg::Refused {
+                            reason: err.saved_reason(),
+                        },
+                    }
+                }
+                DeviceMsg::PoolJoin { invite, proof } => match host.pool_join(&from, invite, proof)
+                {
+                    Ok(records) => DeviceMsg::PoolRecords {
+                        records: records
+                            .into_iter()
+                            .map(serde_bytes::ByteBuf::from)
+                            .collect(),
+                    },
+                    Err(err) => DeviceMsg::Refused {
+                        reason: err.saved_reason(),
+                    },
+                },
+                _ => unreachable!("only pool items get here"),
+            })
+            .await
+            .map_err(connection)?;
+            say(&mut send, &reply).await?;
+            send.finish().ok();
+            return Ok(());
+        }
         if rights.group_only && !is_group {
             let reason = "This device takes only group messages from yours".into();
             say(&mut send, &DeviceMsg::Refused { reason }).await?;
@@ -1153,6 +1238,8 @@ pub(crate) enum Outgoing {
     Message(crate::device_chat::PeerMessage),
     /// A group item (N7), answered Done or Refused.
     Group(DeviceMsg),
+    /// Compute pool records, answered Done or Refused.
+    Pool(DeviceMsg),
     /// Files and folders as one item, already in the blob store (the
     /// outbox keeps them there).
     Stored(crate::code_send::Offer),
@@ -1271,6 +1358,40 @@ pub(crate) async fn ask_status(
     conn.close(0u32.into(), b"bye");
     result
 }
+
+/// Joins a compute pool through the device at `to` with an invitation:
+/// the records it answers with (the policy and this device's membership).
+pub(crate) async fn join_pool(
+    node: &Node,
+    to: EndpointAddr,
+    my_name: String,
+    invite: [u8; 16],
+    proof: [u8; 32],
+) -> Result<Vec<Vec<u8>>, RelayError> {
+    let conn = connect(node, to).await?;
+    let result = async {
+        let (mut send, mut recv) = hello(node, &conn, my_name).await?;
+        say(&mut send, &DeviceMsg::PoolJoin { invite, proof }).await?;
+        let answer = hear(&mut recv, STEP).await;
+        send.finish().ok();
+        match answer? {
+            DeviceMsg::PoolRecords { records } => Ok(records
+                .into_iter()
+                .take(MOST_POOL_RECORDS)
+                .map(|b| b.into_vec())
+                .collect()),
+            DeviceMsg::Refused { reason } => Err(RelayError::Declined { reason }),
+            _ => Err(connection("unexpected answer")),
+        }
+    }
+    .await;
+    let result = not_trusted(&conn, result);
+    conn.close(0u32.into(), b"bye");
+    result
+}
+
+/// The most records read from one answer.
+pub(crate) const MOST_POOL_RECORDS: usize = 1024;
 
 /// The most devices read from one introducer's list.
 const MOST_LISTED: usize = 256;
@@ -1533,7 +1654,7 @@ async fn exchange(
             say(&mut send, &msg).await?;
             hear(&mut recv, STEP).await?
         }
-        Outgoing::Group(msg) => {
+        Outgoing::Group(msg) | Outgoing::Pool(msg) => {
             say(&mut send, &msg).await?;
             hear(&mut recv, STEP).await?
         }
@@ -1895,6 +2016,153 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(hear(&mut recv, STEP).await.unwrap(), DeviceMsg::Done);
+            conn.close(0u32.into(), b"bye");
+            sender.shutdown().await;
+            listener.shutdown().await;
+        });
+    }
+
+    /// A compute pool contact (W0.5: deny by default): pool items are
+    /// taken, every other kind is refused before it is read.
+    struct PoolOnly;
+
+    impl DeviceInbound for PoolOnly {
+        fn rights(&self, _: &str) -> Option<Rights> {
+            Some(Rights::POOL_ONLY)
+        }
+        fn my_name(&self) -> String {
+            TrustsAll.my_name()
+        }
+        fn status(&self, _: &str) -> StatusReport {
+            panic!("a pool contact was told this device's status")
+        }
+        fn reached(&self, _: &str) {}
+        fn folder(&self) -> PathBuf {
+            PathBuf::from("/nonexistent")
+        }
+        fn received_before(&self, _: &str, _: &[u8; 16]) -> bool {
+            false
+        }
+        fn pool_records(&self, _: &str, _: Vec<Vec<u8>>) -> Result<(), RelayError> {
+            Ok(())
+        }
+        fn group(&self, _: &str, _: crate::group::GroupItem) -> Result<(), RelayError> {
+            panic!("a group item from a pool contact was taken")
+        }
+        fn note(&self, _: &str, _: [u8; 16], _: String) -> Result<(), RelayError> {
+            panic!("a note from a pool contact was taken")
+        }
+        fn message(&self, _: &str, _: crate::device_chat::PeerMessage) -> Result<(), RelayError> {
+            panic!("a message from a pool contact was taken")
+        }
+        fn begin_file(&self, _: &str, _: &str, _: u64) -> Result<u64, RelayError> {
+            panic!("a file from a pool contact was taken")
+        }
+        fn progress(&self, _: u64, _: u64) {}
+        fn finish_file(
+            &self,
+            _: u64,
+            _: &str,
+            _: [u8; 16],
+            _: [u8; 32],
+            _: Result<String, String>,
+        ) {
+        }
+    }
+
+    #[test]
+    fn a_pool_contact_sends_pool_items_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::code::TOKIO.block_on(async {
+            let listener = test_node(dir.path(), "listener", Arc::new(PoolOnly)).await;
+            let sender = test_node(dir.path(), "sender", Arc::new(NoDevices)).await;
+            // Every kind a device can send, but the pool's.
+            for item in [
+                DeviceMsg::Note {
+                    id: [1; 16],
+                    text: "hi".into(),
+                },
+                DeviceMsg::File {
+                    id: [2; 16],
+                    hash: [3; 32],
+                    collection: false,
+                    name: "a.txt".into(),
+                    size: 1,
+                },
+                DeviceMsg::Message {
+                    id: "m".into(),
+                    body: "hi".into(),
+                    reply_to: None,
+                },
+                DeviceMsg::StatusAsk,
+                DeviceMsg::DevicesAsk,
+                DeviceMsg::Ask {
+                    request: ChatRequest::new("", "hi", 8),
+                },
+                DeviceMsg::GroupMessage {
+                    group: [7; 16],
+                    id: "m".into(),
+                    body: "hi".into(),
+                    reply_to: None,
+                },
+                DeviceMsg::GroupUpdate {
+                    group: [7; 16],
+                    version: 1,
+                    name: "g".into(),
+                    admin: "a".into(),
+                    members: Vec::new(),
+                },
+                DeviceMsg::GroupLeave { group: [7; 16] },
+                DeviceMsg::GroupFile {
+                    group: [7; 16],
+                    id: "m".into(),
+                    hash: [3; 32],
+                    collection: false,
+                    name: "a.txt".into(),
+                    size: 1,
+                },
+            ] {
+                let conn = connect(&sender, listener.endpoint.addr()).await.unwrap();
+                let (mut send, mut recv) = hello(&sender, &conn, "sender".into()).await.unwrap();
+                say(&mut send, &item).await.unwrap();
+                assert!(
+                    matches!(
+                        hear(&mut recv, STEP).await.unwrap(),
+                        DeviceMsg::Refused { .. }
+                    ),
+                    "{item:?}"
+                );
+                conn.close(0u32.into(), b"bye");
+            }
+            // Its own items are taken.
+            let conn = connect(&sender, listener.endpoint.addr()).await.unwrap();
+            let (mut send, mut recv) = hello(&sender, &conn, "sender".into()).await.unwrap();
+            say(
+                &mut send,
+                &DeviceMsg::PoolRecords {
+                    records: Vec::new(),
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(hear(&mut recv, STEP).await.unwrap(), DeviceMsg::Done);
+            conn.close(0u32.into(), b"bye");
+            // A join with no invitation open: refused, by the host's default.
+            let conn = connect(&sender, listener.endpoint.addr()).await.unwrap();
+            let (mut send, mut recv) = hello(&sender, &conn, "sender".into()).await.unwrap();
+            say(
+                &mut send,
+                &DeviceMsg::PoolJoin {
+                    invite: [1; 16],
+                    proof: [2; 32],
+                },
+            )
+            .await
+            .unwrap();
+            assert!(matches!(
+                hear(&mut recv, STEP).await.unwrap(),
+                DeviceMsg::Refused { .. }
+            ));
             conn.close(0u32.into(), b"bye");
             sender.shutdown().await;
             listener.shutdown().await;

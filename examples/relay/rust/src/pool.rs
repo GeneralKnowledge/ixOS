@@ -273,6 +273,10 @@ pub enum PoolError {
          nothing time-dependent is trusted until the pool is restored"
     )]
     ClockStateLost,
+    #[error("no open invitation matches that code (each works once, for 15 minutes)")]
+    NoInvitation,
+    #[error("refused: {0}")]
+    Refused(String),
     #[error("this device is already in a pool")]
     AlreadyInPool,
     #[error("{0} isn't a device id")]
@@ -721,7 +725,7 @@ impl Authority {
 const NETWORK_KEY: &str = "pool_network";
 const CLOCK_KEY: &str = "pool_clock_ms";
 
-fn meta(c: &Connection, key: &str) -> Result<Option<String>, PoolError> {
+pub(crate) fn meta(c: &Connection, key: &str) -> Result<Option<String>, PoolError> {
     Ok(
         c.query_row("SELECT value FROM meta WHERE key = ?1", params![key], |r| {
             r.get(0)
@@ -730,7 +734,7 @@ fn meta(c: &Connection, key: &str) -> Result<Option<String>, PoolError> {
     )
 }
 
-fn set_meta(c: &Connection, key: &str, value: &str) -> Result<(), PoolError> {
+pub(crate) fn set_meta(c: &Connection, key: &str, value: &str) -> Result<(), PoolError> {
     c.execute(
         "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
         params![key, value],
@@ -941,14 +945,14 @@ pub struct PoolView {
     pub members: Vec<MemberView>,
 }
 
-fn device_bytes(endpoint_id: &str) -> Result<[u8; 32], PoolError> {
+pub(crate) fn device_bytes(endpoint_id: &str) -> Result<[u8; 32], PoolError> {
     endpoint_id
         .parse::<PublicKey>()
         .map(|k| *k.as_bytes())
         .map_err(|_| PoolError::BadDevice(endpoint_id.to_string()))
 }
 
-fn unix_ms() -> i64 {
+pub(crate) fn unix_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
@@ -956,7 +960,7 @@ fn unix_ms() -> i64 {
 
 impl crate::RelayCore {
     /// Runs `work` in one transaction: an error rolls everything back.
-    fn pool_write<T>(
+    pub(crate) fn pool_write<T>(
         &self,
         work: impl FnOnce(&Connection) -> Result<T, PoolError>,
     ) -> Result<T, PoolError> {
@@ -976,7 +980,7 @@ impl crate::RelayCore {
     }
 
     /// The saved pool and this device's authority over it.
-    fn pool_authority(
+    pub(crate) fn pool_authority(
         &self,
         c: &Connection,
         keys: &std::path::Path,
