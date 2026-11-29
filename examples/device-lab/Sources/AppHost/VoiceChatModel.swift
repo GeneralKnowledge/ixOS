@@ -42,6 +42,8 @@ public struct BonsaiJobFailure: Error {
 public protocol BonsaiJobs: AnyObject {
     /// The harness's plan, as of the last `refresh()`.
     var plan: HarnessPlan? { get }
+    /// The Python Lab project that plan belongs to.
+    var planProject: String? { get }
     var isRunning: Bool { get }
     /// Why the last call failed, if it did.
     var error: String? { get }
@@ -111,6 +113,9 @@ public final class VoiceChatModel {
     @ObservationIgnored private let job = VoiceJob()
     /// The model Talk used before a job switched it to Apple's.
     @ObservationIgnored private var choiceBeforeJob: String?
+    /// Apple's model couldn't stand in while Bonsai works, so ordinary
+    /// turns wait until the job ends.
+    @ObservationIgnored private var quietWhileBonsaiWorks = false
     /// What Talk said about the job lately, for telling echo from you.
     @ObservationIgnored private var jobSaid = ""
     @ObservationIgnored private var chats: [String: VoiceChat] = [:]
@@ -289,7 +294,7 @@ public final class VoiceChatModel {
 
         let now = Date()
         if let changed = io.heardChangedAt, changed > lastSound { lastSound = changed }
-        if speaksUp, io.heard.isEmpty,
+        if speaksUp, !quietWhileBonsaiWorks, io.heard.isEmpty,
             chat.shouldSpeakUp(quietMs: Self.ms(now.timeIntervalSince(lastSound)))
         {
             do {
@@ -315,6 +320,8 @@ public final class VoiceChatModel {
         io.clearHeard()
         hearing = ""
         if handToBonsai(words) { return }
+        // One model at a time: no other model answers while Bonsai works.
+        if quietWhileBonsaiWorks, job.phase() != .idle { return }
         do {
             _ = try chat.send(heard: words, cutIn: decision == .cutIn)
             if decision == .cutIn { cutIns += 1 }
@@ -337,6 +344,7 @@ public final class VoiceChatModel {
     private func handToBonsai(_ words: String) -> Bool {
         guard let bonsai else { return false }
         bonsai.refresh()
+        job.openProject(project: bonsai.planProject)
         let action = job.hear(heard: words, plan: bonsai.plan, running: bonsai.isRunning)
         defer { jobPhase = job.phase() }
         switch action {
@@ -383,7 +391,10 @@ public final class VoiceChatModel {
         guard let bonsai else { return }
         if job.phase() != .idle {
             bonsai.refresh()
-            if jobPlan != bonsai.plan { jobPlan = bonsai.plan }
+            job.openProject(project: bonsai.planProject)
+            // Only the job's own plan: if the Bonsai screen has moved to
+            // another project, the card keeps the job's last plan.
+            if let plan = bonsai.plan, job.owns(plan: plan), jobPlan != plan { jobPlan = plan }
             for line in job.observe(plan: bonsai.plan) {
                 say(line)
             }
@@ -393,12 +404,27 @@ public final class VoiceChatModel {
             // Talk had.
             choiceBeforeJob = nil
             choose(before)
+        } else if quietWhileBonsaiWorks, !io.isSpeaking {
+            quietWhileBonsaiWorks = false
         }
     }
 
     /// One Bonsai at a time: while it works, Talk talks with Apple's model.
+    /// Where Apple's model can't answer, Talk stays quiet instead: the job
+    /// card shows progress, and stop, answers and "how's it going" still
+    /// work by voice.
     private func talkWithAppleWhileBonsaiWorks() {
-        guard choiceID != Self.appleID, choices.contains(where: { $0.id == Self.appleID }) else {
+        guard choiceID != Self.appleID else { return }
+        guard let apple = choices.first(where: { $0.id == Self.appleID }) else {
+            quietWhileBonsaiWorks = true
+            return
+        }
+        let chat = chats[Self.appleID] ?? VoiceChat(model: apple.make())
+        chats[Self.appleID] = chat
+        _ = chat.refreshModel()
+        guard chat.snapshot().model.available else {
+            quietWhileBonsaiWorks = true
+            say("Apple's model isn't available here, so I'll stay quiet while Bonsai works.")
             return
         }
         choiceBeforeJob = choiceID

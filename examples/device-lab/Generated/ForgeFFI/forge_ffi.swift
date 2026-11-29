@@ -7459,6 +7459,18 @@ public protocol VoiceJobProtocol: AnyObject, Sendable {
      */
     func observe(plan: HarnessPlan?)  -> [String]
     
+    /**
+     * The project the Bonsai screen has open, before each `hear` and
+     * `observe`, so a plan from another project is never taken for the
+     * job's.
+     */
+    func openProject(project: String?) 
+    
+    /**
+     * Whether `plan` is this job's own, so the screen shows only that one.
+     */
+    func owns(plan: HarnessPlan)  -> Bool
+    
     func phase()  -> VoiceJobPhase
     
     /**
@@ -7578,6 +7590,33 @@ open func observe(plan: HarnessPlan?) -> [String]  {
     uniffi_forge_ffi_fn_method_voicejob_observe(
             self.uniffiCloneHandle(),
         FfiConverterOptionTypeHarnessPlan.lower(plan),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The project the Bonsai screen has open, before each `hear` and
+     * `observe`, so a plan from another project is never taken for the
+     * job's.
+     */
+open func openProject(project: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicejob_open_project(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(project),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Whether `plan` is this job's own, so the screen shows only that one.
+     */
+open func owns(plan: HarnessPlan) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_voicejob_owns(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeHarnessPlan_lower(plan),uniffiCallStatus
     )
 })
 }
@@ -21359,6 +21398,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_method_voicejob_observe() != 20284) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicejob_open_project() != 64676) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_voicejob_owns() != 57335) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_method_voicejob_phase() != 44320) {

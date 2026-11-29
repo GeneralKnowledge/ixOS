@@ -1593,6 +1593,16 @@ RustBuffer uniffi_forge_ffi_fn_method_voicejob_hear(uint64_t ptr, RustBuffer hea
 RustBuffer uniffi_forge_ffi_fn_method_voicejob_observe(uint64_t ptr, RustBuffer plan, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OPEN_PROJECT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OPEN_PROJECT
+void uniffi_forge_ffi_fn_method_voicejob_open_project(uint64_t ptr, RustBuffer project, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OWNS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OWNS
+int8_t uniffi_forge_ffi_fn_method_voicejob_owns(uint64_t ptr, RustBuffer plan, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_PHASE
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_PHASE
 RustBuffer uniffi_forge_ffi_fn_method_voicejob_phase(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -3220,6 +3230,18 @@ uint16_t uniffi_forge_ffi_checksum_method_voicejob_hear(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OBSERVE
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OBSERVE
 uint16_t uniffi_forge_ffi_checksum_method_voicejob_observe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OPEN_PROJECT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OPEN_PROJECT
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_open_project(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OWNS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OWNS
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_owns(void
     
 );
 #endif

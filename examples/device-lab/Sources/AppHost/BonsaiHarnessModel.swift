@@ -375,6 +375,7 @@ extension PlanState {
 /// rust/src/voice_harness.rs, which owns the rules).
 extension BonsaiHarnessModel: BonsaiJobs {
     public var plan: HarnessPlan? { snapshot?.plan }
+    public var planProject: String? { snapshot?.project }
 
     public func startVoiceJob(
         request: String, project name: String

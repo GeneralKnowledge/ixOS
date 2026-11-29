@@ -70,6 +70,8 @@ struct JobState {
     request: Option<String>,
     /// The Python Lab project the job runs in.
     project: Option<String>,
+    /// The project the Bonsai screen has open now, as Swift last said.
+    open_project: Option<String>,
 }
 
 impl JobState {
@@ -77,6 +79,13 @@ impl JobState {
     /// drops or answers its own plan: if the Bonsai screen moves to another
     /// project, that project's plan is left alone.
     fn owns(&self, plan: &HarnessPlan) -> bool {
+        // Another project open on the Bonsai screen: its plan isn't the
+        // job's, even with the same request.
+        if let (Some(open), Some(project)) = (&self.open_project, &self.project) {
+            if open != project {
+                return false;
+            }
+        }
         match (&self.seen.plan, &self.request) {
             (Some(id), _) => *id == plan.id,
             (None, Some(request)) => plan.request.trim().eq_ignore_ascii_case(request.trim()),
@@ -137,6 +146,18 @@ impl VoiceJob {
     /// Forget the job (the harness couldn't start it).
     pub fn reset(&self) {
         *lock(&self.state) = JobState::default();
+    }
+
+    /// The project the Bonsai screen has open, before each `hear` and
+    /// `observe`, so a plan from another project is never taken for the
+    /// job's.
+    pub fn open_project(&self, project: Option<String>) {
+        lock(&self.state).open_project = project;
+    }
+
+    /// Whether `plan` is this job's own, so the screen shows only that one.
+    pub fn owns(&self, plan: HarnessPlan) -> bool {
+        lock(&self.state).owns(&plan)
     }
 
     /// The project the job actually runs in, when Swift had to pick
@@ -1060,6 +1081,29 @@ mod tests {
         assert_eq!(job.observe(Some(ready.clone())).len(), 1);
         other.request = "write a prime checker".into();
         assert!(job.observe(Some(other.clone())).is_empty());
+        assert!(matches!(
+            job.hear("go ahead".into(), Some(ready), false),
+            VoiceJobAction::Approve { .. }
+        ));
+    }
+
+    #[test]
+    fn another_project_with_the_same_request_is_not_the_job() {
+        let job = working();
+        job.open_project(Some("prime-checker-old".into()));
+        let ready = plan(
+            PlanState::AwaitingApproval,
+            two_tasks(TaskStatus::Ready, TaskStatus::Ready),
+        );
+        // Same request, but before Talk has seen its own plan the screen
+        // moved to another project: not adopted, not approved.
+        assert!(job.observe(Some(ready.clone())).is_empty());
+        assert!(matches!(
+            job.hear("go ahead".into(), Some(ready.clone()), false),
+            VoiceJobAction::Say { .. }
+        ));
+        job.open_project(Some("prime-checker".into()));
+        assert_eq!(job.observe(Some(ready.clone())).len(), 1);
         assert!(matches!(
             job.hear("go ahead".into(), Some(ready), false),
             VoiceJobAction::Approve { .. }

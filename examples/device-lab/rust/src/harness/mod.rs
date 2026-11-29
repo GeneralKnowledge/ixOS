@@ -730,12 +730,18 @@ impl BonsaiHarness {
     /// instruction; the task ends Stopped.
     pub fn stop(&self) {
         self.shared.stop.store(true, Ordering::SeqCst);
-        let state = lock(&self.shared.state);
+        let mut state = lock(&self.shared.state);
         if let Some(out) = &state.out {
             out.stop();
         }
         if let Some(environment) = &state.environment {
             environment.interrupt();
+        }
+        if !state.running {
+            // Nothing is running to notice the flag: a plan waiting for
+            // approval or an answer is ended here, as a running one ends
+            // at its next step.
+            stop_waiting_plan(&mut state);
         }
     }
 
@@ -2168,5 +2174,29 @@ impl Run {
                 }
             }
         }
+    }
+}
+
+/// Ends a plan waiting for approval or an answer when stop is pressed and
+/// no task is running to notice the flag.
+fn stop_waiting_plan(state: &mut State) {
+    let Some(view) = plan::current(&state.entries).and_then(PlanView::read) else {
+        return;
+    };
+    if !matches!(view.state, PlanState::AwaitingApproval | PlanState::Blocked) {
+        return;
+    }
+    let Some(root) = state.root.clone() else {
+        return;
+    };
+    let entry = Entry::PlanStatus {
+        plan: view.id,
+        status: PlanState::Stopped,
+        reason: Some("Stopped.".into()),
+        at_ms: now_ms(),
+    };
+    match Journal::open(&root).and_then(|mut journal| journal.append(&entry)) {
+        Ok(()) => state.entries.push(entry),
+        Err(err) => logging::warn!(target: "harness", "could not write the stop: {err}"),
     }
 }
