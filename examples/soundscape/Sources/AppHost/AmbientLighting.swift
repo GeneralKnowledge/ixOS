@@ -2,10 +2,11 @@
 // the Lighting Lab draws (LightingLab.swift). Foundation only, so the rules
 // are tested on Linux; SwiftUI draws them.
 //
-// A prototype in Soundscape first (docs/ambient-lighting.md). It moves to
-// ForgeUI only after it holds up on the phone and a second app uses it.
+// In Soundscape first (docs/ambient-lighting.md). It moves to ForgeUI only
+// after it holds up on real Soundscape screens and a second app needs it.
 
 import Foundation
+import Observation
 
 /// The five ways light falls on a glass surface. They share one palette and
 /// one intensity, so a surface never animates its own colours.
@@ -89,6 +90,19 @@ public struct LightingIntensity: Equatable, Sendable {
                               iridescenceOpacity: 0.26, reflectionOpacity: 0.28, tintOpacity: 0.16,
                               animated: true, cycleSeconds: 14)
         }
+    }
+
+    /// This intensity with every light's opacity scaled by `strength`
+    /// (the controller's: dimmer while paused), never past fully opaque.
+    public func scaled(by strength: Double) -> LightingIntensity {
+        var scaled = self
+        func scale(_ value: Double) -> Double { min(max(value * strength, 0), 1) }
+        scaled.edgeOpacity = scale(edgeOpacity)
+        scaled.glowOpacity = scale(glowOpacity)
+        scaled.iridescenceOpacity = scale(iridescenceOpacity)
+        scaled.reflectionOpacity = scale(reflectionOpacity)
+        scaled.tintOpacity = scale(tintOpacity)
+        return scaled
     }
 
     /// This intensity under the person's accessibility settings: no moving
@@ -266,6 +280,56 @@ extension PaletteColor {
             if hue < 0 { hue += 1 }
         }
         return (hue, maxC == 0 ? 0 : delta / maxC, maxC)
+    }
+}
+
+/// The one place a screen's light is decided. Soundscape keeps one, set by
+/// what is playing, and puts it in the environment; lit surfaces only read
+/// it, so a card's edge and a button's glow change colour together and no
+/// surface samples artwork or sound itself.
+@MainActor @Observable
+public final class AmbientLightingController {
+    /// The light now: the playing song's, or the theme's neutral light.
+    public private(set) var palette: LightingPalette = .neutral
+    public private(set) var isPlaying = false
+    /// How loud the music is, 0 to 1, once an audio analyser reports it;
+    /// 0 until then, which leaves the light as it is.
+    public private(set) var energy: Double = 0
+
+    /// Light is this much dimmer while nothing plays.
+    // swift-only: a drawing choice.
+    public static let pausedStrength = 0.7
+    /// At most this much stronger at full energy, and only from Level 2:
+    /// Level 1 never reacts to sound.
+    public static let energyBoost = 0.25
+
+    public init() {}
+
+    /// The light of the song now playing, from its artwork's pixels (as
+    /// `LightingPalette.from(rgba:)` reads them), or its stand-in's when it
+    /// has none.
+    public func show(pixels: [UInt8]?, title: String) {
+        palette = pixels.flatMap(LightingPalette.from(rgba:)) ?? .standIn(title: title)
+    }
+
+    /// Nothing playing: back to the theme's light.
+    public func clear() {
+        palette = .neutral
+    }
+
+    public func setPlaying(_ playing: Bool) {
+        isPlaying = playing
+    }
+
+    public func setEnergy(_ value: Double) {
+        energy = min(max(value, 0), 1)
+    }
+
+    /// How strongly light shows at `level` now.
+    public func strength(at level: LightingLevel) -> Double {
+        let base = isPlaying ? 1 : Self.pausedStrength
+        guard level >= .interactive else { return base }
+        return base * (1 + Self.energyBoost * energy)
     }
 }
 

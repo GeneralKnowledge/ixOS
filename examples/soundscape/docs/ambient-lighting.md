@@ -151,7 +151,36 @@ they move into ForgeUI next to `forgeGlass`. The artwork and audio inputs stay i
 controller its own light (a contact's colour, a connection state) without importing anything from Soundscape's music
 engine.
 
+## On Soundscape's screens (L1)
+
+Reuben judged the lab on the phone on 29 November ("The lighting lab looks good") and asked for the reusable
+components next, with very faint light on Now Playing, the artwork, selected controls and cards, never on every
+element. Built:
+
+- `AmbientLightingController` (`AmbientLighting.swift`): one for the app, owned by `ListenView` and put in the
+  environment. It takes the playing song's artwork (the same 24-pixel thumbnail), its playing state, and energy
+  once an audio analyser reports it (0 until then). Light is 70% as strong while paused, and sound only ever
+  strengthens Level 2 and above.
+- `.ambientGlass(_:treatments:in:)` (native glass, lit) and `.ambientLight(_:treatments:in:)` (light around a
+  surface that has its own) read the controller (`AmbientLightingViews.swift`). Everyday surfaces wear the edge and
+  glow only (`AmbientLighting.everyday`); iridescence and moving reflections stay with the Experience.
+
+Where the light is:
+
+| Place | Light | Level |
+|---|---|---|
+| Mini-player | A fine edge in the song's light | 1 |
+| Listen's Now Playing card (while playing) | Edge and a faint glow | 1 |
+| Now Playing's artwork | The cover's colour glowing faintly behind it | 1 |
+| Now Playing's Like, Dislike and Save Station (when on) | Edge and glow round the button | 2 |
+| Now Playing's transport (while pressed) | The pressed disc in the song's glow colour | 2 |
+
+Everything else is unlit. Phone checks: the mini-player edge and the card light change colour with the song,
+easing rather than switching; paused is dimmer; turning on Like lights its button; none of it reads as an effect on
+first look.
+
 ## Not yet
 
-- No Soundscape screen uses the lighting yet: that follows Reuben's review of the lab.
-- The controller, `.ambientLightSource` and the audio-energy input are proposed, not built.
+- `.ambientLightSource`, `.illuminated` and a feed of audio energy into the controller (it waits for the shared
+  audio analyser).
+- ForgeUI: not until the light holds up on these screens and a second app (Relay) needs it.
