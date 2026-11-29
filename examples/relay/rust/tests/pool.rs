@@ -49,6 +49,11 @@ fn the_authority_admits_grants_and_changes_standing() {
         laptop.pool_grant(&phone, "file.inspect", Side::Request, "files"),
         Err(PoolError::NotMember)
     );
+    // A name too long is refused, not cut.
+    assert_eq!(
+        laptop.pool_admit(&phone, &"x".repeat(65), REQUEST),
+        Err(PoolError::NameTooLong { max: 64 })
+    );
     laptop.pool_admit(&phone, "Phone", REQUEST).unwrap();
     laptop
         .pool_grant(&phone, "file.inspect", Side::Request, "files")

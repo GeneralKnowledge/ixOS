@@ -39,6 +39,8 @@ pub const GRANT_LIFETIME_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// ahead a record may say it was issued, before time isn't trusted: the
 /// skew two honest clocks may have.
 pub const CLOCK_SLACK_MS: i64 = 5 * 60 * 1000;
+/// The longest member name the authority signs.
+pub const MAX_NAME_CHARS: usize = 64;
 /// What every signature here starts with.
 const SIGNED_AS: &[u8] = b"relay/pool/1 ";
 
@@ -260,6 +262,8 @@ pub enum PoolError {
     BadCapability(String),
     #[error("this device isn't the network's authority")]
     NotAuthority,
+    #[error("a member's name is at most {max} characters")]
+    NameTooLong { max: u32 },
     #[error("this device is already in a pool")]
     AlreadyInPool,
     #[error("{0} isn't a device id")]
@@ -595,10 +599,12 @@ impl Authority {
         now_ms: i64,
     ) -> Result<Signed, PoolError> {
         self.usable(&member)?;
-        let display_name: String = crate::device::clean_offered_name(display_name, "member")
-            .chars()
-            .take(64)
-            .collect();
+        let display_name = crate::device::clean_offered_name(display_name, "member");
+        if display_name.chars().count() > MAX_NAME_CHARS {
+            return Err(PoolError::NameTooLong {
+                max: MAX_NAME_CHARS as u32,
+            });
+        }
         Ok(sign(
             &self.key,
             &Membership {
