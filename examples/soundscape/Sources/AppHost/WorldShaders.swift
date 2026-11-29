@@ -228,7 +228,8 @@ enum WorldShader {
         float h = w * 0.5;
 
         // The lids: an almond, closing for a fifth of a second every nine.
-        float open = 1.0 - 0.97 * bell((fract(time / 9.0) - 0.5) * 45.0);
+        // Dim Flashing Lights (calm) keeps the eye open.
+        float open = 1.0 - 0.97 * (1.0 - calm) * bell((fract(time / 9.0) - 0.5) * 45.0);
         float across = saturate(1.0 - (e.x / w) * (e.x / w));
         float edge = min(e.y + h * open * across, h * open * across * 0.85 - e.y);
         float inside = smoothstep(-0.006, 0.006, edge);
@@ -301,7 +302,8 @@ enum WorldShader {
 
         float2 scale = float2(aspect, 1.0) * 3.0 * k.e.y;
         float2 screen = (eye_uv(in.uv, aspect, time, k.c, k.f.y) - 0.5) * scale;
-        float2 p = swirled(screen, (k.c.xy - 0.5) * scale, k.c.z);
+        // In eye mode touch moves the gaze, not the world in the iris.
+        float2 p = swirled(screen, (k.c.xy - 0.5) * scale, k.c.z * step(k.f.y, 0.5));
         p = mirrored(p, k.e.x);
 
         float r = length(p);
@@ -369,7 +371,7 @@ enum WorldShader {
 
         float2 scale = float2(aspect, 1.0) * 2.0;
         float2 p = (eye_uv(in.uv, aspect, time, k.c, k.f.y) - 0.5) * scale;
-        p = swirled(p, (k.c.xy - 0.5) * scale, k.c.z);
+        p = swirled(p, (k.c.xy - 0.5) * scale, k.c.z * step(k.f.y, 0.5));
         p /= 1.0 + (pulse - 0.5) * mix(0.06, 0.015, calm);
         float r = length(p) + 0.0001;
         float angle = atan2(p.y, p.x) + travel * 0.04;
@@ -467,7 +469,7 @@ enum WorldShader {
 
         float2 scale = float2(aspect, 1.0) * 2.0;
         float2 p = (eye_uv(in.uv, aspect, time, k.c, k.f.y) - 0.5) * scale;
-        p -= (k.c.xy - 0.5) * scale * k.c.z * 0.5;
+        p -= (k.c.xy - 0.5) * scale * k.c.z * 0.5 * step(k.f.y, 0.5);
         float angle = atan2(p.y, p.x);
         float r = length(p) + 0.001;
         // With three or more sides, the tunnel is a polygon.

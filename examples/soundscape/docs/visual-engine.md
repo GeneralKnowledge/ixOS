@@ -64,7 +64,8 @@ Mandala Eye (Bloom, Psychedelic) and Void Eye (Tunnel, Cosmos).
 little wider than the screen: almond lids that blink for a fifth of a second every nine seconds, a dim white
 with faint veins and the iris's shadow, fibres and a dark ring in the iris, a pupil that opens with the bass
 (and a little less with the treble), a catchlight, and a glow and distant stars outside. The eye looks slowly
-around, and towards a finger. Looking into Void Eye's pupil is looking down the tunnel.
+around, and towards a finger; in eye mode a touch moves the gaze only, not the world in the iris. With Dim
+Flashing Lights on, the eye does not blink. Looking into Void Eye's pupil is looking down the tunnel.
 Seven palettes: Spectrum, Psychedelic, Cosmos, Aurora, Ember, Ocean, Dusk.
 
 **Cross-fades.** The director keeps the look shown and the one it is fading from, and each frame lists the
