@@ -11128,8 +11128,8 @@ public struct SceneShape: Equatable, Hashable {
      */
     public var eye: Double
     /**
-     * 1 draws a face made of the world: lit at the rim, with eyes that
-     * blink and look around and a mouth that opens with the music.
+     * 1 draws a face built from parts: two of the eye, with the world as
+     * their irises, and a mouth that opens with the music's loudness.
      */
     public var face: Double
 
@@ -11159,8 +11159,8 @@ public struct SceneShape: Equatable, Hashable {
          * that opens with the bass, a blink); 0 draws it as it is.
          */eye: Double, 
         /**
-         * 1 draws a face made of the world: lit at the rim, with eyes that
-         * blink and look around and a mouth that opens with the music.
+         * 1 draws a face built from parts: two of the eye, with the world as
+         * their irises, and a mouth that opens with the music's loudness.
          */face: Double) {
         self.symmetry = symmetry
         self.density = density

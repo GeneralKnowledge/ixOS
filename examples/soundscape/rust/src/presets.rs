@@ -89,8 +89,8 @@ pub struct SceneShape {
     /// 1 draws the world as the iris of an eye (lids, a white, a pupil
     /// that opens with the bass, a blink); 0 draws it as it is.
     pub eye: f64,
-    /// 1 draws a face made of the world: lit at the rim, with eyes that
-    /// blink and look around and a mouth that opens with the music.
+    /// 1 draws a face built from parts: two of the eye, with the world as
+    /// their irises, and a mouth that opens with the music's loudness.
     pub face: f64,
 }
 

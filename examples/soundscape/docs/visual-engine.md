@@ -49,7 +49,7 @@ world's **shape** and its **feel**. The worlds stay three shaders; the looks are
 | Haze | The field behind | How brightly the fractal walls glow | Veins in the opposite colour (orange in a blue sky) and out-of-focus stars |
 | Streaks | Fine streaks of light flying out from the centre, more with more energy (every world) | | |
 | Eye | 1 draws the world as the iris of an eye (every world), below | | |
-| Face | 1 draws a face made of the world (every world), below | | |
+| Face | 1 draws a face built from parts: two eyes with the world as their irises, and a mouth (every world), below | | |
 
 The **feel** is how the director treats the music for that preset: **motion** scales the travel speed and
 **punch** the glow and shockwaves (capped as before with Dim Flashing Lights).
@@ -69,12 +69,14 @@ with faint veins and the iris's shadow, fibres and a dark ring in the iris, a pu
 around, and towards a finger; in eye mode a touch moves the gaze only, not the world in the iris. With Dim
 Flashing Lights on, the eye does not blink. Looking into Void Eye's pupil is looking down the tunnel.
 
-**The face** (Reuben, 29 November: "Another preset idea is a full face"). With `face` on, the world fills an
-egg-shaped head, shaded like a rounded form and lit at its rim by the bass and each hit, with faint contour lines
-in the opposite colour. Two eyes (irises tinted by the world) blink with the eye's timing (not with Dim Flashing
-Lights) and look around or towards a finger; brows lift with the highs; a ridge of light marks the nose; the mouth
-opens with the music's energy (less with Dim Flashing Lights). The head sways a little. Outside, the world shows
-faintly, with a halo and distant stars. It is a stylised mask drawn in the shader, not a portrait.
+**The face** (Reuben, 29 November: "Another preset idea is a full face", then "we need to build the face piece by
+piece. Our original eyes, maybe the mouth works on some type of amplitude"). The face is built from parts, one at
+a time, each its own function in the shader. So far: two of the original eye (`an_eye`, the same eye the eye
+presets draw, smaller), side by side and looking the same way, each with the world as its iris (the right one
+mirrored, so the face is symmetrical); and a mouth (`a_mouth`) that is a closed line in silence and opens with the
+music's loudness (the analyser's energy; less with Dim Flashing Lights), dark inside with a glow the bass
+brightens. Around them it is dark, with the world faint, a glow around each part and distant stars. More parts
+(brows, a nose, the outline of a head) come one at a time, as each is looked at.
 Seven palettes: Spectrum, Psychedelic, Cosmos, Aurora, Ember, Ocean, Dusk.
 
 **Cross-fades.** The director keeps the look shown and the one it is fading from, and each frame lists the
@@ -184,7 +186,7 @@ More too, so ordinary playback has visuals of its own.
 3. **The presets with music.** With a song that has drums: louder passages move you faster, strong hits send
    rings out (not every tick). Kaleidoscope is dense and textured, Hyperspace and Starburst throw streaks,
    Nebula is deep blue with orange veins; Mandala Eye and Void Eye blink every nine seconds, look around and
-   follow a finger, and the pupil opens on the bass; Star Face and Kaleido Face open their mouths with the music.
+   follow a finger, and the pupil opens on the bass; Star Face and Kaleido Face have two of the eye and a mouth that is shut in silence and opens wider the louder the music is.
    Which presets are the look, and which should go?
 4. **The Journey.** Turn it on and leave a song with clear sections playing: after the first change of
    section past 40 seconds (or two minutes at most) it fades to the next preset, and the strip follows.
