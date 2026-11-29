@@ -91,18 +91,20 @@ Ideas he raised the same night; each its own PR once the stretch passes on the p
    it plays: they glide, no click; (c) start a stretch or a song: beats keep going underneath; (d) Stop Beats
    fades out. Not yet: beats on the lock screen, and picking up again after a call.
 2. **Experience** (built, the PR after Beats; Reuben 29 November: "an entire experience"). Full-screen live
-   visuals moved by the sound, opened from Stretch or Beats › Experience. Four scenes: Spiral (golden-angle
-   Fibonacci phyllotaxis), Flower (Flower of Life with Metatron's Cube), Mandala (twelve-fold kaleidoscope, a
-   ring per band), Tree (five fractal trees). Rust's signal layer (`SoundAnalyser`, `docs/visual-engine.md`)
-   hears whatever plays and gives each band's level, so bass moves the centre and highs the rim; scenes pulse
-   with the music's beat, or with Beats when they're on. Also from Now Playing › More › Experience.
-   SwiftUI `Canvas` at 30 fps (no Metal shaders: they don't compile on Linux); the screen stays awake. Tap to
-   hide the controls.
+   visuals moved by the sound, opened from Stretch or Beats › Experience. Three GPU worlds (Bloom, Flow,
+   Tunnel; `docs/visual-engine.md`) replaced the first four Canvas scenes (Spiral, Flower, Mandala, Tree) after
+   Reuben found them too basic; Canvas now draws Garden (Mandala, Flower of Life and the seed spiral in one)
+   only if Metal can't build a world. Rust's signal layer (`SoundAnalyser`, `docs/visual-engine.md`) hears
+   a stretch, Beats, songs and takes (not live radio, whose stream gives no samples: it drifts on its own)
+   and gives each band's level, so bass moves the centre and highs the rim; scenes pulse with the music's
+   beat, or with Beats when they're on. Also from Now Playing › More › Experience.
+   The screen stays awake. Tap to hide the controls.
    Gentle on the eyes: the pulse never runs faster than 2 Hz (a fast beat is halved until it fits, so the
    picture stays in time without flickering; WCAG 2.3.1 allows three flashes a second), and levels can change
    only so fast, which caps how quickly the picture brightens. With **Dim Flashing Lights** on, brightness
-   changes are slowed further and the pulse becomes a slow breath. **Reduce Motion** slows the picture and
-   draws 15 frames a second; with nothing playing it draws 10 (iOS stops drawing in the background).
+   changes are slowed further and the pulse becomes a slow breath. **Reduce Motion** slows travel to a fifth.
+   With Reduce Motion, Low Power Mode or nothing playing the worlds draw at most 30 frames a second (Garden, the
+   Canvas fallback, 15 and 10); iOS stops drawing in the background.
    Phone checks: (e) start a stretch, open Experience: each scene moves with the sound and changes smoothly
    between scenes; (f) with Beats on, the picture pulses in time with the beat, never flickers, even at
    Gamma; (g) the phone doesn't lock while it shows; (h) with Dim Flashing Lights on (Settings › Accessibility

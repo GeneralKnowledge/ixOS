@@ -85,6 +85,9 @@ pub struct SoundFeatures {
     pub onset: f64,
     /// How strong the last onset was against recent ones.
     pub accent: f64,
+    /// Onsets heard since the analyser was made, across resets and new
+    /// sources, so a count that grows always means a new hit.
+    pub onsets: u64,
     /// Beats a minute, 0 while there's no steady beat.
     pub tempo_bpm: f64,
     /// How fast the picture may pulse with the beat: the tempo halved until
@@ -110,6 +113,7 @@ impl SoundFeatures {
             loudness: 0.0,
             onset: 0.0,
             accent: 0.0,
+            onsets: 0,
             tempo_bpm: 0.0,
             pulse_hz: 0.0,
             pulse_phase: 0.0,
@@ -123,7 +127,24 @@ impl SoundFeatures {
 /// Push samples from a background queue; read features once a frame.
 #[derive(uniffi::Object)]
 pub struct SoundAnalyser {
-    inner: Mutex<Option<Analyser>>,
+    inner: Mutex<Inner>,
+}
+
+#[derive(Default)]
+struct Inner {
+    analyser: Option<Analyser>,
+    /// Onsets heard by analysers since replaced.
+    earlier_onsets: u64,
+}
+
+impl Inner {
+    /// Starts afresh, keeping count of the onsets heard so far.
+    fn replace(&mut self, analyser: Option<Analyser>) {
+        if let Some(old) = self.analyser.take() {
+            self.earlier_onsets += old.features.onsets;
+        }
+        self.analyser = analyser;
+    }
 }
 
 #[uniffi::export]
@@ -131,7 +152,7 @@ impl SoundAnalyser {
     #[uniffi::constructor]
     pub fn new() -> Self {
         Self {
-            inner: Mutex::new(None),
+            inner: Mutex::new(Inner::default()),
         }
     }
 
@@ -142,24 +163,28 @@ impl SoundAnalyser {
             return;
         }
         let mut inner = self.lock();
-        if inner.as_ref().map(|a| a.rate) != Some(sample_rate) {
-            *inner = Some(Analyser::new(sample_rate));
+        if inner.analyser.as_ref().map(|a| a.rate) != Some(sample_rate) {
+            inner.replace(Some(Analyser::new(sample_rate)));
         }
-        if let Some(analyser) = inner.as_mut() {
+        if let Some(analyser) = inner.analyser.as_mut() {
             analyser.push(&samples);
         }
     }
 
     pub fn features(&self) -> SoundFeatures {
-        self.lock()
+        let inner = self.lock();
+        let mut features = inner
+            .analyser
             .as_ref()
             .map(|a| a.features.clone())
-            .unwrap_or_else(SoundFeatures::quiet)
+            .unwrap_or_else(SoundFeatures::quiet);
+        features.onsets += inner.earlier_onsets;
+        features
     }
 
     /// Forgets everything heard, for a new source.
     pub fn reset(&self) {
-        *self.lock() = None;
+        self.lock().replace(None);
     }
 }
 
@@ -170,7 +195,7 @@ impl Default for SoundAnalyser {
 }
 
 impl SoundAnalyser {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Analyser>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -429,6 +454,7 @@ impl Analyser {
             loudness,
             onset: self.onset,
             accent: self.accent,
+            onsets: self.features.onsets + u64::from(is_onset),
             tempo_bpm: self.tempo,
             pulse_hz,
             pulse_phase,
@@ -635,6 +661,12 @@ mod tests {
         let onsets = listen(&a, &clicks(120.0, 8.0), 256);
         assert!((15..=16).contains(&onsets), "{onsets} onsets");
         assert!(!a.features().silent);
+        assert_eq!(a.features().onsets, onsets as u64);
+        // A new source starts the analysis afresh but not the count.
+        a.reset();
+        assert_eq!(a.features().onsets, onsets as u64);
+        listen(&a, &clicks(120.0, 2.0), 256);
+        assert!(a.features().onsets > onsets as u64);
     }
 
     #[test]
@@ -763,8 +795,16 @@ mod tests {
         assert!(a.features().seconds > 5.0);
         a.push(vec![0.0; 1024], 44_100);
         assert!(a.features().seconds < 0.1);
+        let heard = a.features().onsets;
         a.reset();
-        assert_eq!(a.features(), SoundFeatures::quiet());
+        // Everything is forgotten but the count of onsets.
+        assert_eq!(
+            a.features(),
+            SoundFeatures {
+                onsets: heard,
+                ..SoundFeatures::quiet()
+            }
+        );
         // Nonsense in, sense out.
         a.push([f32::NAN, f32::INFINITY, 2.0, -9.0].repeat(4096), RATE);
         let f = a.features();

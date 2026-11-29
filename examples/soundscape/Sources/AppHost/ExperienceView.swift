@@ -3,45 +3,51 @@
 import SwiftUI
 import UIKit
 
-/// The Experience (docs/stretch.md): full-screen visuals drawn live and
-/// moved by the sound. Whatever is playing (a stretch, a song, Beats) is
-/// heard by Rust's `SoundAnalyser` (SoundListening.swift): each frequency
-/// band drives its own part of the picture, bass at the centre and highs
-/// at the edge, and the picture pulses with the music's beat, or with
-/// Beats when they're on. Tap to show the scenes and Close; the screen
-/// stays awake.
+/// The Experience (docs/stretch.md, docs/visual-engine.md): full-screen
+/// visuals drawn live and moved by the sound. Whatever is playing (a
+/// stretch, a song, Beats) is heard by Rust's `SoundAnalyser`
+/// (SoundListening.swift), and Rust's `SceneDirector` turns what it hears
+/// into a scene frame: eased levels, a distance travelled that grows with
+/// the loudness, shockwaves from strong hits, a glow on each hit and a
+/// palette that moves on with each new section. The picture pulses with
+/// Beats when they're on, else the music's beat. Tap to show the scenes,
+/// palettes and Close; the screen stays awake.
 ///
-/// Gentle on the eyes by design: the picture's pulse never goes faster
-/// than twice a second (well under the three flashes a second that WCAG
-/// 2.3.1 sets), and with Dim Flashing Lights on, brightness changes are
-/// slowed further and the pulse drops to a slow breath. Reduce Motion
-/// slows the picture and draws it 15 times a second; with nothing playing
-/// it draws 10 times a second (iOS stops drawing it in the background).
+/// Three GPU worlds (Metal, `WorldShaders.swift`): Bloom, a kaleidoscope
+/// of petals with the Flower of Life over it; Flow, warped colour fields;
+/// Tunnel, a flight down a fractal tunnel. A finger swirls or steers them,
+/// and Rust's `VisualGovernor` chooses frame rate and resolution as the
+/// phone warms. If Metal can't build a world, Canvas draws Garden, the
+/// three old scenes (mandala, Flower of Life, seed spiral) as one.
 ///
-/// Flow is the first GPU world (docs/visual-engine.md): Metal, touch to
-/// swirl it, and Rust's `VisualGovernor` choosing frame rate and resolution
-/// as the phone warms. If its shader can't be built, Spiral is drawn.
+/// Gentle on the eyes by design: the pulse never goes faster than twice a
+/// second and the glow comes back at most three times a second (WCAG
+/// 2.3.1 allows three flashes); with Dim Flashing Lights on, the glow,
+/// shockwaves and every change of brightness are kept small and the pulse
+/// is a slow breath. Reduce Motion slows travel to a fifth; with nothing
+/// playing the world draws 30 times a second or fewer.
 struct ExperienceView: View {
     @Environment(StretchPlayer.self) private var stretch
     @Environment(BeatsPlayer.self) private var beats
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDimFlashingLights) private var dimFlashingLights
-    @AppStorage("soundscape.experience.scene") private var scene: ExperienceScene = .spiral
+    @AppStorage("soundscape.experience.scene") private var scene: ExperienceScene = .bloom
+    @AppStorage("soundscape.experience.palette") private var palette: ExperiencePalette = .spectrum
     @State private var showingControls = true
     @State private var listener = SoundListener()
-    /// Levels eased towards the latest, so the picture glides.
-    @State private var smooth = SmoothLevels()
-    @State private var smoothSignals = SmoothLevels()
+    @State private var feed = SceneFeed()
     @State private var worldTouch = WorldTouch()
     @State private var worldStats = WorldStats()
     @AppStorage("soundscape.experience.performance") private var showingPerformance = false
+
+    private var drawsWorld: Bool { worldStats.failures[scene] == nil }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             Group {
-                if scene.usesMetal && worldStats.failure == nil {
+                if drawsWorld {
                     world
                 } else {
                     canvas
@@ -49,7 +55,7 @@ struct ExperienceView: View {
             }
             .ignoresSafeArea()
             .accessibilityElement()
-            .accessibilityLabel("\(scene.title) visuals")
+            .accessibilityLabel(drawsWorld ? "\(scene.title) visuals" : "Garden visuals")
             .accessibilityAddTraits(.isImage)
             if showingControls { controls }
         }
@@ -68,31 +74,34 @@ struct ExperienceView: View {
         }
     }
 
+    private var comfort: SceneComfort {
+        SceneComfort(calm: dimFlashingLights, reduceMotion: reduceMotion)
+    }
+
+    /// Garden on Canvas, for when Metal can't build a world.
     private var canvas: some View {
         TimelineView(.animation(minimumInterval: 1.0 / framesPerSecond)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let time = reduceMotion ? t * 0.2 : t
             let heard = listener.isHearing ? listener.features(at: timeline.date) : nil
-            // With nothing heard, the bands drift on their own; both go
-            // through the same easing, so the change between them is gentle.
-            let targets = heard?.bands ?? Mood.drift(at: time, count: 8)
-            let levels = smooth.ease(targets, at: t, maxChangePerSecond: dimFlashingLights ? 0.4 : 2.5)
+            let frame = feed.frame(heard: heard, at: t, comfort: comfort)
             Canvas { context, size in
                 let mood = Mood(
-                    time: time,
-                    levels: levels,
+                    time: reduceMotion ? t * 0.2 : t,
+                    frame: frame,
                     pulse: Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil,
-                                      heard: heard, calm: dimFlashingLights)
+                                      heard: heard, calm: dimFlashingLights),
+                    palette: palette
                 )
-                scene.draw(in: &context, size: size, mood: mood)
+                Garden.draw(in: &context, size: size, mood: mood)
             }
         }
     }
 
-    /// The Metal world; a finger swirls it.
+    /// The Metal world; a finger swirls it. A new scene builds a new world.
     private var world: some View {
         GeometryReader { geometry in
-            MetalWorldView(sample: worldSample, touch: worldTouch, stats: worldStats)
+            MetalWorldView(scene: scene, sample: worldSample, touch: worldTouch, stats: worldStats)
+                .id(scene)
                 .contentShape(Rectangle())
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8)
@@ -107,29 +116,26 @@ struct ExperienceView: View {
         }
     }
 
-    /// What the world reads each frame: the sound's features from Rust,
-    /// eased (and slowed with Dim Flashing Lights), and the pulse. An onset
-    /// lights the ridges for a moment.
+    /// What the world reads each frame: Rust's scene frame from what the
+    /// analyser hears, the pulse and the palette.
     private var worldSample: @MainActor () -> WorldSample {
-        let calm = dimFlashingLights
-        let reduce = reduceMotion
+        let comfort = comfort
+        let palette = palette
         let stretch = stretch
         let beats = beats
         let listener = listener
-        let smoothSignals = smoothSignals
+        let feed = feed
         return {
             let now = Date()
             let t = now.timeIntervalSinceReferenceDate
             let heard = listener.isHearing ? listener.features(at: now) : nil
-            let raw: [Double] = heard.map { [$0.bass, $0.mid, min($0.treble + 0.4 * $0.onset, 1), $0.energy] }
-                ?? [0, 0, 0, 0]
-            let eased = smoothSignals.ease(raw, at: t, maxChangePerSecond: calm ? 0.4 : 2.5)
             return WorldSample(
-                bass: eased[0], mid: eased[1], treble: eased[2], energy: eased[3],
+                frame: feed.frame(heard: heard, at: t, comfort: comfort),
                 pulse: Self.pulse(at: t, beatHz: beats.isOn ? beats.settings.beatHz : nil,
-                                  heard: heard, calm: calm),
-                calm: calm,
-                reduceMotion: reduce,
+                                  heard: heard, calm: comfort.calm),
+                palette: palette,
+                calm: comfort.calm,
+                reduceMotion: comfort.reduceMotion,
                 soundPlaying: stretch.isPlaying || beats.isOn || listener.isHearing
             )
         }
@@ -184,7 +190,7 @@ struct ExperienceView: View {
                 .accessibilityLabel("Close")
                 .accessibilityIdentifier("experience.close")
                 Spacer()
-                if scene.usesMetal && worldStats.failure == nil {
+                if drawsWorld {
                     Button {
                         showingPerformance.toggle()
                     } label: {
@@ -207,20 +213,18 @@ struct ExperienceView: View {
                     .accessibilityIdentifier("experience.playPause")
                 }
             }
-            if scene.usesMetal {
-                if let failure = worldStats.failure {
-                    Text(failure)
-                        .font(.caption)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("experience.worldFailure")
-                } else if showingPerformance {
-                    Text(worldStats.summary)
-                        .font(.caption.monospacedDigit())
-                        .padding(8)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("experience.performanceSummary")
-                }
+            if let failure = worldStats.failures[scene] {
+                Text(failure)
+                    .font(.caption)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("experience.worldFailure")
+            } else if showingPerformance {
+                Text(worldStats.summary)
+                    .font(.caption.monospacedDigit())
+                    .padding(8)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("experience.performanceSummary")
             }
             Spacer()
             Picker("Scene", selection: $scene) {
@@ -230,7 +234,14 @@ struct ExperienceView: View {
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("experience.scene")
-            Text(scene.usesMetal ? "Drag to swirl · tap to hide the controls" : "Tap anywhere to hide the controls")
+            Picker("Palette", selection: $palette) {
+                ForEach(ExperiencePalette.allCases, id: \.self) { palette in
+                    Text(palette.title).tag(palette)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("experience.palette")
+            Text(drawsWorld ? "Drag to \(scene.touchVerb) · tap to hide the controls" : "Tap anywhere to hide the controls")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
         }
@@ -240,51 +251,34 @@ struct ExperienceView: View {
     }
 }
 
-/// Levels eased over time. A class, so easing them while the picture is
-/// drawn changes no view state.
-final class SmoothLevels {
-    private var values: [Double] = []
-    private var last: Double = 0
+/// Rust's scene director and the time of its last frame. A class, so a
+/// frame taken while the picture is drawn changes no view state.
+@MainActor
+final class SceneFeed {
+    private let director = SceneDirector()
+    private var last: Double?
 
-    /// Eases each level (0...1) towards the latest, and never lets it move
-    /// more than `maxChangePerSecond` a second, which caps how fast the
-    /// picture can brighten or darken.
-    func ease(_ targets: [Double], at t: Double, maxChangePerSecond: Double) -> [Double] {
-        let elapsed = last == 0 ? 0 : min(max(t - last, 0), 0.25)
-        // The first frame starts from nothing, so the picture fades in.
-        let step = min(elapsed * 4, 1)
+    /// The scene frame at `t` (seconds), from what is heard now.
+    func frame(heard: SoundFeatures?, at t: Double, comfort: SceneComfort) -> SceneFrame {
+        let elapsed = last.map { t - $0 } ?? 0
         last = t
-        if values.count != targets.count { values = Array(repeating: 0, count: targets.count) }
-        for i in targets.indices {
-            let target = targets[i]
-            let most = maxChangePerSecond * elapsed
-            values[i] += min(max((target - values[i]) * step, -most), most)
-        }
-        return values
+        return director.frame(heard: heard, seconds: elapsed, comfort: comfort)
     }
 }
 
-/// What a scene draws from at one moment.
+/// What Garden draws from at one moment.
 struct Mood {
     let time: Double
-    /// Band levels 0...1, lowest band first; empty with nothing heard.
-    let levels: [Double]
+    let frame: SceneFrame
     /// 0...1, at the beat's speed.
     let pulse: Double
+    let palette: ExperiencePalette
 
-    /// Levels that drift on their own, for when nothing is heard.
-    static func drift(at time: Double, count: Int) -> [Double] {
-        (0..<count).map { drift(at: time, Double($0) / Double(max(count - 1, 1))) }
-    }
-
-    static func drift(at time: Double, _ fraction: Double) -> Double {
-        0.35 + 0.15 * sin(time * 0.4 + fraction * 6)
-    }
-
-    /// The level at `fraction` of the way from the lowest band to the
-    /// highest; a gentle drift when there are none.
+    /// The band level at `fraction` of the way from the lowest band to the
+    /// highest.
     func level(_ fraction: Double) -> Double {
-        guard !levels.isEmpty else { return Self.drift(at: time, fraction) }
+        let levels = frame.bands
+        guard !levels.isEmpty else { return 0 }
         let at = min(max(fraction, 0), 1) * Double(levels.count - 1)
         let low = Int(at.rounded(.down))
         let high = min(low + 1, levels.count - 1)
@@ -292,50 +286,102 @@ struct Mood {
         return levels[low] * (1 - part) + levels[high] * part
     }
 
-    var overall: Double {
-        levels.isEmpty ? level(0.5) : levels.reduce(0, +) / Double(levels.count)
+    func colour(_ t: Double, brightness: Double = 1, opacity: Double) -> Color {
+        let rgb = palette.colour(t, hue: frame.hue)
+        return Color(red: rgb.x * brightness, green: rgb.y * brightness, blue: rgb.z * brightness, opacity: opacity)
     }
 }
 
+/// The GPU worlds; each is one fragment function in `WorldShaders.swift`.
 enum ExperienceScene: String, CaseIterable {
-    case spiral, flower, mandala, tree, flow
+    case bloom, flow, tunnel
 
     var title: String {
         switch self {
-        case .spiral: "Spiral"
-        case .flower: "Flower"
-        case .mandala: "Mandala"
-        case .tree: "Tree"
+        case .bloom: "Bloom"
         case .flow: "Flow"
+        case .tunnel: "Tunnel"
         }
     }
 
-    /// Drawn by Metal (`MetalWorld.swift`) rather than Canvas.
-    var usesMetal: Bool { self == .flow }
+    var fragment: String { "\(rawValue)_fragment" }
 
-    func draw(in context: inout GraphicsContext, size: CGSize, mood: Mood) {
+    /// What a drag does, for the hint under the controls.
+    var touchVerb: String {
+        switch self {
+        case .bloom, .flow: "swirl"
+        case .tunnel: "steer"
+        }
+    }
+}
+
+/// The palettes every scene can be drawn in: cosine palettes (Iñigo
+/// Quilez), offset + amount × cos(2π(frequency × t + phase)), per channel.
+enum ExperiencePalette: String, CaseIterable {
+    case spectrum, ember, ocean, dusk
+
+    var title: String {
+        switch self {
+        case .spectrum: "Spectrum"
+        case .ember: "Ember"
+        case .ocean: "Ocean"
+        case .dusk: "Dusk"
+        }
+    }
+
+    struct Terms {
+        let offset: SIMD3<Float>
+        let amount: SIMD3<Float>
+        let frequency: SIMD3<Float>
+        let phase: SIMD3<Float>
+    }
+
+    var terms: Terms {
+        switch self {
+        case .spectrum:
+            Terms(offset: [0.5, 0.5, 0.5], amount: [0.5, 0.5, 0.5], frequency: [1, 1, 1], phase: [0, 0.33, 0.67])
+        case .ember:
+            Terms(offset: [0.55, 0.4, 0.3], amount: [0.45, 0.4, 0.3], frequency: [1, 1, 1], phase: [0, 0.1, 0.2])
+        case .ocean:
+            Terms(offset: [0.2, 0.4, 0.6], amount: [0.2, 0.3, 0.4], frequency: [1, 1, 1], phase: [0, 0.1, 0.2])
+        case .dusk:
+            Terms(offset: [0.8, 0.5, 0.4], amount: [0.2, 0.4, 0.2], frequency: [2, 1, 1], phase: [0, 0.25, 0.25])
+        }
+    }
+
+    /// The colour at `t`, each channel 0...1, as the shaders' `tint`: the
+    /// hue moves every channel's phase on by the same amount.
+    func colour(_ t: Double, hue: Double = 0) -> SIMD3<Double> {
+        let k = terms
+        func channel(_ i: Int) -> Double {
+            let value = Double(k.offset[i]) + Double(k.amount[i])
+                * cos(2 * .pi * (Double(k.frequency[i]) * t + Double(k.phase[i]) + hue))
+            return min(max(value, 0), 1)
+        }
+        return SIMD3(channel(0), channel(1), channel(2))
+    }
+}
+
+/// The Canvas fallback: the old Mandala, Flower of Life and seed spiral
+/// drawn together, moved by travel rather than the clock, with the
+/// shockwaves as rings.
+enum Garden {
+    static func draw(in context: inout GraphicsContext, size: CGSize, mood: Mood) {
         context.blendMode = .plusLighter
         let centre = CGPoint(x: size.width / 2, y: size.height / 2)
         let radius = min(size.width, size.height) / 2
-        switch self {
-        case .spiral, .flow: Self.spiral(&context, centre, radius, mood)
-        case .flower: Self.flower(&context, centre, radius, mood)
-        case .mandala: Self.mandala(&context, centre, radius, mood)
-        case .tree: Self.tree(&context, centre, radius, mood)
-        }
-    }
-
-    private static func colour(_ hue: Double, _ brightness: Double, _ opacity: Double) -> Color {
-        Color(hue: hue.truncatingRemainder(dividingBy: 1).magnitude,
-              saturation: 0.75, brightness: brightness, opacity: opacity)
+        mandala(&context, centre, radius, mood)
+        spiral(&context, centre, radius * 0.55, mood)
+        flower(&context, centre, radius, mood)
+        shockwaves(&context, centre, radius, mood)
     }
 
     /// Sunflower seeds on the golden angle (Fibonacci phyllotaxis): the
     /// centre follows the bass, the rim the highs.
     private static func spiral(_ c: inout GraphicsContext, _ centre: CGPoint, _ radius: Double, _ mood: Mood) {
         let golden = Double.pi * (3 - sqrt(5))
-        let count = 700
-        let spin = mood.time * 0.05
+        let count = 300
+        let spin = mood.frame.travel * 0.1
         let spread = radius * 1.15 / sqrt(Double(count))
         for i in 0..<count {
             let fraction = Double(i) / Double(count)
@@ -343,18 +389,18 @@ enum ExperienceScene: String, CaseIterable {
             let angle = Double(i) * golden + spin
             let r = spread * sqrt(Double(i)) * (0.92 + 0.08 * mood.pulse)
             let point = CGPoint(x: centre.x + cos(angle) * r, y: centre.y + sin(angle) * r)
-            let dot = 1.5 + 7 * level * (0.6 + 0.4 * fraction)
-            let hue = fraction * 0.6 + mood.time * 0.02
+            let dot = 1.2 + 4 * level * (0.6 + 0.4 * fraction)
             c.fill(Path(ellipseIn: CGRect(x: point.x - dot, y: point.y - dot, width: dot * 2, height: dot * 2)),
-                   with: .color(colour(hue, 0.5 + 0.5 * level, 0.55 + 0.45 * level)))
+                   with: .color(mood.colour(fraction * 0.6, brightness: 0.5 + 0.5 * level,
+                                            opacity: 0.45 + 0.45 * level)))
         }
     }
 
-    /// The Flower of Life (19 circles) with Metatron's Cube over it,
-    /// turning slowly and swelling with the beat.
+    /// The Flower of Life (19 circles), turning against the mandala and
+    /// swelling with the beat; a hit brightens it.
     private static func flower(_ c: inout GraphicsContext, _ centre: CGPoint, _ radius: Double, _ mood: Mood) {
         let r = radius * 0.28 * (0.95 + 0.07 * mood.pulse)
-        let turn = mood.time * 0.03
+        let turn = -mood.frame.travel * 0.03
         var centres: [CGPoint] = [centre]
         for ring in 1...2 {
             for side in 0..<6 {
@@ -367,43 +413,27 @@ enum ExperienceScene: String, CaseIterable {
                 }
             }
         }
+        let light = 0.2 + 0.5 * mood.frame.mid + 0.3 * mood.frame.glow
         for (i, p) in centres.enumerated() {
             let fraction = Double(i) / Double(centres.count - 1)
-            let level = mood.level(fraction)
             c.stroke(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
-                     with: .color(colour(0.55 + fraction * 0.3 + mood.time * 0.01, 0.9, 0.25 + 0.6 * level)),
-                     lineWidth: 1 + 3 * level)
+                     with: .color(mood.colour(0.55 + fraction * 0.2, opacity: light)),
+                     lineWidth: 1 + 1.5 * mood.level(fraction))
         }
-        // Metatron's Cube: the centre, the inner six and the outer six
-        // (two steps out), every one joined to every other.
-        var points: [CGPoint] = [centre]
-        for k in 0..<6 {
-            let a = Double(k) * .pi / 3 + .pi / 6 - turn * 2
-            points.append(CGPoint(x: centre.x + cos(a) * r * 1.732, y: centre.y + sin(a) * r * 1.732))
-            points.append(CGPoint(x: centre.x + cos(a) * r * 3.464, y: centre.y + sin(a) * r * 3.464))
-        }
-        var lines = Path()
-        for i in points.indices {
-            for j in points.indices where j > i {
-                lines.move(to: points[i])
-                lines.addLine(to: points[j])
-            }
-        }
-        c.stroke(lines, with: .color(colour(0.12 + mood.time * 0.015, 1, 0.12 + 0.4 * mood.level(0.9))),
-                 lineWidth: 0.8)
     }
 
-    /// A kaleidoscope: twelve-fold petals, one ring per band.
+    /// A kaleidoscope: twelve-fold petals, one ring per band, the rings
+    /// turning in turn as the music travels.
     private static func mandala(_ c: inout GraphicsContext, _ centre: CGPoint, _ radius: Double, _ mood: Mood) {
         let folds = 12
-        let rings = max(mood.levels.count, 6)
+        let rings = max(mood.frame.bands.count, 6)
         for ring in 0..<rings {
             let fraction = Double(ring) / Double(rings - 1)
             let level = mood.level(fraction)
             let distance = radius * (0.12 + 0.82 * fraction)
             let length = radius * (0.06 + 0.22 * level) * (0.9 + 0.2 * mood.pulse)
             let width = length * 0.45
-            let twist = mood.time * (ring.isMultiple(of: 2) ? 0.04 : -0.04) * (1 + fraction)
+            let twist = mood.frame.travel * (ring.isMultiple(of: 2) ? 0.05 : -0.05) * (1 + fraction)
             for k in 0..<folds {
                 let angle = Double(k) / Double(folds) * 2 * .pi + twist
                 var petal = c
@@ -411,38 +441,22 @@ enum ExperienceScene: String, CaseIterable {
                 petal.rotate(by: .radians(angle))
                 let rect = CGRect(x: distance - length / 2, y: -width / 2, width: length, height: width)
                 petal.fill(Path(ellipseIn: rect),
-                           with: .color(colour(fraction * 0.8 + mood.time * 0.02, 0.6 + 0.4 * level, 0.18 + 0.5 * level)))
-                petal.stroke(Path(ellipseIn: rect), with: .color(.white.opacity(0.08 + 0.3 * level)), lineWidth: 0.6)
+                           with: .color(mood.colour(fraction * 0.8, brightness: 0.6 + 0.4 * level,
+                                                    opacity: 0.15 + 0.45 * level)))
+                petal.stroke(Path(ellipseIn: rect), with: .color(.white.opacity(0.06 + 0.25 * level)),
+                             lineWidth: 0.6)
             }
         }
     }
 
-    /// Five fractal trees round the centre, branching nine times; the
-    /// branches sway with the bands they stand for.
-    private static func tree(_ c: inout GraphicsContext, _ centre: CGPoint, _ radius: Double, _ mood: Mood) {
-        let trunks = 5
-        for t in 0..<trunks {
-            let angle = Double(t) / Double(trunks) * 2 * .pi + mood.time * 0.03
-            var path = Path()
-            branch(&path, from: centre, angle: angle, length: radius * 0.32 * (0.92 + 0.1 * mood.pulse),
-                   depth: 0, mood: mood)
-            c.stroke(path, with: .color(colour(Double(t) / Double(trunks) + mood.time * 0.02, 0.95,
-                                                0.35 + 0.5 * mood.overall)),
-                     lineWidth: 1.2)
+    /// Rings moving out from the centre, one for each shockwave.
+    private static func shockwaves(_ c: inout GraphicsContext, _ centre: CGPoint, _ radius: Double, _ mood: Mood) {
+        for (age, power) in zip(mood.frame.shockAges, mood.frame.shockPowers) where power > 0 {
+            let r = age * 0.9 * radius
+            let opacity = power * exp(-age * 1.2)
+            c.stroke(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: r * 2, height: r * 2)),
+                     with: .color(mood.colour(0.3, opacity: opacity)), lineWidth: 2 + 4 * power)
         }
-    }
-
-    private static func branch(_ path: inout Path, from start: CGPoint, angle: Double, length: Double,
-                               depth: Int, mood: Mood) {
-        let end = CGPoint(x: start.x + cos(angle) * length, y: start.y + sin(angle) * length)
-        path.move(to: start)
-        path.addLine(to: end)
-        guard depth < 8, length > 2 else { return }
-        let level = mood.level(Double(depth) / 8)
-        let spread = 0.35 + 0.45 * level + 0.08 * sin(mood.time * 0.5 + Double(depth))
-        let shrink = 0.68 + 0.06 * level
-        branch(&path, from: end, angle: angle - spread, length: length * shrink, depth: depth + 1, mood: mood)
-        branch(&path, from: end, angle: angle + spread, length: length * shrink, depth: depth + 1, mood: mood)
     }
 }
 #endif
