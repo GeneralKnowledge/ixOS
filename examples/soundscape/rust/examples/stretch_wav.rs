@@ -60,20 +60,28 @@ fn main() {
         soundscape_core::stretch::stretched_length(stretcher.song_seconds(), factor)
     );
 
-    let limit = (minutes * 60.0 * rate as f64) as usize * channels_out;
-    let mut out: Vec<i16> = Vec::new();
-    while out.len() < limit {
+    // A plain WAV holds at most 4 GiB of sound; stop there.
+    let most = (u32::MAX as u64 - 36) / 2;
+    let wanted = (minutes * 60.0 * rate as f64) as u64 * channels_out as u64;
+    if wanted > most {
+        eprintln!("only the first 4 GiB fit in a WAV file; writing that much");
+    }
+    let limit = wanted.min(most);
+    let mut wav = Wav::create(&args[2], rate, channels_out as u16);
+    while wav.samples < limit {
         let block = stretcher.next_block();
         if block.state != StretchState::Playing {
             break;
         }
-        out.extend(block.samples.iter().map(|s| (s * 32767.0) as i16));
+        let room = (limit - wav.samples) as usize;
+        let take = block.samples.len().min(room);
+        wav.write(&block.samples[..take]);
     }
-    out.truncate(limit);
-    write_wav(&args[2], rate, channels_out as u16, &out);
+    let written = wav.samples;
+    wav.finish();
     eprintln!(
         "wrote {:.1} min to {}",
-        out.len() as f64 / channels_out as f64 / rate as f64 / 60.0,
+        written as f64 / channels_out as f64 / rate as f64 / 60.0,
         args[2]
     );
 }
@@ -130,23 +138,54 @@ fn read_wav(b: &[u8]) -> (u32, usize, Vec<f32>) {
     panic!("no audio in the WAV file");
 }
 
-fn write_wav(path: &str, rate: u32, channels: u16, samples: &[i16]) {
-    let data = samples.len() as u32 * 2;
-    let mut f = std::io::BufWriter::new(std::fs::File::create(path).expect("create the output"));
-    let mut put = |bytes: &[u8]| f.write_all(bytes).expect("write the output");
-    put(b"RIFF");
-    put(&(36 + data).to_le_bytes());
-    put(b"WAVEfmt ");
-    put(&16u32.to_le_bytes());
-    put(&1u16.to_le_bytes());
-    put(&channels.to_le_bytes());
-    put(&rate.to_le_bytes());
-    put(&(rate * channels as u32 * 2).to_le_bytes());
-    put(&(channels * 2).to_le_bytes());
-    put(&16u16.to_le_bytes());
-    put(b"data");
-    put(&data.to_le_bytes());
-    for s in samples {
-        put(&s.to_le_bytes());
+/// A 16-bit WAV written as it goes; the sizes are filled in at the end.
+struct Wav {
+    file: std::io::BufWriter<std::fs::File>,
+    samples: u64,
+}
+
+impl Wav {
+    fn create(path: &str, rate: u32, channels: u16) -> Self {
+        let mut file =
+            std::io::BufWriter::new(std::fs::File::create(path).expect("create the output"));
+        let mut header = Vec::with_capacity(44);
+        header.extend(b"RIFF");
+        header.extend(0u32.to_le_bytes());
+        header.extend(b"WAVEfmt ");
+        header.extend(16u32.to_le_bytes());
+        header.extend(1u16.to_le_bytes());
+        header.extend(channels.to_le_bytes());
+        header.extend(rate.to_le_bytes());
+        header.extend((rate * channels as u32 * 2).to_le_bytes());
+        header.extend((channels * 2).to_le_bytes());
+        header.extend(16u16.to_le_bytes());
+        header.extend(b"data");
+        header.extend(0u32.to_le_bytes());
+        file.write_all(&header).expect("write the output");
+        Self { file, samples: 0 }
+    }
+
+    fn write(&mut self, samples: &[f32]) {
+        let bytes: Vec<u8> = samples
+            .iter()
+            .flat_map(|s| ((s * 32767.0) as i16).to_le_bytes())
+            .collect();
+        self.file.write_all(&bytes).expect("write the output");
+        self.samples += samples.len() as u64;
+    }
+
+    fn finish(mut self) {
+        use std::io::{Seek, SeekFrom};
+        // At most u32::MAX - 36 bytes were written (main stops there).
+        let data = (self.samples * 2) as u32;
+        self.file.flush().expect("write the output");
+        let file = self.file.get_mut();
+        file.seek(SeekFrom::Start(4)).expect("write the output");
+        file.write_all(&(36 + data).to_le_bytes())
+            .expect("write the output");
+        file.seek(SeekFrom::Start(40)).expect("write the output");
+        file.write_all(&data.to_le_bytes())
+            .expect("write the output");
+        self.file.flush().expect("write the output");
     }
 }

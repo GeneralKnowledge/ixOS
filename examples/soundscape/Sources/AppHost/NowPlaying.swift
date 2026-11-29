@@ -77,7 +77,7 @@ struct NowPlayingView: View {
         // VoiceOver: a two-finger scrub closes the player, a two-finger
         // double tap plays or pauses.
         .accessibilityAction(.escape) { dismiss() }
-        .accessibilityAction(.magicTap) { player.toggle() }
+        .accessibilityAction(.magicTap) { stretch.isActive ? stretch.toggle() : player.toggle() }
         .onDisappear { lookup?.cancel() }
         .task(id: player.current?.artworkUrl ?? player.current?.song) {
             guard let current = player.current else { return }
@@ -364,6 +364,9 @@ struct NowPlayingView: View {
                 }
             }
             Button("Stop", systemImage: "stop.fill", role: .destructive) {
+                // Stop ends a stretch too: once the music closes there is
+                // no way back to its controls but the lock screen.
+                stretch.stop(handBack: false)
                 player.stop()
                 dismiss()
             }
