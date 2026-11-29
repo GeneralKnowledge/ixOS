@@ -273,8 +273,8 @@ impl Stretcher {
         self.lock().settings
     }
 
-    /// Moves to `song_seconds` into the original song. The sound already
-    /// rendered fades into the new place rather than cutting.
+    /// Moves to `song_seconds` into the original song: the next block is
+    /// from there, with the windows still being laid fading out under it.
     pub fn seek(&self, song_seconds: f64) {
         self.lock().seek(song_seconds);
     }
@@ -436,21 +436,29 @@ impl Engine {
             != window_frames(old.window_seconds, self.sample_rate)
             || settings.method != old.method
         {
-            let at = self.position();
+            // Carry on from the sound already handed out, not from the
+            // next window: what was rendered but not handed out is dropped
+            // with the old bands.
+            let at = self.delivered_position(old.factor);
             self.bands = make_bands(&settings, self.sample_rate, self.channels);
             for band in &mut self.bands {
                 band.position = at;
             }
         }
-        if settings.loop_at_end && self.ended {
+        // Loop turned on once the song has been played through (or its
+        // last windows rendered): start again from the top.
+        let finished = self.ended || self.bands.iter().all(Band::done);
+        if settings.loop_at_end && !old.loop_at_end && finished {
             self.seek(0.0);
         }
     }
 
-    /// Where the stretch is in the song, in frames (the lowest band's
-    /// place; the others keep pace with it).
-    fn position(&self) -> f64 {
-        self.bands[0].position
+    /// Where in the song the sound handed out so far has reached, in
+    /// frames: the lowest band's next window, less what it has rendered
+    /// and not handed out.
+    fn delivered_position(&self, factor: f64) -> f64 {
+        let band = &self.bands[0];
+        (band.position - band.ready[0].len() as f64 / factor).max(0.0)
     }
 
     fn seek(&mut self, song_seconds: f64) {
@@ -459,13 +467,20 @@ impl Engine {
         for band in &mut self.bands {
             band.position = frame.min(last.max(0.0));
             band.tail = 0;
+            // Sound rendered from the old place is dropped, so the next
+            // block is from the new one; the windows still being laid
+            // fade out under it.
+            for ready in &mut band.ready {
+                ready.clear();
+            }
         }
         self.ended = false;
     }
 
     fn song_seconds(&self) -> f64 {
         let end = self.input_frames() as f64;
-        self.position().min(end) / self.sample_rate as f64
+        let at = self.delivered_position(self.settings.factor);
+        at.min(end) / self.sample_rate as f64
     }
 
     fn empty(&self, state: StretchState) -> StretchBlock {
@@ -575,10 +590,16 @@ impl Engine {
             .chunks(self.channels)
             .enumerate()
             .flat_map(|(i, frame)| {
-                let gain = from + (to - from) * (i as f32 + 1.0) / frames;
-                frame
-                    .iter()
-                    .map(move |s| (*s as f32 * gain).clamp(-1.0, 1.0))
+                let glide = from + (to - from) * (i as f32 + 1.0) / frames;
+                // While the gain glides down, a frame louder than the
+                // ceiling at the gliding gain is held to the ceiling.
+                let loudest = frame.iter().fold(0.0f32, |p, s| p.max(s.abs() as f32));
+                let gain = if loudest * glide > CEILING {
+                    CEILING / loudest
+                } else {
+                    glide
+                };
+                frame.iter().map(move |s| *s as f32 * gain)
             })
             .collect();
         self.gain = to;
@@ -629,29 +650,39 @@ fn add_window(band: &mut Band, input: &[Vec<f32>], start: usize, wrap: bool, rng
             im[i] = right.map_or(0.0, |r| sample(r, start + i)) * band.window[i];
         }
         band.fft.forward(&mut re, &mut im);
-        // Untangle the two channels' strengths: L = (X[k] + X*[n-k]) / 2,
-        // R = (X[k] - X*[n-k]) / 2i.
-        let strengths: Vec<(f64, f64)> = (0..=half)
+        // Untangle the two channels: L = (X[k] + X*[n-k]) / 2,
+        // R = (X[k] - X*[n-k]) / 2i, each a complex number.
+        let channels: Vec<((f64, f64), (f64, f64))> = (0..=half)
             .map(|k| {
                 let m = (n - k) % n;
                 let (xr, xi, yr, yi) = (re[k], im[k], re[m], im[m]);
-                let l = ((xr + yr) / 2.0).hypot((xi - yi) / 2.0);
-                let r = ((xi + yi) / 2.0).hypot((xr - yr) / 2.0);
+                let l = ((xr + yr) / 2.0, (xi - yi) / 2.0);
+                let r = ((xi + yi) / 2.0, (yr - xr) / 2.0);
                 (l, r)
             })
             .collect();
-        // Each strength with its random phase, both channels packed back
-        // into one spectrum whose inverse is left + i·right.
+        // Both channels turned by the same random phase, which scatters
+        // the timing but keeps the difference between left and right (so
+        // a sound panned or out of phase stays so), then packed back into
+        // one spectrum whose inverse is left + i·right.
         for k in 0..=half {
             let (cos, sin) = phases[k];
-            let (l, r) = strengths[k];
-            let (a, bb) = (l * cos, l * sin);
-            let (c, d) = (r * cos, r * sin);
-            if k == 0 || k == half {
-                // These bins of a real sound are real.
-                re[k] = l * cos;
-                im[k] = r * cos;
+            let ((lr, li), (rr, ri)) = channels[k];
+            if k < band.low || k >= band.high {
+                re[k] = 0.0;
+                im[k] = 0.0;
+                if k != 0 && k != half {
+                    re[n - k] = 0.0;
+                    im[n - k] = 0.0;
+                }
+            } else if k == 0 || k == half {
+                // These bins of a real sound are real: a common sign only.
+                let sign = if cos < 0.0 { -1.0 } else { 1.0 };
+                re[k] = lr * sign;
+                im[k] = rr * sign;
             } else {
+                let (a, bb) = (lr * cos - li * sin, lr * sin + li * cos);
+                let (c, d) = (rr * cos - ri * sin, rr * sin + ri * cos);
                 re[k] = a - d;
                 im[k] = bb + c;
                 re[n - k] = a + d;

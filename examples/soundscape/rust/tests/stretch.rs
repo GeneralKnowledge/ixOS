@@ -123,6 +123,69 @@ fn channels_stay_apart() {
 }
 
 #[test]
+fn opposite_channels_stay_opposite() {
+    // The right channel the left turned upside down (all "side", no
+    // middle): it must not collapse into the middle.
+    let side: Vec<f32> = tone(330.0, 1.0, 1, 0.5)
+        .into_iter()
+        .flat_map(|s| [s, -s])
+        .collect();
+    let stretcher = Stretcher::seeded(RATE, 2, settings(4.0, StretchMethod::Bands), 10);
+    stretcher.append(side);
+    stretcher.finish_input();
+    let out = render(&stretcher, 2, usize::MAX);
+    let together: f64 = out[0]
+        .iter()
+        .zip(&out[1])
+        .map(|(l, r)| (*l as f64) * (*r as f64))
+        .sum::<f64>()
+        / out[0].len() as f64;
+    assert!(rms(&out[0]) > 0.1);
+    assert!(together < -0.9 * rms(&out[0]).powi(2), "{together}");
+}
+
+#[test]
+fn turning_loop_on_after_the_last_block_starts_again() {
+    let stretcher = Stretcher::seeded(RATE, 1, settings(1.0, StretchMethod::Single), 11);
+    stretcher.append(tone(440.0, 0.5, 1, 0.5));
+    stretcher.finish_input();
+    // Play right through, stopping before asking past the end.
+    let mut last = stretcher.next_block();
+    for _ in 0..40 {
+        let block = stretcher.next_block();
+        if block.state == StretchState::Ended {
+            break;
+        }
+        last = block;
+    }
+    assert_eq!(last.state, StretchState::Playing);
+    let mut looping = stretcher.settings();
+    looping.loop_at_end = true;
+    stretcher.set_settings(looping);
+    assert_eq!(stretcher.next_block().state, StretchState::Playing);
+}
+
+#[test]
+fn a_new_texture_carries_on_from_what_was_heard() {
+    let stretcher = Stretcher::seeded(RATE, 1, settings(2.0, StretchMethod::Bands), 12);
+    stretcher.append(tone(440.0, 4.0, 1, 0.5));
+    stretcher.finish_input();
+    let first = stretcher.next_block();
+    let mut changed = stretcher.settings();
+    changed.window_seconds = 3.0;
+    stretcher.set_settings(changed);
+    let next = stretcher.next_block();
+    // One block of 8,192 frames at 2× is 4,096 frames of song.
+    let heard = 8192.0 / 2.0 / RATE as f64;
+    assert!(first.song_seconds <= heard + 0.2);
+    assert!(
+        (next.song_seconds - heard).abs() < 0.2,
+        "{}",
+        next.song_seconds
+    );
+}
+
+#[test]
 fn never_clips() {
     // A full-scale square wave piles up far louder than 1 once its
     // phases are scattered; the limiter keeps it under.

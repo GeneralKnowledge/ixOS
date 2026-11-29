@@ -48,6 +48,8 @@ final class StretchPlayer {
     var isPlaying: Bool { phase == .playing }
 
     @ObservationIgnored private var feed: StretchFeed?
+    /// The copy fetched for this stretch, removed when it ends.
+    @ObservationIgnored private var fetched: URL?
     /// The music player set aside, to show on the lock screen again.
     @ObservationIgnored private weak var music: TakePlayer?
     @ObservationIgnored private var engine: AVAudioEngine?
@@ -81,7 +83,11 @@ final class StretchPlayer {
         loadArtwork(song.artworkUrl)
         do {
             let file = try await StretchSource.localFile(for: song.audioUrl)
-            guard number == start else { return }
+            guard number == start else {
+                StretchSource.discard(file)
+                return
+            }
+            if !(URL(string: song.audioUrl)?.isFileURL ?? false) { fetched = file }
             let reading = try AVAudioFile(forReading: file)
             let format = reading.processingFormat
             let channels = min(Int(format.channelCount), 2)
@@ -129,7 +135,7 @@ final class StretchPlayer {
 
     func pause() {
         guard phase == .playing, let feed else { return }
-        feed.node.pause()
+        feed.pause()
         phase = .paused
         updateLockScreen()
     }
@@ -145,8 +151,7 @@ final class StretchPlayer {
                 fail(StretchSource.message(error))
                 return
             }
-            feed.node.play()
-            feed.fill()
+            feed.resume()
             phase = .playing
         case .ended:
             seek(to: 0)
@@ -160,7 +165,8 @@ final class StretchPlayer {
     func seek(to seconds: Double) {
         guard let feed, let engine else { return }
         songPosition = seconds
-        feed.restart(at: seconds)
+        // A seek while paused stays paused; after the end it plays again.
+        feed.restart(at: seconds, playing: phase != .paused && phase != .preparing)
         if phase == .ended {
             if !engine.isRunning {
                 do {
@@ -170,7 +176,6 @@ final class StretchPlayer {
                     return
                 }
             }
-            feed.node.play()
             phase = .playing
             updateLockScreen()
         }
@@ -193,6 +198,8 @@ final class StretchPlayer {
         artworkTask?.cancel()
         artwork = nil
         nowPlaying.end()
+        if let fetched { StretchSource.discard(fetched) }
+        fetched = nil
         // After `end()`, which cleared the shared entry.
         if handBack { music?.showOnLockScreen() }
     }
@@ -308,14 +315,27 @@ final class StretchFeed: @unchecked Sendable {
         queue.async { self.topUp() }
     }
 
-    /// Drops what is queued and carries on from `seconds` into the song.
-    func restart(at seconds: Double) {
+    /// Drops what is queued and carries on from `seconds` into the song,
+    /// playing only if `playing`. Pause, resume and seek all run on the
+    /// feed's queue, in the order they were asked.
+    func restart(at seconds: Double, playing: Bool) {
         queue.async {
             self.round += 1
             self.node.stop()
             self.queued = 0
             self.finished = false
             self.stretcher.seek(songSeconds: seconds)
+            self.topUp()
+            if playing { self.node.play() }
+        }
+    }
+
+    func pause() {
+        queue.async { self.node.pause() }
+    }
+
+    func resume() {
+        queue.async {
             self.node.play()
             self.topUp()
         }
@@ -399,13 +419,25 @@ enum StretchSource {
     /// Frames decoded at a time.
     static let chunk: AVAudioFrameCount = 65_536
 
+    /// Where fetched songs wait while they are stretched.
+    static var folder: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Stretch", isDirectory: true)
+    }
+
+    /// Removes a fetched copy (never a file of the library's own).
+    static func discard(_ file: URL) {
+        guard file.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL else { return }
+        do {
+            try FileManager.default.removeItem(at: file)
+        } catch {
+            log.warn("a fetched song for stretching couldn't be removed")
+        }
+    }
+
     static func localFile(for audioUrl: String) async throws -> URL {
         guard let url = URL(string: audioUrl) else { throw Problem.unreadable }
         if url.isFileURL { return url }
-        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Stretch", isDirectory: true)
-        // Only the song being stretched is kept.
-        try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let (download, response) = try await URLSession.shared.download(from: url)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -413,7 +445,9 @@ enum StretchSource {
         }
         let ext = [url.pathExtension, (response.suggestedFilename as NSString?)?.pathExtension ?? ""]
             .first { !$0.isEmpty } ?? extensionFor(response.mimeType)
-        let file = folder.appendingPathComponent("song").appendingPathExtension(ext)
+        // Its own name, so a fetch that finishes after being given up
+        // never takes the place of the next one.
+        let file = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
         try FileManager.default.moveItem(at: download, to: file)
         return file
     }

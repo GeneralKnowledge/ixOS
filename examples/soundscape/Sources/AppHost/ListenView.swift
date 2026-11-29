@@ -217,7 +217,15 @@ struct ListenView: View {
             )) { action in Task { await model.handle(action) } }
             .task(id: model.server) { await model.loadLibrary() }
             // VoiceOver's two-finger double tap plays or pauses anywhere.
-            .accessibilityAction(.magicTap) { live.isLive ? live.toggle() : player.toggle() }
+            .accessibilityAction(.magicTap) {
+                if stretch.isActive {
+                    stretch.toggle()
+                } else if live.isLive {
+                    live.toggle()
+                } else {
+                    player.toggle()
+                }
+            }
             // The radio keeps a few songs queued ahead, and ends when
             // something else plays.
             .task(id: "\(player.current?.trackId ?? "")|\(player.upcoming.count)") {
