@@ -559,7 +559,7 @@ what is unverified.
 | W5 | `media.transcode`, `document.process`, `build.execute`, `storage.read/write` (folders as resources), the child-process backend | Each enabled on its own; scopes explicit; limits enforced; no capability reaches another's resources |
 | W6 | Multi-device jobs: a parent task with independent children, bounded parallelism, partial results, child retry, aggregation | Uses several own devices; failed children retry alone; completed children aren't repeated |
 | W7 | Recommending a device: eligibility, preferences, simple scoring that explains itself | Unsuitable devices excluded; estimates shown as estimates; manual choice stays |
-| W8 | Evaluation: trusted people's devices, then whether any wider network makes sense | A written decision, built only if own-device use shows demand |
+| W8 | Evaluation: trusted people's devices, then whether any wider network makes sense. Confidential compute (FHE, MPC; [relay-confidential-compute.md](relay-confidential-compute.md)) is the track that would make other people's devices safe to use | A written decision, built only if own-device use shows demand |
 
 ### PRs for W1 to W3
 
