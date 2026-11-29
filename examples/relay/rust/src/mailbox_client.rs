@@ -560,8 +560,9 @@ impl RelayCore {
         };
         let name =
             crate::device::clean_offered_name(name, if collection { "folder" } else { "file" });
-        let path = match self.place_posted(hash, collection, &name, blobs).await {
-            Ok((path, _)) => path,
+        // The claim is held until the file is saved with its entry.
+        let (path, claim) = match self.place_posted(hash, collection, &name, blobs).await {
+            Ok((path, _, claim)) => (path, claim),
             Err(taken) => return taken,
         };
         let from = from.to_string();
@@ -578,6 +579,7 @@ impl RelayCore {
             )
         })
         .await;
+        drop(claim);
         match saved {
             Ok(Ok(())) => Taken::Saved,
             _ => Taken::Retry,
@@ -623,7 +625,7 @@ impl RelayCore {
         }
         let name =
             crate::device::clean_offered_name(&name, if collection { "folder" } else { "file" });
-        let (path, created) = match self.place_posted(hash, collection, &name, blobs).await {
+        let (path, created, claim) = match self.place_posted(hash, collection, &name, blobs).await {
             Ok(placed) => placed,
             Err(taken) => return taken,
         };
@@ -643,25 +645,33 @@ impl RelayCore {
             created,
         };
         let from = from.to_string();
-        let taken = tokio::task::spawn_blocking(move || host.group(&from, item)).await;
-        // Only what this attempt saved goes: a file that was here already
-        // may be another attachment's.
-        let undo = || {
+        let saver = crate::CoreDevices {
+            core: host.core.clone(),
+        };
+        let taken = tokio::task::spawn_blocking(move || saver.group(&from, item)).await;
+        // Only what this attempt saved goes, unless another delivery is
+        // saving it or a saved record names it: a file that was here
+        // already may be another attachment's.
+        let undo = || async move {
+            drop(claim);
             if created {
-                crate::device::remove_placed(&path);
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::device::DeviceInbound::drop_placed(&host, &path)
+                })
+                .await;
             }
         };
         match taken {
             Ok(Ok(())) => Taken::Saved,
             Ok(Err(crate::model::RelayError::Declined { reason })) => {
-                undo();
+                undo().await;
                 forge_runtime::logging::info!(
                     "relay: a group file from the mailbox wasn't taken: {reason}"
                 );
                 Taken::Dropped
             }
             _ => {
-                undo();
+                undo().await;
                 Taken::Retry
             }
         }
@@ -677,7 +687,7 @@ impl RelayCore {
         collection: bool,
         name: &str,
         blobs: Vec<serde_bytes::ByteBuf>,
-    ) -> Result<(std::path::PathBuf, bool), Taken> {
+    ) -> Result<(std::path::PathBuf, bool, crate::code::Claim), Taken> {
         use crate::device::DeviceInbound as _;
         let host = crate::CoreDevices {
             core: self.me.clone(),

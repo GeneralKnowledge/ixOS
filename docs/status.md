@@ -6,7 +6,7 @@ This page answers "does it work yet?" in one place. It is made from the same rec
 
 The newcomer path (set up Linux, `forge init`, `forge run ios`) is described in [getting-started.md](getting-started.md); the *Forge Device* and *Forge UI Testing* rows below say how far the tools for running and testing on a phone have been proven. Publishing to the App Store is not supported yet ([first-app-store-release.md](first-app-store-release.md)).
 
-**Of 105 capabilities, 16 work on an iPhone, 28 partly work, 47 are built but haven't been run on an iPhone, and 14 aren't built yet.**
+**Of 105 capabilities, 16 work on an iPhone, 29 partly work, 47 are built but haven't been run on an iPhone, and 13 aren't built yet.**
 
 ## Works on an iPhone
 
@@ -58,6 +58,7 @@ Some of it was seen working on an iPhone. The note says what was seen and what w
 | Media, sensors and rendering | Location fix | Weather's own provider, 2026-11-06; the service is not yet run on an iPhone |
 | Media, sensors and rendering | Continuous location and tracks | FieldKit in Device Lab 1.29913703 and 1.29913748, 2026-11-16, recorded by Reuben in device-validation.md: a trip recorded and stopped, its 16-point track exported. Recording with the phone locked not yet reported |
 | Media, sensors and rendering | Device status (battery, Low Power Mode, thermal state, storage, memory, model) | Device Lab's This iPhone battery drain (Device Lab 1.29915595, 2026-11-17 evening, reported by Reuben); thermal state reported normal during the AI Lab runs the same day. Low Power Mode, storage and memory not separately reported |
+| Media, sensors and rendering | Maps (MapKit): SwiftUI `Map` in the app, pins grouped so they never overlap | both maps passed on an iPhone 15 Pro Max before the extraction (Radio Map on Device Lab 1.29931554 and VPN server map on VPN app 1.29931726, 28 Nov, reported by Reuben); the extracted crate not yet run on a phone |
 | Media, sensors and rendering | Charts (Swift Charts) | FieldKit in Device Lab 1.29913703 and 1.29913748, 2026-11-16, recorded by Reuben in device-validation.md: the elevation and pace charts "look pretty good" (FK-2); one app |
 | Extensions and restricted frameworks | Apple Foundation Models (on-device text generation) | Chat L1 on iPhone 15 Pro Max, iOS 26.3.1, free team (2026-11-08, ada3d23): streaming (first words 0.6-1.4 s), Stop, interrupted answers and airplane mode passed; characters wrote both sides and then refused (fixed in #104, rechecked on ba45825: in character, no refusals); characters now write requested content in their own voice (#113, rechecked on 90905a0). AI Lab, same phone, 2026-11-17 (combined Device Lab build with #277): all six experiments finished; first text 0.40-1.87 s, about 40-75 tokens a second, the app's memory up by at most 10 MB, thermal state normal throughout; `@Generable` (built with xtool on Linux) and the no-macro schema both returned typed answers (3.70 s and 2.24 s). Stop part-way through Long Answer worked (Reuben, 2026-11-17); the unavailable state was not exercised |
 | Extensions and restricted frameworks | Agent-composed native UI (A2UI 1.0) | A2UI Lab phone check passed, all seven steps (Reuben, 2026-11-22, Device Lab 1.29922371); ForgeUI adapter (A2UI-1b) passed its four-step check (Device Lab 1.29922445). The app surfaces and the Bonsai card (C2 to C4) are not yet run on the iPhone |
@@ -87,7 +88,7 @@ Planned only. An app can still use the Apple framework directly from Swift.
 - **Offline delivery:** Interrupted upload recovery; Edit and delete conflict handling; Incoming alerts while suspended or terminated
 - **Networking:** Multicast discovery
 - **Native services and permissions:** Camera capture; Recurring schedules
-- **Media, sensors and rendering:** Real-time audio processing in Rust; Maps (MapKit); Custom drawing and gestures
+- **Media, sensors and rendering:** Real-time audio processing in Rust; Custom drawing and gestures
 - **Extensions and restricted frameworks:** Widgets; Share extension; Live Activities; ARKit; NFC
 
 ## Modules
@@ -109,6 +110,7 @@ Each module is a reusable part of the framework. **Stable** means its main capab
 | Attachments | Planned | Partial: Relay's Chats (Chat M3, #56) sent a large document on the phone on 2026-11-17 |
 | Documents | Planned | Partial: Pocket Library (#53) |
 | Reader | Experimental | Partial: Pocket Library and Commonplace; device run pending |
+| Map | Experimental | Partial: Soundscape and the VPN app; passed on a phone before the extraction |
 | Audio | Experimental | Partial: compiled and tested in CI (macOS), not yet run on an iPhone |
 | ForgeUI | Experimental | Yes: showcase built with xtool on Linux and run on an iPhone (light and dark, both themes), 2026-11-10 |
 | ForgeAppKit | Experimental | Partial: built with xtool on Linux inside Device Lab (Pocket Library, Commonplace, FieldKit, Relay, Sketchbook, Soundscape); not yet recorded on an iPhone |
