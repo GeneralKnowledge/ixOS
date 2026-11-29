@@ -1,0 +1,203 @@
+# Soundscape polish: from functional to premium (S7 to S13)
+
+Reuben's brief (2026-11-29): Soundscape should feel considered, tactile, elegant and delightful, like an app
+Apple would be comfortable featuring. Beautiful iOS apps are built from hundreds of small decisions: how
+artwork changes with the song, how the mini-player grows into the player, how controls answer a touch, how
+scrolling and gestures feel, how type and spacing sit together, how the app behaves with no music, no
+internet or a large library, and how little interactions reward using it. This is a product-design exercise,
+not another visual redesign, and it is judged on the phone, not by the docs.
+
+Influences, never copied: Apple Music for emotional presentation (big artwork, immersive playback,
+transitions), TIDAL for restraint (strong artwork, controlled contrast, little chrome), Spotify for
+interaction quality (context menus, queue handling, small usability details), and Apple's Podcasts and Photos
+for transitions, sheets and contextual controls.
+
+The boundaries in [architecture.md](architecture.md) and [design.md](design.md) stay: SwiftUI owns
+presentation, Rust the music domain, `TakePlayer` and AVPlayer the playback. The work builds on
+`SoundscapeStyle.swift` (`SoundscapeMotion`), `ArtworkPalette.swift`, `MiniPlayer.swift` and
+`NowPlaying.swift`, and ForgeUI's parts. No new design system.
+
+## Five rules
+
+1. **Native first.** A system behaviour (zoom transition, `contextMenu` preview, `swipeActions`,
+   `sensoryFeedback`, SF Symbol effects) before a custom one.
+2. **Motion communicates.** Every animation says something: where a thing came from, that it changed, that a
+   touch landed. Nothing moves only to decorate.
+3. **No unnecessary cards, borders or glass.** Glass is for controls floating over content; lighting stays
+   nearly invisible ([ambient-lighting.md](ambient-lighting.md)).
+4. **Every interaction is intentional and responsive.** A touch shows within 100 ms; nothing shifts the layout
+   under a finger.
+5. **No compromise for accessibility.** Every animation has a Reduce Motion alternative, every surface a
+   Reduce Transparency one, and every screen works at the largest Dynamic Type sizes.
+
+## Review: where Soundscape stands (main at c230eae, plus #517)
+
+Read from the code. Each line still needs a look on the phone (the phone walk below), because a written
+animation is not a finished one.
+
+### Now Playing
+
+| Detail | Today | Verdict | Step |
+|---|---|---|---|
+| Artwork on song change | Cross-fades (`.id` + `.opacity`); palette eases over 0.6 s | Exists. **Title and artist snap** while artwork and colour fade, so the screen feels replaced, not changed | S7 |
+| Dynamic background | Artwork palette gradient with the cover blurred over it; static | Exists; no slow ambient movement | S8 |
+| Play / pause | Artwork eases to 86 % when paused (spring); off under Reduce Motion | Done | – |
+| Scrubber | Thickens 6 to 12 pt under a finger; seeks on release; light tap on release (#517) | Done | – |
+| Time | Elapsed left, remaining right; tap flips to length (#517) | Done | – |
+| Favourite | Heart fills and turns pink; success haptic | **No animation** on the heart itself | S7 |
+| Volume, AirPlay | System volume slider and `AVRoutePickerView` | Done (native) | – |
+| Lyrics | Artwork shrinks into a header row (`matchedGeometryEffect`); sung line brightens | Exists; check the hand-off on the phone | S8 |
+| Queue | Sheet: shuffle, repeat, tap to jump, swipe to remove, Undo, Save as Playlist | **No drag to reorder** (Rust has no `queue_move`); rows have no artwork shimmer while loading | S11 |
+| Swipe to skip | Cover follows the finger (#517) | Done | – |
+
+### Mini-player
+
+| Detail | Today | Verdict | Step |
+|---|---|---|---|
+| Artwork change | `.id` + `.opacity`, title snaps | Same snap as Now Playing | S7 |
+| Progress | None | **Missing** | S9 |
+| Play / pause | SF Symbol `.replace` morph | Done | – |
+| Favourite | Heart, `.replace` morph, success haptic | Same as Now Playing: no reward moment | S7 |
+| Buffering | A `ProgressView` is **inserted into the row**, pushing the title and controls aside | **Layout shift** | S9 |
+| Expansion | Zoom transition from the bar (iOS 18+); flick up opens (#517) | Not interactive (can't drag the player up and let go halfway) | S9 (zoom is native; interactive drag only if the system zoom allows it) |
+| Safe area, tab bar | `forgeBar` above the tab bar on every screen | Done; check at the largest sizes | S13 |
+| Live radio | Own row: station, LIVE badge, stop | Done; podcasts don't exist yet | Podcasts later |
+
+### Library, artist and album pages, Discover
+
+| Detail | Today | Verdict | Step |
+|---|---|---|---|
+| Album grids | `LazyVGrid`, `ForgeThumbnail`, coloured-initial stand-in | Exists | S12 for missing art |
+| Artwork into album page | Zoom transition from tiles (Layered Navigation) | Exists; check from every tile kind (Listen, Discover, Search) | S10 |
+| Artist pages | Colour backdrop, Top Songs, releases, Similar Artists | Exists; reads like a list, not a destination: no hero, no Play/Shuffle pair at the top | S10 |
+| Discover shelves | Editorial shelves from Jamendo | Exists | – |
+| Tiles answering a touch | **31 `.plain` buttons** (shelves, grids, cards) show no press state at all | **Missing touch response** | S7 |
+| Context actions | `SongMenu` long press; Play Next / Add to Queue on swipes | Exists; long press shows no **preview** | S11 |
+| Loading | `ForgeStateView.loading()` spinner on whole screens | Works; no placeholder shapes, so pages pop in | S12 |
+| Empty states | `ForgeStateView.empty` with a message | Works; plain, few next actions | S12 |
+| No internet | Each request fails on its own with its reason | No single, calm "You're offline: here's what's on the phone" | S12 |
+| Large library | Lazy grids and lists; search | Untested at scale (thousands of songs) | S13 |
+
+### Everywhere
+
+| Detail | Today | Verdict | Step |
+|---|---|---|---|
+| Motion vocabulary | `SoundscapeMotion` on ForgeMotion; Reduce Motion table in design.md | Good base; song change isn't one transaction | S7 |
+| Haptics | ForgeFeedback for outcomes; light impact on scrub release and swipe skip (#517) | No written map of which moment gets which | S7 |
+| Typography | System styles, rounded shelf titles, monospaced times | Check truncation and line heights on the phone | S13 |
+| README status | Many rows still say "not yet built or run on a phone" although they passed (sleep timer, gapless, saved queue, Identify Song passed 2026-11-28) | **Stale** | S13 |
+
+## S7: Motion and interaction foundations
+
+The base everything after builds on. Small, and visible on every screen.
+
+### S7.1 One song change
+
+When the song changes, artwork, colour and words move together, so the screen changes rather than being
+replaced.
+
+- `SoundscapeMotion.songChange` (ForgeMotion `standard`; nil under Reduce Motion) drives all three.
+- Now Playing: title and artist get `.id(current.id)` with `.transition(.opacity.combined(with:
+  .offset(y: 6)))`, animated by `songChange`; the artwork keeps its cross-fade, now on the same animation;
+  the palette keeps its slower 0.6 s ease (colour should trail slightly).
+- Mini-player and Listen's Now Playing card: the same for their title rows.
+- Reduce Motion: a plain cross-fade of the words (opacity only, it isn't movement) and the instant palette.
+- Files: `SoundscapeStyle.swift`, `NowPlaying.swift`, `MiniPlayer.swift`, `ListenHome.swift`.
+
+### S7.2 Every tile answers a touch
+
+- `SoundscapeTilePress` (a `ButtonStyle` in `SoundscapeStyle.swift`): pressed dims to 0.75 and scales to
+  0.97 over 0.12 s (the touch-feedback exception already in design.md), scale off under Reduce Motion.
+- Replaces `.plain` on artwork tiles, shelf cells, grid cells and Listen's cards (about 25 of the 31; rows
+  inside `List` keep the system highlight, and the mini-player keeps its own).
+- Checked first: ForgeUI has no tile press style (`ForgeButtonStyle` is for labelled buttons). If S7.2 passes
+  on the phone and Relay wants it too, it moves to ForgeUI then, not before.
+
+### S7.3 The heart
+
+- On turning a favourite on: `.symbolEffect(.bounce)` on the heart, plus the success haptic it already
+  plays. Turning off: the `.replace` morph only, no bounce, no haptic (losing something isn't a reward).
+- Same in Now Playing, the mini-player and song rows (`FavouriteButton`).
+- Reduce Motion: no bounce; the fill and colour change stay.
+- No particle burst: a bounce is native and says the same thing.
+
+### S7.4 The haptic map
+
+Written into design.md and kept small:
+
+| Moment | Feedback |
+|---|---|
+| Something kept (favourite on, Play Next, Add to Queue, saved, downloaded, added to a playlist) | success |
+| A choice among a few (sleep timer, repeat, shuffle, Between Songs) | selection |
+| A gesture landing (scrub release, swipe skip) | light impact |
+| Something failed, with its message | error |
+| Everything else (play, pause, next, scrolling, opening screens) | none: the system's own |
+
+### S7.5 Reduce Motion and Transparency table
+
+design.md's Motion table grows to every animation Soundscape has (including #517's swipe, the playing mark,
+the lighting) with its alternative, so S8 to S12 add rows rather than rediscover them.
+
+### Accessibility
+
+- No new controls without identifiers; the press style changes no labels.
+- Reduce Motion: as above per item. Reduce Transparency: unchanged (no new glass).
+- Dynamic Type: the title transition must not clip at accessibility sizes (it moves 6 pt, inside the row).
+
+### Acceptance
+
+- On a song change in Now Playing, the mini-player and the Listen card, nothing snaps: words, artwork and
+  colour change together; with Reduce Motion everything still changes, without movement.
+- Every artwork tile, card and grid cell visibly answers a press; scrolling a shelf doesn't trigger it.
+- The heart bounces on favouriting, not on removing.
+- design.md holds the haptic map and the full Reduce Motion table.
+- Swift compiled for iOS with `scripts/check-ios-xtool.sh`; Linux checks green.
+
+### Phone checks (about 5 minutes)
+
+1. Play an album; press Next five times with Now Playing open, then with it closed, then on Listen: words,
+   artwork and colour change together each time.
+2. Press and hold a tile on Listen, Discover and an album grid: it dims and shrinks a little; scroll a shelf:
+   no tile reacts.
+3. Favourite a song in Now Playing, the mini-player and a row: the heart bounces and taps; unfavourite: it
+   doesn't bounce.
+4. Turn on Reduce Motion and repeat 1 and 3: changes happen with no movement.
+
+## S8 to S13, in outline
+
+Each gets its own spec section, written before it is built, and its own phone checks.
+
+| Step | Scope | Main items |
+|---|---|---|
+| S8 | Now Playing refinement | Slow ambient movement in the background (very slow drift of the blurred cover; still under Reduce Motion); lyrics hand-off checked and tuned; title marquee decision (today one line, truncated) |
+| S9 | Mini-player and transport | Hairline progress; buffering shown on the artwork, never shifting the row; tap targets 44 pt; interactive expansion only if the native zoom allows it |
+| S10 | Library, album and artist transitions | Zoom from every tile kind; artist page as a destination (hero artwork, Play and Shuffle, then music); consistent back and scroll restore |
+| S11 | Queue and context | Drag to reorder Up Next (needs a small Rust `queue_move`, in its own PR first); long-press previews (`contextMenu` with preview) on tiles; one song menu everywhere |
+| S12 | Artwork, loading, empty, offline | Generated stand-in artwork with more character than an initial; placeholder shapes (`.redacted`) instead of spinners where the layout is known; empty states with one useful next action; one offline banner and an "On This iPhone" fallback |
+| S13 | Accessibility and consistency audit | VoiceOver order on every screen, largest sizes, light/dark, Reduce Transparency; a library of thousands of songs; typography pass (truncation, weights); README status brought up to date from the phone records |
+
+Ideas from the small-details shortlist that weren't picked yet fold in: tap a lyric line to jump (S8), a sleep
+timer hint on the mini-player (S9), an "Added to Up Next" toast with Undo (S11), Shuffle Discover (S10),
+peek on long press (S11).
+
+## Artwork as identity (later, after S8)
+
+Reuben's idea: let the music set the mood (a colourful jazz cover gives a warm, colourful player; ambient, a
+softer one; dark electronic, more dramatic; live radio a restrained identity; podcasts an editorial one). It
+extends `ArtworkPalette` (already measuring average and most saturated colour, with contrast clamped) with
+a small mood (brightness, saturation, contrast of the cover) that tunes background motion speed and lighting
+strength within fixed limits, never text contrast. Its own spec once S8's background movement exists to tune.
+
+## Phone walk (before S7 is built)
+
+Fifteen minutes on the current Device Lab build, one screen at a time, each marked **feels finished**,
+**unfinished** (what) or **missing** (what): Listen, Library, an album, an artist, Discover, Search, the
+mini-player, Now Playing (with lyrics and Up Next), live radio, with no internet (flight mode), and with
+Reduce Motion on. The answers correct the review above before S7 starts.
+
+## References
+
+- Apple Human Interface Guidelines: Motion; Playing haptics; Feedback; Accessibility (Reduce Motion).
+- WWDC23 "Animate with springs"; WWDC23 "Animate symbols in your app"; WWDC24 "Enhance your UI animations
+  and transitions" (zoom transitions).
+- [design.md](design.md) (S1 to S6, Motion table), [ambient-lighting.md](ambient-lighting.md).
