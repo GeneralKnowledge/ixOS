@@ -244,6 +244,7 @@ Draft ──▶ Submitted ──▶ AwaitingApproval ──▶ Queued ──▶ 
 |---|---|---|
 | Draft | Requester | Being put together; nothing sent |
 | Submitted | Requester | In the outbox, not yet acknowledged by the worker |
+| Receiving | Worker | A receipt: the submission arrived and its inputs are being fetched. Never answered as NotKnown |
 | AwaitingApproval | Worker | Recorded on the worker; its person hasn't approved |
 | Queued | Worker | Approved (or automatic), waiting its turn |
 | Running | Worker | Started: the journal says `started` before the worker is called |
@@ -267,9 +268,14 @@ run next) is local and needs no protocol.
 The outbox drops duplicate deliveries; that isn't enough for execution,
 so the worker keeps an **execution journal** in `relay.db`:
 
-1. The worker fetches and verifies a submission's inputs first, as it
-   does a file today, then writes the task row with its first event in
-   the same transaction that remembers the delivery id. Only then is the
+1. On arrival, before fetching anything, the worker writes a **receipt**:
+   the task's row in state `receiving` with only its key, so from then on
+   it never answers NotKnown for it (see Reconciling). It then fetches and
+   verifies the inputs, as it does a file today, and turns the receipt
+   into the task (AwaitingApproval or Queued) with its first event in the
+   same transaction that remembers the delivery id. A fetch that fails for
+   good turns it into Failed (`InputUnavailable`) instead, and that result
+   is queued; a receipt is never deleted. Only then is the
    delivery answered Done. So Done means "recorded, inputs here": the
    requester can release its hold on the inputs, and a task waiting for
    approval never loses them.
@@ -314,18 +320,33 @@ It asks `TaskStatusAsk` for each OutcomeUnknown and open task whenever
 the worker is reachable (on `relay listen`, on reconnect, and on `relay
 work status`). The worker answers one of:
 
-- its state for that (origin, `task_id`), and for a final one its result
-  is queued again while the outputs are kept;
-- **NotKnown**: it has never recorded that task. Only this answer lets
-  the requester record Expired, and only then may the person retry (a
-  retry of a task the worker never recorded travels as a fresh
-  `WorkSubmit` for attempt n+1, so rule 2 still applies to it).
+- its state for that (origin, `task_id`), `Receiving` while it is still
+  fetching the inputs (a receipt), and for a final one its result is
+  queued again while it is kept;
+- **NotKnown**: it has no record, no receipt and no tombstone of that
+  task, and has never cleared its history for that requester. Only this
+  answer lets the requester record Expired, and only then may the person
+  retry (a retry of a task the worker never recorded travels as a fresh
+  `WorkSubmit` for attempt n+1, so rule 2 still applies to it);
+- **NoHistory**: it has no record of that task but has cleared history
+  for that requester, so it can't say. The requester leaves the task
+  OutcomeUnknown and offers only deleting it.
 
-For NotKnown to be a true answer, the worker never forgets a task id
-while the requester is trusted: when it purges a finished task (45 days)
-it keeps a **tombstone**, the row's key, attempt and final state with the
-body cleared (tens of bytes), and answers from it. Tombstones go only when
-the requester is revoked or forgotten, when it can't ask any more.
+Expired on the requester is final, and such a task isn't asked about
+again. If a result for it ever arrives anyway, the worker's word wins: it
+is journalled and the task shows the worker's state.
+
+For NotKnown to be a true answer, the worker never forgets a task id on
+its own. When it purges a finished task (45 days after its result was
+delivered; a result not yet delivered keeps the whole record, outputs
+and report, however long that takes) it keeps a **tombstone**: the row's
+key, attempt and final state, with the body cleared (tens of bytes).
+Tombstones survive revoking, forgetting and trusting the requester again,
+so a device trusted again can't be told NotKnown about work done before.
+They go only when the worker's person clears Workshop history for that
+requester; the worker then remembers that it did (one `meta` entry per
+requester) and answers NoHistory, never NotKnown, about anything from it
+that it doesn't hold.
 
 A worker that is revoked or forgotten on the requester's side leaves its
 tasks OutcomeUnknown for good; the app says so ("Laptop isn't trusted
@@ -383,7 +404,7 @@ deduplicated by the receiver:
 |---|---|---|
 | `WorkSubmit` | requester | the task (no bytes); its inputs are offered as blobs, like `Files`, held by a named tag until the delivery ends, which is after the worker has fetched and verified them (journal step 1) |
 | `WorkCancel` | requester | `task_id`, `attempt` |
-| `WorkRetry` | requester | `task_id`, the next attempt |
+| `WorkRetry` | requester | `task_id`, the next attempt, the input references (hash, size) again; its inputs are offered as blobs under the delivery's tag, as for `WorkSubmit`, when the requester still has them |
 | `WorkResult` | worker | `task_id`, `attempt`, final state, outputs as artifact references (offered as blobs), the report |
 
 The worker checks the work grant on each `WorkSubmit`, `WorkCancel` and
@@ -523,7 +544,9 @@ Taking away a `work:` grant, or revoking or forgetting the device:
   Cancelled with the cause;
 - stops serving its input blobs (the delivery's tag goes) and stops
   fetching from it;
-- keeps the task records, so the person can see what happened;
+- keeps the task records and tombstones, so the person can see what
+  happened, and a device trusted again can't be told NotKnown about
+  earlier work;
 - isn't undone by trusting the device again (grants start empty).
 
 A result already delivered can't be recalled, and the app doesn't suggest
@@ -570,9 +593,10 @@ attempt), `work_resource_snapshots` (W7).
 
 **Retention:** a worker keeps a finished attempt's outputs, and its
 verified inputs (for a retry), until the result is delivered, then 7 days;
-its record and events 45 days (as delivered ids), then `purged`, leaving
-a tombstone (key, attempt, final state) for as long as the requester is
-trusted, so it can still answer `NotKnown` truthfully. A requester keeps its tasks until the person deletes
+its record, report and events until the result is delivered, then 45
+days, then `purged`, leaving a tombstone (key, attempt, final state) until
+its person clears Workshop history for that requester, so it can still
+answer `NotKnown` truthfully (see Reconciling). A requester keeps its tasks until the person deletes
 them; deleting removes the record, events and stored outputs.
 
 ## Interfaces
