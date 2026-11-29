@@ -118,15 +118,17 @@ impl TaskState {
     }
 
     /// How far along: a state is never followed by an earlier one within
-    /// an attempt.
+    /// an attempt. Every state the worker reports has its own rank, so a
+    /// late answer can't pass for a newer one of equal rank.
     fn rank(self) -> u8 {
         match self {
             TaskState::Draft => 0,
             TaskState::Submitted | TaskState::OutcomeUnknown => 1,
-            TaskState::Receiving | TaskState::AwaitingApproval => 2,
-            TaskState::Queued => 3,
-            TaskState::Running => 4,
-            _ => 5,
+            TaskState::Receiving => 2,
+            TaskState::AwaitingApproval => 3,
+            TaskState::Queued => 4,
+            TaskState::Running => 5,
+            _ => 6,
         }
     }
 
@@ -392,6 +394,8 @@ pub enum TaskError {
     WrongAttempt { expected: u32, asked: u32 },
     #[error("no task {id} from {origin}")]
     Unknown { origin: String, id: String },
+    #[error("task {id} isn't a well-formed submission")]
+    Malformed { id: String },
     #[error("task {id} from {origin} is already recorded")]
     Exists { origin: String, id: String },
 }
@@ -499,7 +503,12 @@ impl Task {
                 _ => return Err(not_now()),
             },
             E::Seen { state: seen } => {
-                if matches!(*seen, S::Draft | S::Submitted | S::OutcomeUnknown) {
+                // NotKnown is the worker's tombstone, never a requester's
+                // state: only the NotKnown event (to Expired) carries it.
+                if matches!(
+                    *seen,
+                    S::Draft | S::Submitted | S::OutcomeUnknown | S::NotKnown
+                ) {
                     return Err(not_now());
                 }
                 if state == S::Draft {
@@ -869,13 +878,16 @@ pub(crate) enum Arrival {
 /// Rule 1 and 2 on the worker: looks the submission up before anything
 /// is fetched, and writes its receipt if it is new.
 pub(crate) fn arrive(c: &Connection, t: &Task) -> Result<Arrival, RelayError> {
+    if !is_receipt(t) {
+        return Err(TaskError::Malformed { id: t.id.clone() }.into());
+    }
     match task(c, &t.origin, &t.id)? {
         None => {
             create(c, t)?;
             Ok(Arrival::New(t.clone()))
         }
         Some(known) if known.state == TaskState::NotKnown => {
-            if t.attempt > known.attempt {
+            if t.attempt == known.attempt + 1 {
                 // A retry of a task this worker never had travels as a
                 // fresh submission of the next attempt.
                 put(c, t)?;
@@ -888,6 +900,20 @@ pub(crate) fn arrive(c: &Connection, t: &Task) -> Result<Arrival, RelayError> {
         Some(known) if known.state == TaskState::Receiving => Ok(Arrival::Resume(known)),
         Some(known) => Ok(Arrival::Known(known)),
     }
+}
+
+/// Whether `t` is a well-formed receipt from a submission: the worker's,
+/// receiving, keyed by a task id, from its own origin, for a capability
+/// name and an attempt from 1. Anything else never touches the record.
+fn is_receipt(t: &Task) -> bool {
+    t.role == Role::Worker
+        && t.state == TaskState::Receiving
+        && valid_task_id(&t.id)
+        && !t.origin.is_empty()
+        && t.peer == t.origin
+        && crate::workshop::valid_name(&t.capability)
+        && t.version >= 1
+        && t.attempt >= 1
 }
 
 /// The receipts this worker was fetching inputs for when it stopped:
@@ -1549,6 +1575,113 @@ mod tests {
         assert_eq!(t.state, TaskState::Running);
         assert_eq!(events(&store), before, "nothing written, nothing started");
         assert_eq!(before.iter().filter(|e| **e == Event::Started).count(), 1);
+    }
+
+    #[test]
+    fn a_late_receiving_answer_never_moves_a_requester_back() {
+        let mut t = Task::draft(PHONE, LAPTOP, "file.inspect", 1, TaskBody::default(), 100);
+        run(
+            &mut t,
+            &[
+                Event::Submitted,
+                Event::Seen {
+                    state: TaskState::AwaitingApproval,
+                },
+                // An answer sent before approval was asked, arriving late.
+                Event::Seen {
+                    state: TaskState::Receiving,
+                },
+            ],
+        );
+        assert_eq!(t.state, TaskState::AwaitingApproval);
+        run(
+            &mut t,
+            &[
+                Event::Seen {
+                    state: TaskState::Running,
+                },
+                Event::Seen {
+                    state: TaskState::Queued,
+                },
+                Event::Seen {
+                    state: TaskState::AwaitingApproval,
+                },
+            ],
+        );
+        assert_eq!(t.state, TaskState::Running);
+    }
+
+    #[test]
+    fn a_requester_never_takes_not_known_as_its_state() {
+        let mut t = Task::draft(PHONE, LAPTOP, "file.inspect", 1, TaskBody::default(), 100);
+        run(&mut t, &[Event::Submitted, Event::OutcomeUnknown]);
+        assert!(t
+            .apply(
+                &Event::Seen {
+                    state: TaskState::NotKnown
+                },
+                300
+            )
+            .is_err());
+        assert_eq!(t.state, TaskState::OutcomeUnknown);
+        // Only the dedicated event turns it into Expired.
+        run(&mut t, &[Event::NotKnown]);
+        assert_eq!(t.state, TaskState::Expired);
+    }
+
+    #[test]
+    fn a_tombstone_takes_only_the_very_next_attempt() {
+        for skipped in [3, 10, 100] {
+            let store = Store::in_memory();
+            store.write(|c| status(c, PHONE, ID, 1, 100)).unwrap();
+            assert_eq!(
+                store.write(|c| arrive(c, &receipt(skipped))).unwrap(),
+                Arrival::Refused,
+                "attempt {skipped}"
+            );
+            assert_eq!(
+                store.read(|c| task(c, PHONE, ID)).unwrap().unwrap().state,
+                TaskState::NotKnown,
+                "the tombstone stays"
+            );
+            assert!(matches!(
+                store.write(|c| arrive(c, &receipt(2))).unwrap(),
+                Arrival::New(ref t) if t.attempt == 2
+            ));
+        }
+    }
+
+    #[test]
+    fn a_malformed_submission_never_replaces_anything() {
+        let store = Store::in_memory();
+        store.write(|c| status(c, PHONE, ID, 1, 100)).unwrap();
+        let mut bad = Vec::new();
+        let mut t = receipt(2);
+        t.capability = String::new();
+        bad.push(t);
+        let mut t = receipt(2);
+        t.version = 0;
+        bad.push(t);
+        let mut t = receipt(2);
+        t.state = TaskState::Completed;
+        bad.push(t);
+        let mut t = receipt(2);
+        t.role = Role::Requester;
+        bad.push(t);
+        let mut t = receipt(2);
+        t.peer = LAPTOP.into();
+        bad.push(t);
+        let mut t = receipt(2);
+        t.id = "not-an-id".into();
+        bad.push(t);
+        let mut t = receipt(0);
+        t.attempt = 0;
+        bad.push(t);
+        for t in bad {
+            assert!(store.write(|c| arrive(c, &t)).is_err(), "{t:?} was taken");
+        }
+        let kept = store.read(|c| task(c, PHONE, ID)).unwrap().unwrap();
+        assert_eq!((kept.state, kept.attempt), (TaskState::NotKnown, 1));
     }
 
     #[test]
