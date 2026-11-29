@@ -146,14 +146,24 @@ struct ListenView: View {
     @State private var showingLive = false
     /// Songs on their way to a playlist, from a song's menu anywhere.
     @State private var addingToPlaylist: PlaylistAdd?
+    /// The tab looked at last, again on the next launch. Each tab's stack
+    /// (its path) and scroll places live as long as the app does; the paths
+    /// aren't saved across launches, since their routes carry the library's
+    /// records, which aren't Codable.
     @AppStorage("soundscape.tab") private var tab: SoundscapeTab = .listen
     @State private var listenPath: [ListenRoute] = []
     @State private var libraryPath: [ListenRoute] = []
     @State private var discoverPath: [ListenRoute] = []
     @State private var searchPath: [ListenRoute] = []
     @Namespace private var playerZoom
-    /// Where stacked surfaces grow from (`forgeSurfaceSource`).
-    @Namespace private var surfaces
+    /// Where stacked surfaces grow from (`forgeSurfaceSource`), one per tab.
+    /// Every tab stays alive behind the one shown, and an album can be on
+    /// two of them at once; with one namespace the zoom could start from
+    /// the tile on the hidden tab.
+    @Namespace private var listenSurfaces
+    @Namespace private var librarySurfaces
+    @Namespace private var discoverSurfaces
+    @Namespace private var searchSurfaces
 
     init(core: SoundscapeCore, host: ForgeHost<SoundscapeCore>) {
         let model = ListenModel(core: core)
@@ -310,7 +320,7 @@ struct ListenView: View {
     }
 
     private var listen: some View {
-        stack($listenPath) {
+        stack($listenPath, surfaces: listenSurfaces) {
             ListenHome(model: model, player: player, radio: radio, openNowPlaying: openNowPlaying)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
@@ -324,7 +334,7 @@ struct ListenView: View {
     }
 
     private var library: some View {
-        stack($libraryPath) {
+        stack($libraryPath, surfaces: librarySurfaces) {
             LibraryGate(model: model, editServer: { editingServer = true }) {
                 LibraryTab(model: model, player: player, editServer: { editingServer = true })
             }
@@ -332,16 +342,18 @@ struct ListenView: View {
     }
 
     private var discover: some View {
-        stack($discoverPath) { DiscoverView(model: model, player: player) }
+        stack($discoverPath, surfaces: discoverSurfaces) { DiscoverView(model: model, player: player) }
     }
 
     private var search: some View {
-        stack($searchPath) { SearchTab(model: model, player: player) }
+        stack($searchPath, surfaces: searchSurfaces) { SearchTab(model: model, player: player) }
     }
 
     /// One tab's stack: its first screen, every screen it can push, and
     /// the mini-player floating above the tab bar.
-    private func stack<Root: View>(_ path: Binding<[ListenRoute]>, @ViewBuilder root: () -> Root) -> some View {
+    private func stack<Root: View>(
+        _ path: Binding<[ListenRoute]>, surfaces: Namespace.ID, @ViewBuilder root: () -> Root
+    ) -> some View {
         // Layered Navigation: whatever pushes (a link, a song's details, Now
         // Playing's Go to Artist), a surface already open is gone back to,
         // not copied.

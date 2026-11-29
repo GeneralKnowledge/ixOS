@@ -127,8 +127,8 @@ struct JamendoReleases: View {
             let releases = page.releases.filter { $0.kind == kind }
             Shelf(title: title(kind), items: releases, identifier: "\(identifier).\(kind.name.lowercased())") { release in
                 ForgeSurfaceLink(ListenRoute.jamendoRelease(release, artist: page.artist)) {
-                    ArtworkTile(title: release.title, subtitle: release.summary, url: release.artworkUrl)
-                        .forgeSurfaceSource(ListenRoute.jamendoRelease(release, artist: page.artist))
+                    ArtworkTile(title: release.title, subtitle: release.summary, url: release.artworkUrl,
+                                opens: .jamendoRelease(release, artist: page.artist))
                 }
                 .buttonStyle(.soundscapeTile)
                 .accessibilityHint(release.grouped ? "Singles that share a cover" : "Opens it")
@@ -171,6 +171,10 @@ struct SimilarJamendoArtists: View {
     let identifier: String
 
     @State private var similar: JamendoSimilarArtists?
+    /// The artist `similar` is for. Back from an artist the shelf opened,
+    /// the task starts again: the shelf stays rather than going and coming
+    /// back, which moved the page under the person.
+    @State private var answered: String?
 
     var body: some View {
         Group {
@@ -189,8 +193,12 @@ struct SimilarJamendoArtists: View {
             }
         }
         .task(id: artistId) {
+            if answered == artistId { return }
             similar = nil
-            if case .success(let found) = await model.jamendoSimilarArtists(to: artistId) { similar = found }
+            if case .success(let found) = await model.jamendoSimilarArtists(to: artistId) {
+                similar = found
+                answered = artistId
+            }
         }
     }
 }
@@ -274,7 +282,9 @@ struct JamendoReleaseView: View {
             // Back to the artist: their page if it is already open
             // underneath, rather than a second copy of it.
             NavigationLink(value: ListenRoute.jamendoArtist(.id(artist.id, name: artist.name))) {
+                // No artwork here: the artist grows out of their name.
                 Text(artist.name).font(.title3).foregroundStyle(.secondary)
+                    .forgeSurfaceSource(ListenRoute.jamendoArtist(.id(artist.id, name: artist.name)))
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the artist")
@@ -312,8 +322,7 @@ struct JamendoArtistTile: View {
     var body: some View {
         let route = ListenRoute.jamendoArtist(.id(artist.id, name: artist.name))
         ForgeSurfaceLink(route) {
-            ArtworkTile(title: artist.name, subtitle: nil, url: artist.imageUrl, circle: true)
-                .forgeSurfaceSource(route)
+            ArtworkTile(title: artist.name, subtitle: nil, url: artist.imageUrl, circle: true, opens: route)
         }
         .buttonStyle(.soundscapeTile)
         .accessibilityHint("Opens the artist")
@@ -335,8 +344,10 @@ struct JamendoArtistsView: View {
             if let artists {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 16)], spacing: 20) {
                     ForEach(artists) { artist in
-                        ForgeSurfaceLink(ListenRoute.jamendoArtist(.id(artist.id, name: artist.name))) {
-                            ArtworkTile(title: artist.name, subtitle: nil, url: artist.imageUrl, size: nil, circle: true)
+                        let route = ListenRoute.jamendoArtist(.id(artist.id, name: artist.name))
+                        ForgeSurfaceLink(route) {
+                            ArtworkTile(title: artist.name, subtitle: nil, url: artist.imageUrl, size: nil, circle: true,
+                                        opens: route)
                         }
                         .buttonStyle(.soundscapeTile)
                         .accessibilityHint("Opens the artist")

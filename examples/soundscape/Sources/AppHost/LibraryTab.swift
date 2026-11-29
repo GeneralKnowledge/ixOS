@@ -134,8 +134,8 @@ struct AlbumGrid: View {
             ForEach(albums) { album in
                 ForgeSurfaceLink(ListenRoute.album(album)) {
                     ArtworkTile(title: album.title, subtitle: album.artist, url: album.artworkUrl, size: nil,
-                                download: model.map { $0.downloadState(of: $0.tracks(of: album)) } ?? .notDownloaded)
-                        .forgeSurfaceSource(ListenRoute.album(album))
+                                download: model.map { $0.downloadState(of: $0.tracks(of: album)) } ?? .notDownloaded,
+                                opens: .album(album))
                 }
                 .buttonStyle(.soundscapeTile)
                 .accessibilityIdentifier(identifier)
