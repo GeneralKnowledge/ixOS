@@ -4,8 +4,8 @@ Status: C0 security specification, documentation only. Revised
 2026-11-29 15:44 to Reuben's privacy-tier model, which makes tiered
 privacy a **core principle of Relay Workshop** rather than a security
 feature added later. Nothing here is built. It sits beside the
-[Workshop specification](relay-workshop.md) and the [compute pool
-(W0.5)](relay-workshop-pool.md), and changes neither: P1 to P5 build
+[Workshop specification](relay-workshop.md) and the compute pool
+(W0.5, `relay-workshop-pool.md` in PR #513), and changes neither: P1 to P5 build
 Tiers 0 and 1 exactly as agreed, and nothing in this document is a
 dependency of theirs.
 
