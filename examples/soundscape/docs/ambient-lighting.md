@@ -53,7 +53,7 @@ gives the neutral light, tinted by its average. A song with no artwork gets its 
 
 | | Edge | Glow | Iridescence | Reflection | Tint | Moves |
 |---|---|---|---|---|---|---|
-| 1 Ambient | 35%, 1 pt | 18%, 24 pt blur | 10% | 12% | 6% | No |
+| 1 Ambient | 50%, 1 pt | 27%, 24 pt blur | 10% | 12% | 6% | No |
 | 2 Interactive | 60%, 1.5 pt | 32%, 30 pt | 16% | 20% | 10% | No |
 | 3 Immersive | 80%, 2 pt | 50%, 40 pt | 26% | 28% | 16% | Yes: a 14-second turn |
 
@@ -159,7 +159,7 @@ element. Built:
 
 - `AmbientLightingController` (`AmbientLighting.swift`): one for the app, owned by `ListenView` and put in the
   environment. It takes the playing song's artwork (the same 24-pixel thumbnail), its playing state, and energy
-  once an audio analyser reports it (0 until then). Light is 70% as strong while paused, and sound only ever
+  once an audio analyser reports it (0 until then). Light is 80% as strong while paused, and sound only ever
   strengthens Level 2 and above.
 - `.ambientGlass(_:treatments:in:)` (native glass, lit) and `.ambientLight(_:treatments:in:)` (light around a
   surface that has its own) read the controller (`AmbientLightingViews.swift`). Everyday surfaces wear the edge and
