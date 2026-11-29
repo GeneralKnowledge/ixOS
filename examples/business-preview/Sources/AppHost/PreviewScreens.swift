@@ -184,9 +184,9 @@ enum BrandTheme {
         var theme = palette(brand)
         if let points = cornerRadius {
             // The store's button radius sets buttons and fields; cards and
-            // sheets follow it, so a square-cornered store stays square.
+            // sheets take the same radius, so a square-cornered store stays square.
             let m = Double(min(points, 24))
-            theme.radius = ForgeRadius(s: min(7, m), m: m, l: max(m, 4), xl: max(m, 8))
+            theme.radius = ForgeRadius(s: min(7, m), m: m, l: m, xl: m)
         }
         return theme
     }
