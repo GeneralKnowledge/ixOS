@@ -262,9 +262,8 @@ impl Analyser {
         let top_bin = ((highest / bin_hz) as usize).clamp(2, WINDOW / 2);
         let band_bins = (0..BAND_COUNT)
             .map(|b| {
-                let edge = |i: usize| {
-                    LOWEST_HZ * (highest / LOWEST_HZ).powf(i as f64 / BAND_COUNT as f64)
-                };
+                let edge =
+                    |i: usize| LOWEST_HZ * (highest / LOWEST_HZ).powf(i as f64 / BAND_COUNT as f64);
                 let low = ((edge(b) / bin_hz).round() as usize).max(1);
                 let high = ((edge(b + 1) / bin_hz).round() as usize).max(low + 1);
                 (low, high.min(top_bin + 1))
@@ -400,8 +399,7 @@ impl Analyser {
         }
         self.since_tempo_read += dt;
         self.since_confident += dt;
-        if self.since_tempo_read >= TEMPO_EVERY && self.envelope.len() as f64 * dt >= TEMPO_NEEDS
-        {
+        if self.since_tempo_read >= TEMPO_EVERY && self.envelope.len() as f64 * dt >= TEMPO_NEEDS {
             self.since_tempo_read = 0.0;
             self.read_tempo();
         }
@@ -495,9 +493,8 @@ impl Analyser {
         if longest <= shortest + 1 {
             return;
         }
-        let correlation = |lag: usize| -> f64 {
-            e[lag..].iter().zip(&e).map(|(a, b)| a * b).sum::<f64>() / zero
-        };
+        let correlation =
+            |lag: usize| -> f64 { e[lag..].iter().zip(&e).map(|(a, b)| a * b).sum::<f64>() / zero };
         let scores: Vec<f64> = (shortest - 1..=longest + 1).map(correlation).collect();
         let mut best = None;
         let mut best_score = f64::MIN;
