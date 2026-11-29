@@ -1127,6 +1127,66 @@ RustBuffer uniffi_soundscape_core_fn_method_httptransport_open_stream(uint64_t p
 void uniffi_soundscape_core_fn_method_httptransport_cancel(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CLONE_STRETCHER
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CLONE_STRETCHER
+uint64_t uniffi_soundscape_core_fn_clone_stretcher(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FREE_STRETCHER
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FREE_STRETCHER
+void uniffi_soundscape_core_fn_free_stretcher(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CONSTRUCTOR_STRETCHER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_CONSTRUCTOR_STRETCHER_NEW
+uint64_t uniffi_soundscape_core_fn_constructor_stretcher_new(uint32_t sample_rate, uint32_t channels, RustBuffer settings, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_APPEND
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_APPEND
+void uniffi_soundscape_core_fn_method_stretcher_append(uint64_t ptr, RustBuffer samples, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_BAND_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_BAND_COUNT
+uint32_t uniffi_soundscape_core_fn_method_stretcher_band_count(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_FINISH_INPUT
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_FINISH_INPUT
+void uniffi_soundscape_core_fn_method_stretcher_finish_input(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_HAS_WHOLE_SONG
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_HAS_WHOLE_SONG
+int8_t uniffi_soundscape_core_fn_method_stretcher_has_whole_song(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_NEXT_BLOCK
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_NEXT_BLOCK
+RustBuffer uniffi_soundscape_core_fn_method_stretcher_next_block(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_SEEK
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_SEEK
+void uniffi_soundscape_core_fn_method_stretcher_seek(uint64_t ptr, double song_seconds, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_SET_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_SET_SETTINGS
+void uniffi_soundscape_core_fn_method_stretcher_set_settings(uint64_t ptr, RustBuffer settings, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_SETTINGS
+RustBuffer uniffi_soundscape_core_fn_method_stretcher_settings(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_SONG_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_METHOD_STRETCHER_SONG_SECONDS
+double uniffi_soundscape_core_fn_method_stretcher_song_seconds(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_FORGE_LOG
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_FORGE_LOG
 void uniffi_soundscape_core_fn_func_forge_log(RustBuffer level, RustBuffer category, RustBuffer message, RustCallStatus *_Nonnull out_status
@@ -1295,6 +1355,29 @@ RustBuffer uniffi_soundscape_core_fn_func_queue_upcoming(RustBuffer queue, RustC
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_REPEAT_AFTER
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_REPEAT_AFTER
 RustBuffer uniffi_soundscape_core_fn_func_repeat_after(RustBuffer repeat, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_DEFAULT_STRETCH_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_DEFAULT_STRETCH_SETTINGS
+RustBuffer uniffi_soundscape_core_fn_func_default_stretch_settings(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_STRETCH_FACTORS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_STRETCH_FACTORS
+RustBuffer uniffi_soundscape_core_fn_func_stretch_factors(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_STRETCH_TEXTURES
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_STRETCH_TEXTURES
+RustBuffer uniffi_soundscape_core_fn_func_stretch_textures(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_STRETCHED_LENGTH
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_FN_FUNC_STRETCHED_LENGTH
+RustBuffer uniffi_soundscape_core_fn_func_stretched_length(double song_seconds, double factor, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_SOUNDSCAPE_CORE_RUSTBUFFER_ALLOC
@@ -1752,6 +1835,30 @@ uint16_t uniffi_soundscape_core_checksum_func_queue_upcoming(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_REPEAT_AFTER
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_REPEAT_AFTER
 uint16_t uniffi_soundscape_core_checksum_func_repeat_after(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_DEFAULT_STRETCH_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_DEFAULT_STRETCH_SETTINGS
+uint16_t uniffi_soundscape_core_checksum_func_default_stretch_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_STRETCH_FACTORS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_STRETCH_FACTORS
+uint16_t uniffi_soundscape_core_checksum_func_stretch_factors(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_STRETCH_TEXTURES
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_STRETCH_TEXTURES
+uint16_t uniffi_soundscape_core_checksum_func_stretch_textures(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_STRETCHED_LENGTH
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_FUNC_STRETCHED_LENGTH
+uint16_t uniffi_soundscape_core_checksum_func_stretched_length(void
     
 );
 #endif
@@ -2559,6 +2666,60 @@ uint16_t uniffi_soundscape_core_checksum_method_httptransport_cancel(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_APPEND
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_APPEND
+uint16_t uniffi_soundscape_core_checksum_method_stretcher_append(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_BAND_COUNT
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_BAND_COUNT
+uint16_t uniffi_soundscape_core_checksum_method_stretcher_band_count(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_FINISH_INPUT
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_FINISH_INPUT
+uint16_t uniffi_soundscape_core_checksum_method_stretcher_finish_input(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_HAS_WHOLE_SONG
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_HAS_WHOLE_SONG
+uint16_t uniffi_soundscape_core_checksum_method_stretcher_has_whole_song(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_NEXT_BLOCK
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_NEXT_BLOCK
+uint16_t uniffi_soundscape_core_checksum_method_stretcher_next_block(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_SEEK
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_SEEK
+uint16_t uniffi_soundscape_core_checksum_method_stretcher_seek(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_SET_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_SET_SETTINGS
+uint16_t uniffi_soundscape_core_checksum_method_stretcher_set_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_SETTINGS
+uint16_t uniffi_soundscape_core_checksum_method_stretcher_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_SONG_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_METHOD_STRETCHER_SONG_SECONDS
+uint16_t uniffi_soundscape_core_checksum_method_stretcher_song_seconds(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_SOUNDSCAPECORE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_SOUNDSCAPECORE_NEW
 uint16_t uniffi_soundscape_core_checksum_constructor_soundscapecore_new(void
@@ -2568,6 +2729,12 @@ uint16_t uniffi_soundscape_core_checksum_constructor_soundscapecore_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_SOUNDSCAPECORE_START_FRESH
 #define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_SOUNDSCAPECORE_START_FRESH
 uint16_t uniffi_soundscape_core_checksum_constructor_soundscapecore_start_fresh(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_STRETCHER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SOUNDSCAPE_CORE_CHECKSUM_CONSTRUCTOR_STRETCHER_NEW
+uint16_t uniffi_soundscape_core_checksum_constructor_stretcher_new(void
     
 );
 #endif

@@ -127,6 +127,8 @@ struct ListenView: View {
     /// Live radio: its stations' data and its own player.
     @State private var liveModel: LiveRadioModel
     @State private var live = LivePlayer()
+    /// A song stretched into ambient sound (docs/stretch.md).
+    @State private var stretch = StretchPlayer()
     @State private var editingServer = false
     @State private var showingNowPlaying = false
     @State private var showingLive = false
@@ -152,6 +154,8 @@ struct ListenView: View {
         tabs
             .fullScreenCover(isPresented: $showingNowPlaying) {
                 NowPlayingView(model: model, player: player, radio: radio, go: go)
+                    .environment(stretch)
+                    .environment(live)
                     .modifier(ZoomedFrom(id: MiniPlayer.zoomID, namespace: playerZoom))
             }
             .onChange(of: player.current == nil) { _, stopped in
@@ -164,6 +168,17 @@ struct ListenView: View {
             }
             // Music playing again ends live radio and takes the lock
             // screen back.
+            // Music or live radio playing again ends a stretch.
+            .onChange(of: player.isPlaying) { _, playing in
+                guard playing, stretch.isActive else { return }
+                stretch.stop(handBack: false)
+                player.showOnLockScreen()
+            }
+            .onChange(of: live.isLive) { _, isLive in
+                guard isLive, stretch.isActive else { return }
+                stretch.stop(handBack: false)
+                live.showOnLockScreen()
+            }
             .onChange(of: player.isPlaying) { _, playing in
                 guard playing, live.isLive else { return }
                 live.stop()
@@ -202,7 +217,15 @@ struct ListenView: View {
             )) { action in Task { await model.handle(action) } }
             .task(id: model.server) { await model.loadLibrary() }
             // VoiceOver's two-finger double tap plays or pauses anywhere.
-            .accessibilityAction(.magicTap) { live.isLive ? live.toggle() : player.toggle() }
+            .accessibilityAction(.magicTap) {
+                if stretch.isActive {
+                    stretch.toggle()
+                } else if live.isLive {
+                    live.toggle()
+                } else {
+                    player.toggle()
+                }
+            }
             // The radio keeps a few songs queued ahead, and ends when
             // something else plays.
             .task(id: "\(player.current?.trackId ?? "")|\(player.upcoming.count)") {

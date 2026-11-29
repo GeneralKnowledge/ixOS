@@ -32,6 +32,7 @@ pub mod queue;
 pub mod search;
 pub mod smart;
 pub mod station;
+pub mod stretch;
 pub mod test_catalogue;
 
 use std::path::{Path, PathBuf};
