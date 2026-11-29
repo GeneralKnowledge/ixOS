@@ -228,6 +228,8 @@ extension View {
         self
             .frame(height: 56)
             .soundscapeGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            // A fine edge in the playing song's light (Level 1).
+            .ambientLight(.ambient, treatments: [.edge], in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .padding(.horizontal, 8)
             .padding(.bottom, 6)
     }

@@ -82,4 +82,39 @@ final class AmbientLightingTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(contrast.edgeOpacity, 0.8)
         XCTAssertEqual(contrast.glowOpacity, 0)
     }
+
+    func testScalingDimsEveryLightAndNeverPassesOpaque() {
+        let ambient = LightingIntensity.at(.ambient)
+        let dim = ambient.scaled(by: AmbientLightingController.pausedStrength)
+        XCTAssertLessThan(dim.edgeOpacity, ambient.edgeOpacity)
+        XCTAssertLessThan(dim.glowOpacity, ambient.glowOpacity)
+        XCTAssertLessThanOrEqual(LightingIntensity.at(.immersive).scaled(by: 5).edgeOpacity, 1)
+    }
+
+    @MainActor
+    func testControllerTakesTheSongsLightAndDimsWhilePaused() throws {
+        let controller = AmbientLightingController()
+        XCTAssertEqual(controller.palette, .neutral)
+        controller.show(pixels: SampleArtwork.blueHour.rgba, title: "Blue")
+        XCTAssertEqual(controller.palette, try XCTUnwrap(LightingPalette.from(rgba: SampleArtwork.blueHour.rgba)))
+        controller.show(pixels: nil, title: "Ω")
+        XCTAssertEqual(controller.palette, .standIn(title: "Ω"))
+        controller.clear()
+        XCTAssertEqual(controller.palette, .neutral)
+
+        XCTAssertEqual(controller.strength(at: .ambient), AmbientLightingController.pausedStrength)
+        controller.setPlaying(true)
+        XCTAssertEqual(controller.strength(at: .ambient), 1)
+    }
+
+    @MainActor
+    func testOnlyLevelTwoAndAboveReactToSound() {
+        let controller = AmbientLightingController()
+        controller.setPlaying(true)
+        controller.setEnergy(1)
+        XCTAssertEqual(controller.strength(at: .ambient), 1)
+        XCTAssertGreaterThan(controller.strength(at: .interactive), 1)
+        controller.setEnergy(7)
+        XCTAssertEqual(controller.energy, 1)
+    }
 }

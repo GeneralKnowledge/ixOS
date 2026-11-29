@@ -127,6 +127,9 @@ struct ListenView: View {
     /// Live radio: its stations' data and its own player.
     @State private var liveModel: LiveRadioModel
     @State private var live = LivePlayer()
+    /// The light every lit surface reads, from the song playing
+    /// (docs/ambient-lighting.md).
+    @State private var lighting = AmbientLightingController()
     /// A song stretched into ambient sound (docs/stretch.md).
     @State private var stretch = StretchPlayer()
     /// Binaural beats, on their own engine under anything else.
@@ -160,6 +163,7 @@ struct ListenView: View {
                     .environment(stretch)
                     .environment(beats)
                     .environment(live)
+                    .environment(lighting)
                     .modifier(ZoomedFrom(id: MiniPlayer.zoomID, namespace: playerZoom))
             }
             .onChange(of: player.current == nil) { _, stopped in
@@ -201,6 +205,20 @@ struct ListenView: View {
             }
             .environment(live)
             .environment(liveModel)
+            .environment(lighting)
+            // One light for the whole app, eased from song to song.
+            .task(id: player.current?.artworkUrl ?? player.current?.song) {
+                guard let current = player.current else {
+                    lighting.clear()
+                    return
+                }
+                let pixels = await ArtworkPaletteLoader.pixels(url: current.artworkUrl)
+                guard !Task.isCancelled else { return }
+                lighting.show(pixels: pixels, title: current.song)
+            }
+            .onChange(of: player.isPlaying, initial: true) { _, playing in
+                lighting.setPlaying(playing)
+            }
             .sheet(isPresented: $showingBeats) {
                 BeatsView().environment(beats).environment(stretch)
             }

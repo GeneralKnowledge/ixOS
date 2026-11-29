@@ -148,6 +148,9 @@ struct NowPlayingView: View {
                 .transition(.opacity)
                 .matchedGeometryEffect(id: "artwork", in: artworkSpace)
                 .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+                // The cover's own colour, glowing faintly behind it.
+                .ambientLight(.ambient, treatments: [.glow],
+                              in: RoundedRectangle(cornerRadius: CGFloat(ForgeRadius.standard.l), style: .continuous))
                 .scaleEffect(playing || reduceMotion ? 1 : 0.86)
                 .animation(SoundscapeMotion.spring(reduced: reduceMotion), value: playing)
                 .forgeAnimation(.standard, value: current.id)
@@ -403,7 +406,7 @@ struct NowPlayingView: View {
                     } label: {
                         Image(systemName: saved ? "pin.fill" : "pin")
                             .frame(width: 36, height: 36)
-                            .nowPlayingCircle()
+                            .nowPlayingCircle(selected: saved)
                     }
                     .accessibilityLabel(saved ? "Remove Saved Station" : "Save Station")
                     .accessibilityHint("Keeps it first in Hear Nonstop Music")
@@ -415,7 +418,7 @@ struct NowPlayingView: View {
                 } label: {
                     Image(systemName: feeling == .dislike ? "hand.thumbsdown.fill" : "hand.thumbsdown")
                         .frame(width: 36, height: 36)
-                        .nowPlayingCircle()
+                        .nowPlayingCircle(selected: feeling == .dislike)
                 }
                 .accessibilityLabel("Dislike")
                 .accessibilityValue(feeling == .dislike ? "On" : "Off")
@@ -426,7 +429,7 @@ struct NowPlayingView: View {
                 } label: {
                     Image(systemName: feeling == .like ? "hand.thumbsup.fill" : "hand.thumbsup")
                         .frame(width: 36, height: 36)
-                        .nowPlayingCircle()
+                        .nowPlayingCircle(selected: feeling == .like)
                 }
                 .accessibilityLabel("Like")
                 .accessibilityValue(feeling == .like ? "On" : "Off")
@@ -705,14 +708,16 @@ private struct TransportPress: ButtonStyle {
 private struct TransportPressBody: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AmbientLightingController.self) private var lighting: AmbientLightingController?
 
     var body: some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.9 : 1)
             .background {
+                // Pressed is Level 2: the disc takes the song's glow colour.
                 Circle()
-                    .fill(.white.opacity(configuration.isPressed ? 0.12 : 0))
+                    .fill((lighting?.palette.glow.color ?? .white).opacity(configuration.isPressed ? 0.2 : 0))
             }
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
