@@ -207,14 +207,28 @@ Reuben (2026-11-29): S9 together with S8, as its own PR.
 
 ## S8 to S13, in outline
 
+Order and gates (Reuben, 2026-11-29 18:15):
+
+- **S8 starts only after #517 and #523 compile, pass their phone checks and have any fixes in.** Then the S7
+  foundations (navigation, playback, transitions, touch, haptics, accessibility behaviour) are frozen.
+- **S8 and S9 before anything else:** they shape every listening session. Then S10 and S11, which make it feel
+  like a complete music app, then S12, then S13.
+- **Focused PRs, never one enormous change:** S8 one Now Playing PR; S9 one mini-player PR; the larger stages
+  split by topic, each PR still focused: S10
+  artist and navigation PRs; S11 the Rust `queue_move` PR, then the SwiftUI queue PR; S12 loading, artwork and
+  offline PRs; S13 the audit, then corrective PRs.
+- The aim of S8 is to make listening feel alive, not to add controls. "Six carefully finished milestones
+  rather than twenty new features that look impressive in screenshots but are inconsistent in actual use."
+- S13 is a quality gate, not a reason to put off accessibility testing until the end.
+
 Each gets its own spec section, written before it is built, and its own phone checks.
 
 | Step | Scope | Main items |
 |---|---|---|
-| S8 | Now Playing refinement | Slow ambient movement in the background (very slow drift of the blurred cover; still under Reduce Motion); lyrics hand-off checked and tuned; title marquee decision (today one line, truncated) |
+| S8 | Now Playing refinement: the emotional centre, exceptional before secondary screens | Slow ambient movement in the background (very slow drift of the blurred cover; still under Reduce Motion); finish the lyrics-to-artwork transition; long titles: truncation or a restrained marquee (today one line, truncated); tap a lyric line to jump |
 | S9 | Mini-player and transport | Hairline progress; buffering shown on the artwork, never shifting the row; tap targets 44 pt; interactive expansion only if the native zoom allows it |
-| S10 | Library, album and artist transitions | Zoom from every tile kind; artist page as a destination (hero artwork, Play and Shuffle, then music); consistent back and scroll restore |
-| S11 | Queue and context | Drag to reorder Up Next (needs a small Rust `queue_move`, in its own PR first); long-press previews (`contextMenu` with preview) on tiles; one song menu everywhere |
+| S10 | Library, album and artist transitions | Artist page with its own visual identity (hero artwork, prominent Play and Shuffle, then music); artwork transitions consistent across Listen, Discover, Search and Library; navigation and scroll position kept |
+| S11 | Queue and context | Drag to reorder Up Next (needs a small Rust `queue_move`, in its own PR first); long-press previews (`contextMenu` with preview) on tiles; one song menu everywhere; Added to Up Next with Undo |
 | S12 | Artwork, loading, empty, offline | Generated stand-in artwork with more character than an initial; placeholder shapes (`.redacted`) instead of spinners where the layout is known; empty states with one useful next action; one offline banner and an "On This iPhone" fallback |
 | S13 | Accessibility and consistency audit | VoiceOver order on every screen, largest sizes, light/dark, Reduce Transparency; a library of thousands of songs; typography pass (truncation, weights); README status brought up to date from the phone records |
 
@@ -222,13 +236,21 @@ Ideas from the small-details shortlist that weren't picked yet fold in: tap a ly
 timer hint on the mini-player (S9), an "Added to Up Next" toast with Undo (S11), Shuffle Discover (S10),
 peek on long press (S11).
 
-## Artwork as identity (later, after S8)
+## Artwork as identity (after S8)
 
 Reuben's idea: let the music set the mood (a colourful jazz cover gives a warm, colourful player; ambient, a
 softer one; dark electronic, more dramatic; live radio a restrained identity; podcasts an editorial one). It
 extends `ArtworkPalette` (already measuring average and most saturated colour, with contrast clamped) with
 a small mood (brightness, saturation, contrast of the cover) that tunes background motion speed and lighting
 strength within fixed limits, never text contrast. Its own spec once S8's background movement exists to tune.
+Reuben (2026-11-29): keep it algorithmically restrained. For example jazz: warm, saturated lighting; ambient:
+soft, slow atmosphere; electronic: higher contrast, restrained lighting; live radio: led by the station.
+
+## One content model for music, radio and podcasts (later, once the player and queue are stable)
+
+Worldwide radio and podcasts (draft #460) should not become separate playback experiences. They share the
+transport, the queue where it fits, the mini-player, metadata and listening history, and keep their own
+content screens and controls. Its own proposal once S11 has made the queue stable.
 
 ## Phone walk (before S7 is built)
 
