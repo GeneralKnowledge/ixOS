@@ -87,7 +87,9 @@ engines' mixers play (`installTap`); every song and take gets an `MTAudioProcess
 Each copies into its own small ring, without allocating on the audio thread, and only while an Experience is
 open. `SoundListener` drains them 40 times a second on a background queue into Rust; with several playing it
 takes a stretch or song over Beats (Beats under music is a steady tone that would hide the music's beat), and
-stays with one song through a crossfade. A new source (the next song) starts the analysis afresh. Live radio (HLS) gives the tap nothing, so its visuals drift on their own.
+stays with one source through the gaps between its buffers and through a crossfade, moving on only when a
+more important source plays or this one has been quiet for half a second. A new source starts the analysis
+afresh. Live radio (HLS) gives the tap nothing, so its visuals drift on their own.
 
 **What the scenes do with it.** The Canvas scenes draw the eight bands; Flow reads bass, mid, treble and
 energy. The pulse follows Beats when they're on, the music's beat when the analyser hears a steady one, and a

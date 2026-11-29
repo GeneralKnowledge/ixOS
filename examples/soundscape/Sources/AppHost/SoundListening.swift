@@ -158,29 +158,54 @@ enum SoundTaps {
         for tap in taps { tap.clear() }
     }
 
-    /// What was heard since the last call, from the source that matters
-    /// most: the highest priority that played anything, staying with
-    /// `current` while it plays (two songs crossfading), else the one that
-    /// played most. The rest is dropped.
-    static func takeHeard(staying current: ObjectIdentifier?)
-        -> (source: ObjectIdentifier, samples: [Float], sampleRate: Double)? {
+    /// What one tap played since the last drain.
+    struct Heard: Sendable {
+        let source: ObjectIdentifier
+        let priority: Int
+        let samples: [Float]
+        let sampleRate: Double
+    }
+
+    /// Everything every tap played since the last call.
+    static func takeAll() -> [Heard] {
         let taps = registry.withLock { $0.entries.compactMap(\.tap) }
-        var best: (tap: SoundTap, samples: [Float], sampleRate: Double)?
-        for tap in taps {
+        return taps.compactMap { tap in
             let heard = tap.drain()
-            guard !heard.samples.isEmpty, heard.sampleRate > 0 else { continue }
-            if let chosen = best {
-                if chosen.tap.priority != tap.priority {
-                    if chosen.tap.priority > tap.priority { continue }
-                } else if ObjectIdentifier(chosen.tap) == current {
-                    continue
-                } else if ObjectIdentifier(tap) != current, chosen.samples.count >= heard.samples.count {
-                    continue
-                }
-            }
-            best = (tap, heard.samples, heard.sampleRate)
+            guard !heard.samples.isEmpty, heard.sampleRate > 0 else { return nil }
+            return Heard(source: ObjectIdentifier(tap), priority: tap.priority,
+                         samples: heard.samples, sampleRate: heard.sampleRate)
         }
-        return best.map { (ObjectIdentifier($0.tap), $0.samples, $0.sampleRate) }
+    }
+}
+
+/// Which tap the analyser follows. Taps deliver a buffer every 40 ms or
+/// so, not on every drain, so it stays with one source through the gaps
+/// between its buffers and through a crossfade, and moves on only when a
+/// more important source plays or this one has been quiet for half a
+/// second. The rest is dropped.
+struct SourceChoice: Sendable {
+    private var source: ObjectIdentifier?
+    private var priority = Int.min
+    private var lastSeen = Date.distantPast
+
+    /// What to analyse from this drain, if anything, and whether it comes
+    /// from a different source than before.
+    mutating func pick(_ heard: [SoundTaps.Heard], at now: Date) -> (heard: SoundTaps.Heard, changed: Bool)? {
+        let ranked = heard.sorted { ($0.priority, $0.samples.count) > ($1.priority, $1.samples.count) }
+        let alive = source != nil && now.timeIntervalSince(lastSeen) < 0.5
+        let choice: SoundTaps.Heard?
+        if alive, let top = ranked.first, top.priority <= priority {
+            // Nil while the current source is between buffers: wait for it.
+            choice = heard.first { $0.source == source }
+        } else {
+            choice = ranked.first
+        }
+        guard let choice else { return nil }
+        let changed = source != nil && source != choice.source
+        source = choice.source
+        priority = choice.priority
+        lastSeen = now
+        return (choice, changed)
     }
 }
 
@@ -283,18 +308,16 @@ final class SoundListener {
         hearing: @escaping @Sendable (Bool) -> Void
     ) -> @Sendable () -> Void {
         let told = OSAllocatedUnfairLock<Bool?>(initialState: nil)
-        let source = OSAllocatedUnfairLock<ObjectIdentifier?>(initialState: nil)
+        let choice = OSAllocatedUnfairLock(initialState: SourceChoice())
         return {
             let now = Date()
-            if let heard = SoundTaps.takeHeard(staying: source.withLock { $0 }) {
+            let all = SoundTaps.takeAll()
+            if let picked = choice.withLock({ $0.pick(all, at: now) }) {
                 // A new source (the next song) starts afresh: none of the
                 // last one's peaks or tempo.
-                let changed = source.withLock { current in
-                    defer { current = heard.source }
-                    return current != nil && current != heard.source
-                }
-                if changed { analyser.reset() }
-                analyser.push(samples: heard.samples, sampleRate: UInt32(heard.sampleRate.rounded()))
+                if picked.changed { analyser.reset() }
+                analyser.push(samples: picked.heard.samples,
+                              sampleRate: UInt32(picked.heard.sampleRate.rounded()))
                 lastHeard.withLock { $0 = now }
             }
             let recent = lastHeard.withLock { $0.map { now.timeIntervalSince($0) < 0.5 } ?? false }
