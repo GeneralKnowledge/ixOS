@@ -321,6 +321,7 @@ and light and dark mode.
 | S6 | Native finish, first pass (below); the rest needs the phone | In this PR |
 | R1 | Radio (above): station mixer in Rust, Like and Dislike, Hear Nonstop Music on Listen, continuous queue | In this PR |
 | R2 | Radio: cache songs ahead (downloadable rights only); live open radio (Radio Browser) | Next |
+| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 specified |
 
 ## Phone checks (next combined Device Lab sitting, about 10 minutes)
 
