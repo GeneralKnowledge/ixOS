@@ -84,7 +84,7 @@ record and a journal; everything else is reused.
 | Identity | The device's iroh key | `node.rs` |
 | Who may connect | The trusted-device list; revoked stays refused | `trust.rs` |
 | Who may use what | N5 grants by name, `SavedDevice::grants` | `trust.rs`, `capability.rs` |
-| Own device or someone else's | `SavedDevice::person` (`None` = one of the person's own) | `trust.rs` |
+| Own device or someone else's | `SavedDevice::person`: set means a person's device. Unset means only "not labelled as someone else's", not proof of ownership (see Permissions, rule 1) | `trust.rs` |
 | Finding and reaching a device | The resolver (Bonjour, Tailscale, pkarr, relay in Hybrid only) | `resolver.rs` |
 | Durable delivery | The one outbox: stable ids, retries, in order per device, receiver drops duplicates (45 days) | `outbox.rs` |
 | Inputs and outputs | iroh-blobs: resumable, verified by BLAKE3, offered to one endpoint only | `node.rs`, `code_send.rs` |
@@ -182,7 +182,13 @@ Rules, in addition to N5's six:
 1. **Own devices only until W8.** A `work:` grant is refused for a device
    whose `person` is set, and a request from one is refused. (N5 lets a
    person's device be granted Sites; Workshop doesn't, by Reuben's
-   decision of 2026-11-29.)
+   decision of 2026-11-29.) An unlabelled device is not proven to be the
+   person's own: Relay has no ownership proof until My Devices' signed
+   list (N1). So the gate is the explicit grant, which the person gives
+   one device at a time, and the CLI and app say "only for your own
+   devices" where it is given; marking a device as a person's later takes
+   its work grants away. When N1's signed device list exists, a work grant
+   requires the device to be on it.
 2. **Approval by default.** A new grant is `work:<capability>`: every task
    waits on the worker until its person approves it there (CLI, or the
    device screen on a future worker app). `:auto` is a separate, deliberate
@@ -241,7 +247,7 @@ Draft ──▶ Submitted ──▶ AwaitingApproval ──▶ Queued ──▶ 
 | Failed | Worker | Ended with a failure from the closed list |
 | Declined | Worker | Its person said no, or the task was refused on arrival (no grant, unknown version, bad params) |
 | Cancelled | Worker | Stopped on request, or because the grant or trust went |
-| Expired | Worker | Not started by its deadline, or never acknowledged within 30 days (the outbox's limit) |
+| Expired | Worker or requester | On the worker: not started by its deadline. On the requester: the outbox ended the submission undelivered (30 days); the requester records Expired itself, since the worker never heard of it |
 | Interrupted | Worker | Was Running when the worker stopped (crash, power, quit). Not known to have finished; **never run again by itself** |
 
 Paused is reserved for long jobs (W4/W5) and not built in W2.
@@ -256,13 +262,18 @@ run next) is local and needs no protocol.
 The outbox drops duplicate deliveries; that isn't enough for execution,
 so the worker keeps an **execution journal** in `relay.db`:
 
-1. A submission is written as a task row, with its first event, in the
-   same transaction that remembers the delivery id. Only then is the
-   delivery answered Done.
+1. The worker fetches and verifies a submission's inputs first, as it
+   does a file today, then writes the task row with its first event in
+   the same transaction that remembers the delivery id. Only then is the
+   delivery answered Done. So Done means "recorded, inputs here": the
+   requester can release its hold on the inputs, and a task waiting for
+   approval never loses them.
 2. A submission whose (origin, `task_id`) is already known writes nothing
    and answers with the task's current state: queued or running, its
-   state; completed, its result (sent again if asked); failed, its
-   failure. **It never starts the task again.**
+   state; completed, its result (sent again if asked) while the outputs
+   are kept, and after that "Completed, outputs no longer kept here"
+   (state only); failed, its failure. **It never starts the task
+   again.**
 3. `started` is committed before the worker is called, and `finished`
    (with the outcome) after it returns, in the transaction that stores the
    outputs and queues the result.
@@ -301,14 +312,18 @@ deduplicated by the receiver:
 
 | Item | From | Carries |
 |---|---|---|
-| `WorkSubmit` | requester | the task (no bytes); its inputs are offered as blobs, like `Files`, held by a named tag until the delivery ends |
+| `WorkSubmit` | requester | the task (no bytes); its inputs are offered as blobs, like `Files`, held by a named tag until the delivery ends, which is after the worker has fetched and verified them (journal step 1) |
 | `WorkCancel` | requester | `task_id`, `attempt` |
 | `WorkRetry` | requester | `task_id`, the next attempt |
 | `WorkResult` | worker | `task_id`, `attempt`, final state, outputs as artifact references (offered as blobs), the report |
 
-The receiver checks the work grant on each item before it fetches a
-byte of its blobs, and refuses with `Refused { reason }`, which the
-outbox already turns into a final Failed delivery with a cause.
+The worker checks the work grant on each `WorkSubmit`, `WorkCancel` and
+`WorkRetry` before it fetches a byte of their blobs, and refuses with
+`Refused { reason }`, which the outbox already turns into a final Failed
+delivery with a cause. A `WorkResult` needs no grant the other way (the
+phone offers no work): the requester accepts it only for a task in its
+own record, from the worker that task was sent to, for the attempt it
+asked for, and refuses anything else.
 
 From the code: the outbox speaks only `relay/device/1` today
 (`outbox.rs`, `device::send`), and groups already ride it as their own
@@ -368,12 +383,17 @@ trait Worker: Send + Sync {
 ```
 
 Blocking, on a blocking thread, as `LanguageModel::generate` already is
-for asks; cancellation is the `stop` flag the worker checks, plus a hard
-deadline after which the task ends Failed (`TimedOut`). No async trait
-and no `cancel` method: the flag is how Relay's asks already stop.
+for asks; cancellation is the `stop` flag, which Relay also sets at the
+deadline. No async trait and no `cancel` method: the flag is how Relay's
+asks already stop. That only works if the worker looks at it, so the
+contract is: **a built-in worker does its work in bounded steps** (for
+`file.inspect`, reads of at most 1 MB) and checks the flag between them,
+so it stops within a second; a tool worker's child process is killed
+instead. A task is recorded Cancelled or `TimedOut` only once `run` has
+returned or the process is gone, never while it may still be running.
 
 **The work room.** Each attempt gets a fresh directory under Relay's data
-directory, `work/<task>/<attempt>/`, with `in/` (the verified inputs,
+directory, `work/<origin>/<task>/<attempt>/` (the requester's endpoint id first, so two requesters' tasks never share a room), with `in/` (the verified inputs,
 copied from the blob store and made read-only) and `out/`. A worker reads
 only `in/` and writes only `out/`; Relay collects `out/` as the outputs,
 within the output limit, and removes the room when the result has been
@@ -396,10 +416,12 @@ through a shell, with:
   credentials, tokens or `RELAY_AI_KEY`;
 - time, memory and file-size limits (`setrlimit` on Linux), and its own
   process group, killed whole on cancel, revoke or timeout;
-- no access to Relay's data directory or key file: the documented setup
-  runs tools as a dedicated unprivileged user, and bubblewrap (no network,
-  only the room mounted) is the stronger backend where it is installed.
-  Neither is a prerequisite; the CLI says which one is in force.
+- no access to Relay's data directory or key file. A working directory
+  and an empty environment don't restrict file access, so a tool runs
+  only under a real boundary: a dedicated unprivileged user that can't
+  read Relay's data directory, or bubblewrap (no network, only the room
+  mounted). **With neither in force, a tool worker isn't offered**, and
+  `relay work capabilities` says why. There is no weaker fallback.
 
 Network access for a tool is off where the backend can enforce it, and
 `ai.inference`'s only network use is the loopback model server it was
@@ -609,9 +631,6 @@ Relay doesn't do.
 
 ## What W0 leaves open
 
-- Whether the requester's own copy of a task's inputs is kept until the
-  result is in (simplest, and the default here) or released once the
-  worker has them.
 - Where approval happens when the worker is a headless machine and the
   person is on the phone. W2 uses the worker's CLI; a "forward this
   approval to my phone" step is a natural W2 follow-up if the CLI proves
