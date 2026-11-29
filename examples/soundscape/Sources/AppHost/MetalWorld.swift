@@ -400,7 +400,7 @@ enum FlowShader {
         colour *= 1.0 + (pulse - 0.5) * mix(0.12, 0.03, calm);
 
         float edge = length((in.uv - 0.5) * float2(aspect, 1.0));
-        colour *= smoothstep(1.2, 0.3, edge);
+        colour *= 1.0 - smoothstep(0.3, 1.2, edge);
         return float4(colour, 1.0);
     }
     """

@@ -99,10 +99,15 @@ impl VisualGovernor {
         let mut g = self.lock();
         g.conditions = conditions;
         let ceiling = conditions.ceiling();
+        let before = g.plan;
         g.plan.fps = g.plan.fps.min(ceiling.fps);
         g.plan.scale = g.plan.scale.min(ceiling.scale);
-        if !g.conditions.sound_playing || g.plan.fps == 0 {
+        if g.plan.fps == 0 {
             g.plan.fps = ceiling.fps;
+        }
+        if g.plan != before {
+            // A new plan settles before the frames may change it again.
+            g.since_change = 0;
         }
         g.plan
     }
@@ -339,6 +344,29 @@ mod tests {
                 scale: 1.0
             }
         );
+    }
+
+    #[test]
+    fn a_lowered_plan_settles_before_climbing() {
+        let g = VisualGovernor::new(cool());
+        // Long enough that the frames may change the plan at once.
+        run(&g, 0.001, 45);
+        let mut hot = cool();
+        hot.thermal = Thermal::Fair;
+        assert_eq!(g.set_conditions(hot).scale, 0.85);
+        hot.thermal = Thermal::Nominal;
+        g.set_conditions(hot);
+        // The first light frame after the change changes nothing.
+        assert_eq!(g.frame(0.001).scale, 0.85);
+        // Stopping the sound keeps a lower adapted rate.
+        run(&g, 0.015, 45 * 20);
+        let mut quiet = cool();
+        quiet.sound_playing = false;
+        assert_eq!(g.set_conditions(quiet).fps, 30);
+        let low = VisualGovernor::new(cool());
+        run(&low, 0.04, 45 * 30);
+        assert_eq!(low.plan().fps, 20);
+        assert_eq!(low.set_conditions(quiet).fps, 20);
     }
 
     #[test]
