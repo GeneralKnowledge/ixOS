@@ -92,6 +92,23 @@ public struct LightingIntensity: Equatable, Sendable {
         }
     }
 
+    /// What a surface at `level` draws with: the level's numbers scaled by
+    /// the controller's `strength` first, then the accessibility settings,
+    /// so an Increase Contrast edge keeps its floor while paused.
+    public static func drawn(
+        at level: LightingLevel,
+        strength: Double,
+        reduceMotion: Bool,
+        reduceTransparency: Bool,
+        increaseContrast: Bool
+    ) -> LightingIntensity {
+        at(level).scaled(by: strength).adapted(
+            reduceMotion: reduceMotion,
+            reduceTransparency: reduceTransparency,
+            increaseContrast: increaseContrast
+        )
+    }
+
     /// This intensity with every light's opacity scaled by `strength`
     /// (the controller's: dimmer while paused), never past fully opaque.
     public func scaled(by strength: Double) -> LightingIntensity {
