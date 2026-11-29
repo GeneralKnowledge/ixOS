@@ -146,7 +146,7 @@ one-line edit; nothing else in `crates/` or `apps/` changes):
   `forge` and xtool take it from the shell. For an optional Xcode build
   it must be in Xcode's own environment, exported before Xcode starts
   (for example `FORGE_WORKSPACE=<ixOS checkout> open -a Xcode
-  apps/relay-iphone/Package.swift` with Xcode not already running); a
+  apps/relay-iphone/Xcode/Relay.xcodeproj` with Xcode not already running); a
   build setting alone isn't enough, because it doesn't reach
   `Package.swift`. Unset, the phase stops at once with "set
   FORGE_WORKSPACE to an ixOS checkout" rather than failing later.

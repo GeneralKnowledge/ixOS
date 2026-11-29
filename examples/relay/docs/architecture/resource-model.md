@@ -59,11 +59,15 @@ measures, not a scheduler's preference.
   and memory domain, and every task cgroup is an ordinary domain child of
   `work/`, with no threaded subtrees. Each task cgroup sets
   `memory.oom.group`, so an out-of-memory kill takes one whole task.
-  - A task that reaches its own `memory.max` is killed alone.
-  - When tasks together reach `work/`'s limit, the kernel's OOM kill
-    stays inside `work/`: it takes one task (possibly not the one that
-    grew last), never the daemon, which is outside that subtree.
-  - Either way the killed task is recorded **Failed** (out of memory)
+  - A task at its own `memory.max` is first squeezed by reclaim (its
+    cache can be dropped and it carries on); only if memory can't be
+    reduced is it OOM-killed, alone.
+  - When tasks together reach `work/`'s limit, the OOM kill stays inside
+    `work/`: each kill takes one task (possibly not the one that grew
+    last), and kills repeat while `work/` stays over its limit, so
+    several tasks can fail. The daemon, outside that subtree, is never
+    killed.
+  - Either way each OOM-killed task is recorded **Failed** (out of memory)
     with its measured use, and the daemon goes on running the others and
     delivering results. With the default of one task at a time, the two
     cases are the same.
