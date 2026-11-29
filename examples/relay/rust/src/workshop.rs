@@ -15,8 +15,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::capability::WorkLevel;
 use crate::model::MAX_FILE_BYTES;
 use crate::record::Record;
+pub use crate::work::{Approval, Catalog, CatalogEntry, Hardware, Load};
 
 /// Whether `name` is a capability name: two or more lowercase words of
 /// letters and digits joined by dots, such as `file.inspect`, at most 48
@@ -52,6 +54,33 @@ pub struct Descriptor {
     pub cancel: CancelKind,
     /// The implementation and its version, for the record of a task.
     pub worker: String,
+    /// What the worker device can see of a task's contents. Every
+    /// built-in worker is `Standard` today; the field is here so a
+    /// confidential profile can be offered later without a new contract.
+    #[serde(default)]
+    pub privacy: PrivacyProfile,
+}
+
+/// What the device running a task can see of it
+/// (docs/relay-confidential-compute.md). Only `Standard` exists in a
+/// worker today: the others are named so a catalog from a later build
+/// reads, and so a task can one day require one and be refused, never
+/// quietly downgraded, where it isn't met.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PrivacyProfile {
+    /// Encrypted on the way, plain on the worker: its person and its
+    /// operating system can see inputs and results. For your own devices.
+    #[default]
+    Standard,
+    /// Computed on encrypted data (FHE): the worker never has the
+    /// decryption key. The core confidential mode.
+    Homomorphic,
+    /// Secret shares across several independent devices (MPC): no one of
+    /// them has the whole input, up to the collusion threshold.
+    MultiParty,
+    /// Attested confidential-computing hardware (a TEE): optional extra
+    /// assurance or speed, never the default trust assumption.
+    TrustedHardware,
 }
 
 /// The files a task sends with it.
@@ -130,6 +159,7 @@ pub fn built_in() -> Vec<Descriptor> {
         },
         cancel: CancelKind::Immediate,
         worker: concat!("relay-core ", env!("CARGO_PKG_VERSION"), " built in").into(),
+        privacy: PrivacyProfile::Standard,
     }]
 }
 
@@ -179,6 +209,59 @@ pub fn set_offered(record: &mut Record, name: &str, on: bool) -> Result<(), Work
         record.work_offered.push(name.to_string());
     }
     Ok(())
+}
+
+/// What `asker` may use here now: each capability offered here that it is
+/// granted, with how its tasks are approved. Empty for a device that isn't
+/// trusted, is a person's, or is granted nothing offered.
+pub fn catalog_for(record: &Record, asker: &str) -> Vec<CatalogEntry> {
+    offered(record)
+        .into_iter()
+        .filter_map(|descriptor| {
+            let approval = match record.devices.work_level(asker, &descriptor.name) {
+                WorkLevel::Off => return None,
+                WorkLevel::EachTask => Approval::EachTask,
+                WorkLevel::Automatic => Approval::Automatic,
+            };
+            Some(CatalogEntry {
+                descriptor,
+                approval,
+            })
+        })
+        .collect()
+}
+
+/// Another device's catalog, as this one keeps it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorkCatalog {
+    /// The device's endpoint id.
+    pub device: String,
+    pub entries: Vec<CatalogEntry>,
+    pub hardware: Hardware,
+    pub load: Load,
+    /// When it was asked for, ms since the epoch.
+    pub asked_ms: i64,
+    /// Until when it holds.
+    pub fresh_until_ms: i64,
+}
+
+impl WorkCatalog {
+    pub(crate) fn new(device: String, catalog: Catalog, asked_ms: i64) -> Self {
+        Self {
+            device,
+            entries: catalog.entries,
+            hardware: catalog.hardware,
+            load: catalog.load,
+            asked_ms,
+            fresh_until_ms: asked_ms + i64::from(catalog.fresh_for_s) * 1000,
+        }
+    }
+
+    /// Whether it still holds at `now_ms`. Once it doesn't, ask again
+    /// before relying on it.
+    pub fn is_fresh(&self, now_ms: i64) -> bool {
+        now_ms < self.fresh_until_ms
+    }
 }
 
 /// Why a Workshop change wasn't made.
@@ -237,6 +320,11 @@ mod tests {
             assert!(d.version >= 1);
             assert!(d.inputs.min <= d.inputs.max);
             assert!(d.limits.max_seconds > 0);
+            assert_eq!(
+                d.privacy,
+                PrivacyProfile::Standard,
+                "nothing stronger is built yet"
+            );
             assert_eq!(all.iter().filter(|o| o.name == d.name).count(), 1);
         }
         assert_eq!(find("file.inspect").map(|d| d.version), Some(1));

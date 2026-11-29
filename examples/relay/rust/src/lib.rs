@@ -52,6 +52,7 @@ mod trust;
 #[cfg(test)]
 mod trust_props;
 mod web;
+pub mod work;
 pub mod workshop;
 
 use std::collections::{HashMap, VecDeque};
@@ -205,6 +206,9 @@ pub struct RelayCore {
     site: Mutex<Option<SiteSource>>,
     /// One `relay/web/1` connection per device whose site this one opens.
     site_connections: Mutex<HashMap<String, Arc<Mutex<web::Kept>>>>,
+    /// The last Workshop catalog each trusted device gave this one (W1):
+    /// in memory only, and believed only while its lease holds.
+    work_catalogs: Mutex<HashMap<String, workshop::WorkCatalog>>,
     me: Weak<RelayCore>,
 }
 
@@ -465,6 +469,7 @@ impl RelayCore {
             chat_waker: Mutex::new(None),
             site: Mutex::new(None),
             site_connections: Mutex::new(HashMap::new()),
+            work_catalogs: Mutex::new(HashMap::new()),
             me: me.clone(),
         });
         Ok(core)
@@ -1615,6 +1620,64 @@ impl RelayCore {
         Ok(())
     }
 
+    /// Asks a trusted device which Workshop capabilities this device may
+    /// use there, and keeps the answer (for its lease) for
+    /// [`RelayCore::last_work_catalog`]. A device that offers it nothing
+    /// is `Declined`.
+    pub async fn work_catalog(
+        &self,
+        endpoint_id: String,
+    ) -> Result<workshop::WorkCatalog, RelayError> {
+        let saved = self
+            .record
+            .get()
+            .devices
+            .get(&endpoint_id)
+            .filter(|d| d.trust == SavedTrust::Trusted)
+            .cloned()
+            .ok_or_else(|| RelayError::UnknownPeer {
+                id: endpoint_id.clone(),
+            })?;
+        let node = self.node().await?;
+        self.watch_network(&node);
+        let Some((addr, _)) = self.dial(&saved) else {
+            return Err(RelayError::Unreachable {
+                reason: self.problem_of(&endpoint_id).unwrap_or_default(),
+            });
+        };
+        let node = Arc::clone(&self.node);
+        let my_name = self.identity().name;
+        let asked_ms = now_ms();
+        let answer = code::TOKIO
+            .spawn(async move {
+                let node = node.get().await?;
+                work::ask_catalog(&node, addr, my_name).await
+            })
+            .await
+            .unwrap_or_else(|e| Err(code::connection(e)));
+        let mut kept = lock(&self.work_catalogs);
+        match answer {
+            Ok(catalog) => {
+                let catalog = workshop::WorkCatalog::new(endpoint_id.clone(), catalog, asked_ms);
+                kept.insert(endpoint_id, catalog.clone());
+                Ok(catalog)
+            }
+            Err(err) => {
+                // Refused, or gone: what it said before no longer holds.
+                if matches!(err, RelayError::Declined { .. } | RelayError::Refused) {
+                    kept.remove(&endpoint_id);
+                }
+                Err(err)
+            }
+        }
+    }
+
+    /// The last catalog a device gave, if any, fresh or not
+    /// ([`workshop::WorkCatalog::is_fresh`]).
+    pub fn last_work_catalog(&self, endpoint_id: &str) -> Option<workshop::WorkCatalog> {
+        lock(&self.work_catalogs).get(endpoint_id).cloned()
+    }
+
     /// The built-in capabilities a device may use here, and how.
     pub fn work_grants(&self, endpoint_id: &str) -> Vec<(String, WorkLevel)> {
         let record = self.record.get();
@@ -2062,6 +2125,13 @@ impl device::DeviceInbound for CoreDevices {
             .and_then(|core| lock(&core.site).clone())
     }
 
+    fn work_offers(&self, from: &str) -> Vec<work::CatalogEntry> {
+        let Some(core) = self.core.upgrade() else {
+            return Vec::new();
+        };
+        workshop::catalog_for(&core.record.get(), from)
+    }
+
     fn rights(&self, from: &str) -> Option<device::Rights> {
         let core = self.core.upgrade()?;
         let record = core.record.get();
@@ -2145,6 +2215,10 @@ impl device::DeviceInbound for CoreDevices {
         if lock(&core.site).is_some() && core.record.get().devices.granted(asker, Capability::Sites)
         {
             offers.push(Capability::Sites.name().into());
+        }
+        // Workshop (W1): only to a device that may use some of it.
+        if !self.work_offers(asker).is_empty() {
+            offers.push("work".into());
         }
         device::StatusReport {
             name: core.identity().name,
