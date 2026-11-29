@@ -512,6 +512,9 @@ fn shared(core: &RelayCore, command: &str, rest: &[String]) -> Option<Result<Str
             ))
             .map_err(|e| e.to_string())?;
             out += &format!("{}: {}.\n", device.name, work_words(capability, level));
+            if level.allows() {
+                out += "Workshop is only for your own devices: grant it only to one of yours.\n";
+            }
             Ok(())
         })(),
         "work" => work_command(core, rest).map(|text| out += &text),
