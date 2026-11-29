@@ -49,8 +49,8 @@ Each stage ends with a short phone check in the combined Device Lab build.
   - Finished, failed or stopped, with the evidence.
 
   Intermediate steps (each file write, each run) stay on screen, not in your ear. Updates queue behind whatever Talk is saying and never interrupt you.
-- **Approving the plan by voice.** "Go ahead" or "approve it" calls `continue_plan`; "no" or "scrap it" calls `discard_plan`. The phrases are fixed, and Talk confirms what it heard before it acts ("Starting the plan"). The on-screen button works too.
-- **Answering a blocked question.** Your next turn after the question goes to `answer_plan`, read back first.
+- **Approving the plan by voice.** "Go ahead" or "approve it" calls `continue_plan`; "no" or "scrap it" calls `discard_plan`. The plan-ready line ends "Shall I start it?", which is the read-back: only one of the fixed phrases, said while that plan waits, approves it, and Talk says what it is doing as it acts ("Starting the plan"). The on-screen button works too.
+- **Answering a blocked question.** Your next turn after the question goes to `answer_plan`, read back first. "Stop Bonsai" is checked before anything else, so it stops the job even while an answer waits for its read-back.
 - **Stopping.** "Stop Bonsai" stops the job at once. Talking over an update only stops the update, not the job.
 - **Phone check:** the prime task, with the plan approved by voice. Each task's result should be spoken, and the result at the end.
 

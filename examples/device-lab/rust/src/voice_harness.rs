@@ -171,6 +171,13 @@ impl VoiceJob {
                 }
             }
             Phase::ConfirmingAnswer { answer } => {
+                // "Stop Bonsai" always wins, even over a waiting answer.
+                if is_stop(&heard) {
+                    state.phase = Phase::Working;
+                    return VoiceJobAction::Stop {
+                        say: "Stopping Bonsai.".into(),
+                    };
+                }
                 if is_yes(&heard) {
                     state.phase = Phase::Working;
                     state.seen.question = None;
@@ -990,6 +997,27 @@ mod tests {
                 say: "Okay, I've told Bonsai.".into()
             }
         );
+    }
+
+    #[test]
+    fn stop_wins_over_an_answer_waiting_for_its_read_back() {
+        let job = working();
+        let mut blocked = plan(
+            PlanState::Blocked,
+            two_tasks(TaskStatus::Failed, TaskStatus::Ready),
+        );
+        blocked.question = Some("Pounds or pence?".into());
+        job.observe(Some(blocked.clone()));
+        assert!(matches!(
+            job.hear("Pounds".into(), Some(blocked.clone()), false),
+            VoiceJobAction::Say { .. }
+        ));
+        assert_eq!(job.phase(), VoiceJobPhase::ConfirmingAnswer);
+        assert!(matches!(
+            job.hear("no, stop Bonsai".into(), Some(blocked), false),
+            VoiceJobAction::Stop { .. }
+        ));
+        assert_eq!(job.phase(), VoiceJobPhase::Working);
     }
 
     #[test]
