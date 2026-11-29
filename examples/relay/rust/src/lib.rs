@@ -36,7 +36,7 @@ mod node;
 mod outbox;
 // The compute pool's authority and signed records; delivery comes next (P1).
 #[allow(dead_code)]
-mod pool;
+pub mod pool;
 mod presence;
 mod record;
 mod resolver;

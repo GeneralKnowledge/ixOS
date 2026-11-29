@@ -100,6 +100,8 @@ send GROUP TEXT | send-file GROUP PATH | messages GROUP) | status [<device>] | r
 trust <device> | asks <device> on|off | introduces <device> on|off | \
 sees-devices <device> on|off | grant <device> sites on|off | mine <device> on|off | grant <device> work:<capability> on|off|auto | \
 work capabilities [<device>] | work enable|disable <capability> | \
+pool (create | show | admit <device> NAME request|donate|both | grant <device> <capability> request|donate [CLASS] | \
+suspend <device> | reinstate <device> | revoke <device>) | \
 site [FOLDER | 127.0.0.1:PORT | --stop] | web <device> [--port N] | listen [--site FOLDER|127.0.0.1:PORT] | person <device> (NAME | --mine) | sync <device> [--accept] | policy [codes-only | ask | automatic] | \
 connections [everywhere | private | this-network] | servers [--own] [--relay URL] [--lookup URL] [--mailbox ID] [--none] | \
 history | name [NEW] | \
@@ -542,6 +544,7 @@ fn shared(core: &RelayCore, command: &str, rest: &[String]) -> Option<Result<Str
             Ok(())
         })(),
         "work" => work_command(core, rest).map(|text| out += &text),
+        "pool" => pool_command(core, rest).map(|text| out += &text),
         "grant" => (|| {
             let (who, capability, on) = match rest {
                 [who, what, on] if on == "on" => (who, what, true),
@@ -1337,6 +1340,123 @@ fn look_up_members(core: &RelayCore, g: &relay_core::group::RelayGroup) {
     if !nearby.is_empty() {
         core.devices_nearby(nearby);
     }
+}
+
+/// The compute pool's authority (P1, docs/relay-workshop-pool.md): run on
+/// the device that holds the authority's key. A device id may be a saved
+/// device's name or any endpoint id.
+fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
+    use relay_core::pool::{Roles, Side, Status};
+    let id = |who: &str| find_device(core, who).map_or_else(|| who.to_string(), |d| d.endpoint_id);
+    let err = |e: relay_core::pool::PoolError| e.to_string();
+    let mut out = String::new();
+    match rest {
+        [what] if what == "create" => {
+            let network = core.pool_create().map_err(err)?;
+            out += &format!("A new pool, with this device as its authority.\nNetwork id (members pin it): {network}\n");
+            out += "The authority's key is in pool/authority.key in Relay's data folder, readable only by you. \
+                    Keep an offline copy: losing it means making a new network.\n";
+        }
+        [what] if what == "show" => match core.pool_show().map_err(err)? {
+            None => out += "This device isn't in a pool. `relay pool create` makes one.\n",
+            Some(pool) => {
+                out += &format!(
+                    "Pool {}{}, policy version {}\n",
+                    pool.network,
+                    if pool.authority {
+                        " (this device is its authority)"
+                    } else {
+                        ""
+                    },
+                    pool.policy_version
+                );
+                for class in &pool.workload_classes {
+                    out += &format!(
+                        "  workload {}: at most {} s, {} MB in\n",
+                        class.name,
+                        class.max_seconds,
+                        class.max_input_bytes / (1024 * 1024)
+                    );
+                }
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis() as i64);
+                for m in &pool.members {
+                    let roles = match (m.roles.request, m.roles.donate) {
+                        (true, true) => "requests and donates",
+                        (true, false) => "requests",
+                        (false, true) => "donates",
+                        (false, false) => "no role",
+                    };
+                    let status = match m.status {
+                        Some(Status::Suspended) => ", suspended",
+                        Some(Status::Revoked) => ", revoked",
+                        _ => "",
+                    };
+                    out += &format!("{} ({}): {roles}{status}\n", m.display_name, m.member);
+                    for g in &m.grants {
+                        let left = (g.expires_ms - now) / (60 * 60 * 1000);
+                        out += &format!(
+                            "  {} {:?} {}: {}\n",
+                            g.capability,
+                            g.side,
+                            g.workload,
+                            match &g.ended {
+                                Some(why) => format!("ended: {why}"),
+                                None => format!("{left} h left"),
+                            }
+                        );
+                    }
+                }
+            }
+        },
+        [what, who, name, roles] if what == "admit" => {
+            let roles = match roles.as_str() {
+                "request" => Roles {
+                    request: true,
+                    donate: false,
+                },
+                "donate" => Roles {
+                    request: false,
+                    donate: true,
+                },
+                "both" => Roles {
+                    request: true,
+                    donate: true,
+                },
+                _ => return Err(USAGE.to_string()),
+            };
+            core.pool_admit(&id(who), name, roles).map_err(err)?;
+            out += &format!("{name} is a member. It may do nothing until it is granted.\n");
+        }
+        [what, who, capability, side, class @ ..] if what == "grant" && class.len() <= 1 => {
+            let side = match side.as_str() {
+                "request" => Side::Request,
+                "donate" => Side::Donate,
+                _ => return Err(USAGE.to_string()),
+            };
+            let class = class.first().map_or("files", String::as_str);
+            core.pool_grant(&id(who), capability, side, class)
+                .map_err(err)?;
+            out += &format!("Granted {capability} ({class}) for 7 days.\n");
+        }
+        [what, who] if ["suspend", "reinstate", "revoke"].contains(&what.as_str()) => {
+            let status = match what.as_str() {
+                "suspend" => Status::Suspended,
+                "reinstate" => Status::Reinstated,
+                _ => Status::Revoked,
+            };
+            let version = core.pool_set_standing(&id(who), status).map_err(err)?;
+            out += &format!("Done: policy version {version}.");
+            out += match status {
+                Status::Reinstated => " Its earlier grants stay ended; grant it again as needed.\n",
+                Status::Revoked => " Revoking can't be undone.\n",
+                Status::Suspended => "\n",
+            };
+        }
+        _ => return Err(USAGE.to_string()),
+    }
+    Ok(out)
 }
 
 fn find_device(core: &RelayCore, who: &str) -> Option<relay_core::Device> {

@@ -260,6 +260,10 @@ pub enum PoolError {
     BadCapability(String),
     #[error("this device isn't the network's authority")]
     NotAuthority,
+    #[error("this device is already in a pool")]
+    AlreadyInPool,
+    #[error("{0} isn't a device id")]
+    BadDevice(String),
     #[error("{0}")]
     Storage(String),
 }
@@ -628,7 +632,11 @@ impl Authority {
             .iter()
             .find(|c| c.name == scope.workload)
             .ok_or_else(|| PoolError::UnknownWorkload(scope.workload.clone()))?;
-        scope.max_seconds = Some(scope.max_seconds.map_or(class.max_seconds, |s| s.min(class.max_seconds)));
+        scope.max_seconds = Some(
+            scope
+                .max_seconds
+                .map_or(class.max_seconds, |s| s.min(class.max_seconds)),
+        );
         scope.max_input_bytes = Some(
             scope
                 .max_input_bytes
@@ -699,10 +707,12 @@ const NETWORK_KEY: &str = "pool_network";
 const CLOCK_KEY: &str = "pool_clock_ms";
 
 fn meta(c: &Connection, key: &str) -> Result<Option<String>, PoolError> {
-    Ok(c.query_row("SELECT value FROM meta WHERE key = ?1", params![key], |r| {
-        r.get(0)
-    })
-    .optional()?)
+    Ok(
+        c.query_row("SELECT value FROM meta WHERE key = ?1", params![key], |r| {
+            r.get(0)
+        })
+        .optional()?,
+    )
 }
 
 fn set_meta(c: &Connection, key: &str, value: &str) -> Result<(), PoolError> {
@@ -731,11 +741,12 @@ pub(crate) fn load(c: &Connection) -> Result<Option<Pool>, PoolError> {
         "SELECT kind, signed FROM pool_records WHERE network = ?1 ORDER BY kind DESC, version",
     )?;
     let rows: Vec<(String, String)> = stmt
-        .query_map(params![hex(network.as_bytes())], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .query_map(params![hex(network.as_bytes())], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
         .collect::<Result<_, _>>()?;
     // Policy first, so memberships and grants are checked against it.
-    for (kind, signed) in rows.iter().filter(|(k, _)| k == "policy") {
-        let _ = kind;
+    for (_, signed) in rows.iter().filter(|(k, _)| k == "policy") {
         if let Some(s) = unhex(signed).and_then(|b| Signed::decode(&b).ok()) {
             if let Ok(policy) = open::<Policy>(&pool.network, &s) {
                 if policy.version >= pool.version() {
@@ -787,18 +798,38 @@ pub(crate) fn save(c: &Connection, pool: &Pool) -> Result<(), PoolError> {
         "DELETE FROM pool_records WHERE network = ?1",
         params![network],
     )?;
-    let put = |kind: Kind, id: String, subject: String, version: u64, expires: Option<i64>, s: &Signed| {
-        c.execute(
+    let put =
+        |kind: Kind,
+         id: String,
+         subject: String,
+         version: u64,
+         expires: Option<i64>,
+         s: &Signed| {
+            c.execute(
             "INSERT INTO pool_records (network, kind, id, subject, version, expires_ms, signed) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![network, kind.word(), id, subject, version as i64, expires, hex(&s.encode())],
         )
-    };
+        };
     if let Some((p, s)) = &pool.policy {
-        put(Kind::Policy, p.version.to_string(), String::new(), p.version, None, s)?;
+        put(
+            Kind::Policy,
+            p.version.to_string(),
+            String::new(),
+            p.version,
+            None,
+            s,
+        )?;
     }
     for (m, s) in &pool.memberships {
-        put(Kind::Membership, hex(&m.member), hex(&m.member), m.policy_version, None, s)?;
+        put(
+            Kind::Membership,
+            hex(&m.member),
+            hex(&m.member),
+            m.policy_version,
+            None,
+            s,
+        )?;
     }
     for (g, s) in &pool.grants {
         put(
@@ -850,6 +881,246 @@ pub(crate) fn load_key(path: &std::path::Path) -> Result<Option<SecretKey>, Pool
     }
 }
 
+// The authority's side, on the device that holds the key (the laptop).
+
+/// A member as the authority's device sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberView {
+    pub member: String,
+    pub display_name: String,
+    pub roles: Roles,
+    pub status: Option<Status>,
+    pub grants: Vec<GrantView>,
+}
+
+/// One grant, for `relay pool show`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrantView {
+    pub capability: String,
+    pub side: Side,
+    pub workload: String,
+    pub expires_ms: i64,
+    /// Why it no longer authorises anything, if it doesn't.
+    pub ended: Option<PoolError>,
+}
+
+/// The pool this device is in, for `relay pool show`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PoolView {
+    pub network: String,
+    pub authority: bool,
+    pub policy_version: u64,
+    pub workload_classes: Vec<WorkloadClass>,
+    pub members: Vec<MemberView>,
+}
+
+fn device_bytes(endpoint_id: &str) -> Result<[u8; 32], PoolError> {
+    endpoint_id
+        .parse::<PublicKey>()
+        .map(|k| *k.as_bytes())
+        .map_err(|_| PoolError::BadDevice(endpoint_id.to_string()))
+}
+
+fn unix_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+impl crate::RelayCore {
+    fn pool_key_path(&self) -> std::path::PathBuf {
+        key_path(self.code_dir.parent().unwrap_or(&self.code_dir))
+    }
+
+    /// Runs `work` in one transaction: an error rolls everything back.
+    fn pool_write<T>(
+        &self,
+        work: impl FnOnce(&Connection) -> Result<T, PoolError>,
+    ) -> Result<T, PoolError> {
+        let mut failed = None;
+        let done = self.peer_logs.store().write(|c| {
+            work(c).map_err(|err| {
+                let reason = err.to_string();
+                failed = Some(err);
+                RelayError::Storage { reason }
+            })
+        });
+        match (done, failed) {
+            (Ok(v), _) => Ok(v),
+            (Err(_), Some(err)) => Err(err),
+            (Err(err), None) => Err(err.into()),
+        }
+    }
+
+    /// The saved pool and this device's authority over it.
+    fn pool_authority(&self, c: &Connection) -> Result<(Pool, Authority), PoolError> {
+        let pool = load(c)?.ok_or(PoolError::NoNetwork)?;
+        let key = load_key(&self.pool_key_path())?.ok_or(PoolError::NotAuthority)?;
+        if key.public() != pool.network {
+            return Err(PoolError::NotAuthority);
+        }
+        let policy = pool
+            .policy
+            .as_ref()
+            .map(|(p, _)| p.clone())
+            .ok_or(PoolError::NoNetwork)?;
+        Ok((pool, Authority::restore(key, policy)?))
+    }
+
+    /// Makes a new pool with this device as its authority: a new key, kept
+    /// in its own 0600 file, and the first policy. Returns the network id
+    /// members pin.
+    pub fn pool_create(&self) -> Result<String, PoolError> {
+        let now = unix_ms();
+        let path = self.pool_key_path();
+        self.pool_write(|c| {
+            if load(c)?.is_some() {
+                return Err(PoolError::AlreadyInPool);
+            }
+            let (authority, policy) = Authority::create(now);
+            pin(c, &authority.network())?;
+            let mut pool = Pool::pinned(authority.network());
+            pool.accept_policy(&policy, now)?;
+            save(c, &pool)?;
+            // Last, so a failure before it leaves no key; create_new
+            // refuses to replace a key already there.
+            save_key(&path, authority.secret())?;
+            Ok(authority.network().to_string())
+        })
+    }
+
+    /// Admits a device to the pool with `roles`.
+    pub fn pool_admit(
+        &self,
+        endpoint_id: &str,
+        display_name: &str,
+        roles: Roles,
+    ) -> Result<(), PoolError> {
+        let member = device_bytes(endpoint_id)?;
+        let now = unix_ms();
+        self.pool_write(|c| {
+            let (mut pool, authority) = self.pool_authority(c)?;
+            pool.accept_membership(&authority.admit(member, display_name, roles, now)?, now)?;
+            save(c, &pool)
+        })
+    }
+
+    /// A 7-day grant for a member, on one side, for one workload class.
+    pub fn pool_grant(
+        &self,
+        endpoint_id: &str,
+        capability: &str,
+        side: Side,
+        workload: &str,
+    ) -> Result<i64, PoolError> {
+        let subject = device_bytes(endpoint_id)?;
+        let now = unix_ms();
+        self.pool_write(|c| {
+            let (mut pool, authority) = self.pool_authority(c)?;
+            let m = pool.member(&subject)?;
+            let role = match side {
+                Side::Request => m.roles.request,
+                Side::Donate => m.roles.donate,
+            };
+            if !role {
+                return Err(PoolError::NoRole);
+            }
+            let scope = Scope {
+                side,
+                workload: workload.to_string(),
+                max_input_bytes: None,
+                max_seconds: None,
+                resources: Vec::new(),
+            };
+            let signed = authority.grant(subject, capability, scope, now)?;
+            pool.accept_grant(&signed, now)?;
+            save(c, &pool)?;
+            Ok(now + GRANT_LIFETIME_MS)
+        })
+    }
+
+    /// Suspends, reinstates or revokes a member: a new policy version.
+    pub fn pool_set_standing(&self, endpoint_id: &str, status: Status) -> Result<u64, PoolError> {
+        let member = device_bytes(endpoint_id)?;
+        let now = unix_ms();
+        self.pool_write(|c| {
+            let (mut pool, mut authority) = self.pool_authority(c)?;
+            // Admitted, whatever its standing: reinstating a suspended
+            // member is the point.
+            if !pool.memberships.iter().any(|(m, _)| m.member == member) {
+                return Err(PoolError::NotMember);
+            }
+            let signed = authority.set_standing(member, status, now)?;
+            pool.accept_policy(&signed, now)?;
+            if status == Status::Reinstated {
+                // Records signed before a standing change are stale, so
+                // the member gets a fresh membership; its old grants stay
+                // dead, and it is granted again as needed.
+                let (old, _) = pool
+                    .memberships
+                    .iter()
+                    .find(|(m, _)| m.member == member)
+                    .cloned()
+                    .ok_or(PoolError::NotMember)?;
+                let fresh = authority.admit(member, &old.display_name, old.roles, now)?;
+                pool.accept_membership(&fresh, now)?;
+            }
+            save(c, &pool)?;
+            Ok(pool.version())
+        })
+    }
+
+    /// The pool this device is in, if any.
+    pub fn pool_show(&self) -> Result<Option<PoolView>, PoolError> {
+        let authority = load_key(&self.pool_key_path())?;
+        let pool = self.peer_logs.store().read(load)?;
+        let Some(pool) = pool else {
+            return Ok(None);
+        };
+        // A clock that went back reports every grant as ended.
+        let now = {
+            let mut clock = pool.clock;
+            clock.now(unix_ms())
+        }
+        .unwrap_or(i64::MAX);
+        let policy = pool.policy.as_ref().map(|(p, _)| p);
+        let members = pool
+            .memberships
+            .iter()
+            .map(|(m, _)| MemberView {
+                member: PublicKey::from_bytes(&m.member)
+                    .map_or_else(|_| hex(&m.member), |k| k.to_string()),
+                display_name: m.display_name.clone(),
+                roles: m.roles,
+                status: policy
+                    .and_then(|p| p.standing.iter().find(|s| s.member == m.member))
+                    .map(|s| s.status),
+                grants: pool
+                    .grants
+                    .iter()
+                    .filter(|(g, _)| g.subject == m.member)
+                    .map(|(g, _)| GrantView {
+                        capability: g.capability.clone(),
+                        side: g.scope.side,
+                        workload: g.scope.workload.clone(),
+                        expires_ms: g.expires_ms,
+                        ended: pool.valid(g, now).err(),
+                    })
+                    .collect(),
+            })
+            .collect();
+        Ok(Some(PoolView {
+            network: pool.network.to_string(),
+            authority: authority.is_some_and(|k| k.public() == pool.network),
+            policy_version: pool.version(),
+            workload_classes: policy
+                .map(|p| p.workload_classes.clone())
+                .unwrap_or_default(),
+            members,
+        }))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -898,14 +1169,21 @@ mod tests {
     #[test]
     fn a_signed_record_round_trips_and_only_the_authority_signs() {
         let (authority, policy) = Authority::create(NOW);
-        let back: Policy = open(&authority.network(), &Signed::decode(&policy.encode()).unwrap()).unwrap();
+        let back: Policy = open(
+            &authority.network(),
+            &Signed::decode(&policy.encode()).unwrap(),
+        )
+        .unwrap();
         assert_eq!(back, authority.policy);
         // Another key's record, even naming this network.
         let (other, _) = Authority::create(NOW);
         let mut forged = authority.policy.clone();
         forged.version = 9;
         let forged = sign(other.secret(), &forged);
-        assert_eq!(open::<Policy>(&authority.network(), &forged), Err(PoolError::BadSignature));
+        assert_eq!(
+            open::<Policy>(&authority.network(), &forged),
+            Err(PoolError::BadSignature)
+        );
         // The other network's own record, signed properly, is the wrong network.
         assert_eq!(
             open::<Policy>(&authority.network(), &other.signed_policy()),
@@ -915,7 +1193,10 @@ mod tests {
         let mut flipped = policy.clone();
         let last = flipped.body.len() - 1;
         flipped.body[last] ^= 1;
-        assert_eq!(open::<Policy>(&authority.network(), &flipped), Err(PoolError::BadSignature));
+        assert_eq!(
+            open::<Policy>(&authority.network(), &flipped),
+            Err(PoolError::BadSignature)
+        );
         // One kind can't pass for another.
         let grant = authority
             .grant(device(1), "file.inspect", scope(Side::Request), NOW)
@@ -926,7 +1207,10 @@ mod tests {
             open::<Membership>(&authority.network(), &relabelled),
             Err(PoolError::BadSignature)
         );
-        assert_eq!(open::<Membership>(&authority.network(), &grant), Err(PoolError::WrongKind));
+        assert_eq!(
+            open::<Membership>(&authority.network(), &grant),
+            Err(PoolError::WrongKind)
+        );
     }
 
     #[test]
@@ -1014,14 +1298,19 @@ mod tests {
         let old = authority
             .grant(phone, "file.inspect", scope(Side::Request), NOW)
             .unwrap();
-        assert_eq!(pool.accept_grant(&old, NOW + 8 * DAY), Err(PoolError::Expired));
+        assert_eq!(
+            pool.accept_grant(&old, NOW + 8 * DAY),
+            Err(PoolError::Expired)
+        );
     }
 
     #[test]
     fn revoking_and_suspending_are_policy_versions() {
         let phone = device(1);
         let (mut authority, mut pool) = network(phone);
-        let v2 = authority.set_standing(phone, Status::Suspended, NOW + 1).unwrap();
+        let v2 = authority
+            .set_standing(phone, Status::Suspended, NOW + 1)
+            .unwrap();
         assert!(pool.accept_policy(&v2, NOW + 1).unwrap());
         assert_eq!(
             pool.authorised(&phone, "file.inspect", Side::Request, None, NOW + 2),
@@ -1035,7 +1324,9 @@ mod tests {
             Some(PoolError::Suspended)
         );
         // Reinstated: grants signed before count no longer; new ones do.
-        let v3 = authority.set_standing(phone, Status::Reinstated, NOW + 3).unwrap();
+        let v3 = authority
+            .set_standing(phone, Status::Reinstated, NOW + 3)
+            .unwrap();
         pool.accept_policy(&v3, NOW + 3).unwrap();
         assert_eq!(
             pool.authorised(&phone, "file.inspect", Side::Request, None, NOW + 4),
@@ -1044,8 +1335,11 @@ mod tests {
                 since: 3
             })
         );
-        pool.accept_membership(&authority.admit(phone, "Phone", BOTH, NOW + 4).unwrap(), NOW + 4)
-            .unwrap();
+        pool.accept_membership(
+            &authority.admit(phone, "Phone", BOTH, NOW + 4).unwrap(),
+            NOW + 4,
+        )
+        .unwrap();
         pool.accept_grant(
             &authority
                 .grant(phone, "file.inspect", scope(Side::Request), NOW + 4)
@@ -1057,14 +1351,18 @@ mod tests {
             .authorised(&phone, "file.inspect", Side::Request, None, NOW + 5)
             .is_ok());
         // Revoked for good: refused, and the authority can't undo it.
-        let v4 = authority.set_standing(phone, Status::Revoked, NOW + 6).unwrap();
+        let v4 = authority
+            .set_standing(phone, Status::Revoked, NOW + 6)
+            .unwrap();
         pool.accept_policy(&v4, NOW + 6).unwrap();
         assert_eq!(
             pool.authorised(&phone, "file.inspect", Side::Request, None, NOW + 7),
             Err(PoolError::Revoked)
         );
         assert_eq!(
-            authority.set_standing(phone, Status::Reinstated, NOW + 8).err(),
+            authority
+                .set_standing(phone, Status::Reinstated, NOW + 8)
+                .err(),
             Some(PoolError::Revoked)
         );
         assert!(authority.admit(phone, "Phone", BOTH, NOW + 8).is_err());
@@ -1073,7 +1371,11 @@ mod tests {
             pool.accept_policy(&v3, NOW + 9),
             Err(PoolError::OlderPolicy { held: 4 })
         );
-        assert_eq!(pool.accept_policy(&v4, NOW + 9), Ok(false), "the same again");
+        assert_eq!(
+            pool.accept_policy(&v4, NOW + 9),
+            Ok(false),
+            "the same again"
+        );
     }
 
     #[test]
@@ -1107,7 +1409,10 @@ mod tests {
         let ahead = authority
             .grant(phone, "file.inspect", scope(Side::Request), NOW + DAY)
             .unwrap();
-        assert_eq!(pool.accept_grant(&ahead, NOW), Err(PoolError::FromTheFuture));
+        assert_eq!(
+            pool.accept_grant(&ahead, NOW),
+            Err(PoolError::FromTheFuture)
+        );
         // Within the slack it is taken, and moves the trusted time on.
         let near = authority
             .grant(phone, "file.inspect", scope(Side::Request), NOW + 60_000)
@@ -1137,7 +1442,9 @@ mod tests {
         big.max_input_bytes = Some(10);
         let g: Grant = open(
             &authority.network(),
-            &authority.grant(device(1), "file.inspect", big, NOW).unwrap(),
+            &authority
+                .grant(device(1), "file.inspect", big, NOW)
+                .unwrap(),
         )
         .unwrap();
         assert_eq!(g.scope.max_seconds, Some(300));
@@ -1174,7 +1481,9 @@ mod tests {
             Err(PoolError::WrongNetwork)
         );
         // A newer policy saved replaces the old one on load.
-        let v2 = authority.set_standing(phone, Status::Revoked, NOW + DAY).unwrap();
+        let v2 = authority
+            .set_standing(phone, Status::Revoked, NOW + DAY)
+            .unwrap();
         back.accept_policy(&v2, NOW + DAY).unwrap();
         store
             .write(|c| {
