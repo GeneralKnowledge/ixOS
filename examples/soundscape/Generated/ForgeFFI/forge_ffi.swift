@@ -11492,7 +11492,8 @@ public struct SoundFeatures: Equatable, Hashable {
      */
     public var accent: Double
     /**
-     * Onsets heard since the analyser started; a new one means a new hit.
+     * Onsets heard since the analyser was made, across resets and new
+     * sources, so a count that grows always means a new hit.
      */
     public var onsets: UInt64
     /**
@@ -11541,7 +11542,8 @@ public struct SoundFeatures: Equatable, Hashable {
          * How strong the last onset was against recent ones.
          */accent: Double, 
         /**
-         * Onsets heard since the analyser started; a new one means a new hit.
+         * Onsets heard since the analyser was made, across resets and new
+         * sources, so a count that grows always means a new hit.
          */onsets: UInt64, 
         /**
          * Beats a minute, 0 while there's no steady beat.

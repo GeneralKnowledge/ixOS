@@ -47,7 +47,8 @@ features into a scene frame once a frame, so a world only decides how things loo
 Ten Rust tests pin these: drift with nothing heard, strong hits send waves that fade, quiet ticks only glow,
 fast hits are spaced out, louder travels faster, Dim Flashing Lights keeps glow under 0.15 and waves under
 0.25 (also for those already on screen when it is turned on), a new section moves the palette and a steady
-one barely does, the first hit of each source counts, and nonsense input is harmless.
+one barely does, every new hit counts, even the first and across a change of source (the analyser's onset
+count runs on through resets), and nonsense input is harmless.
 
 **Palettes** (Spectrum, Ember, Ocean, Dusk) are cosine palettes that every world reads, picked under the
 scenes: the first piece of keeping presets apart from scenes. A full preset (a scene's own mappings and

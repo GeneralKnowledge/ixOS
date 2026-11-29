@@ -146,10 +146,9 @@ struct Director {
     since_glow: f64,
     since_shock: f64,
     shocks: Vec<Shock>,
-    /// The analyser's onset count and clock last frame; its clock going
-    /// back means a new source, whose count starts again from nothing.
+    /// The analyser's onset count last frame. It counts across sources,
+    /// so any growth is a new hit.
     onsets: u64,
-    heard_seconds: f64,
     section: f64,
     section_known: bool,
     since_section: f64,
@@ -247,12 +246,6 @@ impl Director {
         }
         let mut new_hit = false;
         if let Some(f) = heard {
-            if f.seconds.is_finite() {
-                if f.seconds < self.heard_seconds {
-                    self.onsets = 0;
-                }
-                self.heard_seconds = f.seconds;
-            }
             new_hit = f.onsets > self.onsets;
             self.onsets = f.onsets;
         }
@@ -513,7 +506,7 @@ mod tests {
     }
 
     #[test]
-    fn the_first_hit_of_each_source_counts() {
+    fn the_first_hit_counts_and_the_count_runs_across_sources() {
         let d = SceneDirector::new();
         let calm = SceneComfort::default();
         // Nothing heard, then a first snapshot that already holds a hit.
@@ -526,11 +519,8 @@ mod tests {
             let f = d.frame(Some(heard_at(0.5, 1, 1.0, 0.2)), FRAME, calm);
             assert_eq!(live(&f), 1);
         }
-        // A new source: its clock and count start again, and its first hit
-        // counts even though the count is 1 again.
-        let f = d.frame(Some(heard_at(0.5, 0, 1.0, 0.0)), FRAME, calm);
-        assert_eq!(live(&f), 1);
-        let f = d.frame(Some(heard_at(0.5, 1, 1.0, 0.1)), FRAME, calm);
+        // The next hit, whichever source it comes from, adds to the count.
+        let f = d.frame(Some(heard_at(0.5, 2, 1.0, 0.25)), FRAME, calm);
         assert_eq!(live(&f), 2);
     }
 
