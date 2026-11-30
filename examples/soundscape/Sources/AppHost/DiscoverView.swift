@@ -249,10 +249,14 @@ struct DiscoverView: View {
         problem = nil
         switch source {
         case .jamendo:
-            switch await model.searchJamendo(query) {
+            // A new ask for the popular list isn't answered yet: until it
+            // is, an empty page shows the placeholder, not "Nothing on Jamendo".
+            let asked = query
+            if asked.isEmpty { homeAnswered = false }
+            switch await model.searchJamendo(asked) {
             case .success(let found):
                 results = found
-                if query.isEmpty { homeAnswered = true }
+                if asked.isEmpty { homeAnswered = true }
             case .failure(let failure): if !failure.stopped { problem = failure.message }
             }
         case .archive:
