@@ -114,4 +114,28 @@ final class ArtworkPaletteTests: XCTestCase {
         XCTAssertEqual(ArtworkPalette.standInHue("Blackgrass"), ArtworkPalette.standInHue("Blackgrass"))
         XCTAssertTrue((0..<1).contains(ArtworkPalette.standInHue("Blackgrass")))
     }
+
+    func testStandInCompositionKeepsItsLookAndItsColour() {
+        for title in ["Blackgrass", "a", "Ω", "", "Rich Enough to Work"] {
+            let art = ArtworkPalette.standInComposition(title)
+            // The same every time, so a song keeps its look.
+            XCTAssertEqual(art, ArtworkPalette.standInComposition(title))
+            // The gradient is the stand-in palette's hue.
+            XCTAssertEqual(art.hue, ArtworkPalette.standInHue(title))
+            // The second hue is a near neighbour, not a clash.
+            let apart = abs(art.accentHue - art.hue)
+            XCTAssertLessThanOrEqual(min(apart, 1 - apart), 0.12 + 1e-9)
+            XCTAssertGreaterThanOrEqual(min(apart, 1 - apart), 0.05 - 1e-9)
+            // Shapes sit where a circle still shows them.
+            for shape in art.shapes {
+                XCTAssertTrue((0.1...0.9).contains(shape.x), "\(title): x \(shape.x)")
+                XCTAssertTrue((0.1...0.9).contains(shape.y), "\(title): y \(shape.y)")
+            }
+        }
+        // Titles differ in look, not only in colour.
+        let looks = Set(["Blackgrass", "Ambient One", "Low Tide", "Night Bus", "Fieldwork"].map {
+            ArtworkPalette.standInComposition($0).shapes.map { Int($0.x * 100) }
+        })
+        XCTAssertGreaterThan(looks.count, 1)
+    }
 }

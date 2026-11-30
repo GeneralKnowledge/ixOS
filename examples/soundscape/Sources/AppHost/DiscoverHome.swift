@@ -205,6 +205,40 @@ struct DiscoverHome: View {
     }
 }
 
+/// Discover while Jamendo's popular songs load (S12): the top song's card
+/// and the first shelves, waiting where they will be, as one "Loading
+/// Discover" for VoiceOver.
+struct DiscoverHomePlaceholder: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 16))
+        ScrollView {
+            VStack(alignment: .leading, spacing: SoundscapeMetrics.sectionGap) {
+                layout {
+                    Artwork(title: "", size: 112)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("TOP THIS WEEK").font(.caption2.weight(.semibold))
+                        Text(PlaceholderWords.title(1)).font(.system(.title3, design: .rounded).weight(.bold))
+                        Text(PlaceholderWords.subtitle).font(.subheadline)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, SoundscapeMetrics.screenEdge)
+                PlaceholderShelf(title: "Popular This Week")
+                PlaceholderShelf(title: "Artists to Discover", circle: true)
+            }
+            .padding(.vertical, 8)
+            .loadingPlaceholder(Text("Loading Discover"), identifier: "discover.loading")
+        }
+    }
+}
+
 /// The week's top song, wide, in its artwork's colours.
 private struct FeaturedSong: View {
     let track: CatalogueTrack
