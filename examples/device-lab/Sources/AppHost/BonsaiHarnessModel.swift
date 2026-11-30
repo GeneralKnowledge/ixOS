@@ -370,3 +370,68 @@ extension PlanState {
         }
     }
 }
+
+/// Talk hands Bonsai a project by voice (VoiceChatModel, and VoiceJob in
+/// rust/src/voice_harness.rs, which owns the rules).
+extension BonsaiHarnessModel: BonsaiJobs {
+    public var plan: HarnessPlan? { snapshot?.plan }
+    public var planProject: String? { snapshot?.project }
+
+    public func startVoiceJob(
+        request: String, project name: String
+    ) -> Result<String, BonsaiJobFailure> {
+        guard harness != nil, let workspace else {
+            return .failure(BonsaiJobFailure(error ?? "Bonsai Harness can't run in this build."))
+        }
+        guard !isRunning else { return .failure(BonsaiJobFailure("Bonsai is busy with another job.")) }
+        let downloaded = downloadedModels
+        guard !downloaded.isEmpty else {
+            return .failure(
+                BonsaiJobFailure("Download a Bonsai model first, in Tools, Bonsai on iPhone."))
+        }
+        if isScripted || !downloaded.contains(where: { $0.id == modelID }) {
+            // The larger model when there's a choice: voice jobs are the
+            // person's own work, not a check of the harness.
+            modelID = downloaded.last!.id
+        }
+        // A new project, never one of the person's own.
+        let existing = Set(workspace.projects().map(\.name))
+        var chosen = name
+        var number = 2
+        while existing.contains(chosen) {
+            chosen = "\(name)-\(number)"
+            number += 1
+        }
+        do {
+            try workspace.createProject(name: chosen)
+        } catch {
+            return .failure(BonsaiJobFailure("\(error)"))
+        }
+        let before = project
+        // Only the project this call made is removed, and only if the job
+        // couldn't start in it.
+        func giveUp(_ why: String) -> Result<String, BonsaiJobFailure> {
+            choose(project: before)
+            var message = why
+            do {
+                try workspace.deleteProject(name: chosen)
+            } catch {
+                message += " The empty project \(chosen) couldn't be removed: \(error)"
+            }
+            reloadProjects()
+            return .failure(BonsaiJobFailure(message))
+        }
+        reloadProjects()
+        choose(project: chosen)
+        guard project == chosen else { return giveUp(error ?? "The project couldn't be opened.") }
+        self.request = request
+        runPlan()
+        if let error { return giveUp(error) }
+        return .success(chosen)
+    }
+
+    public func answerPlan(with answer: String) {
+        planAnswer = answer
+        answerPlan()
+    }
+}

@@ -18,6 +18,9 @@ struct VoiceChatView: View {
             if model.isOn {
                 liveSection
             }
+            if model.jobPhase != .idle || model.jobPlan != nil {
+                jobSection
+            }
             if let error = model.error {
                 Section {
                     Text(error).forgeForeground(.danger)
@@ -117,6 +120,76 @@ struct VoiceChatView: View {
             LabeledContent(
                 "Talked over / cut in / spoke up",
                 value: "\(model.bargeIns) / \(model.cutIns) / \(model.speakUps)")
+        }
+    }
+
+    // MARK: Bonsai's job
+
+    @ViewBuilder private var jobSection: some View {
+        Section {
+            if let plan = model.jobPlan {
+                LabeledContent("Plan", value: planState(plan.status))
+                    .accessibilityIdentifier("talk.job.state")
+                ForEach(Array(plan.tasks.enumerated()), id: \.element.id) { index, task in
+                    Label {
+                        Text("\(index + 1). \(task.description)")
+                            .font(.callout)
+                            .lineLimit(2)
+                    } icon: {
+                        Image(systemName: taskSymbol(task.status))
+                            .accessibilityLabel(taskStateName(task.status))
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if let question = plan.question, plan.status == .blocked {
+                    Text(question).font(.callout.weight(.semibold))
+                        .accessibilityIdentifier("talk.job.question")
+                }
+            } else {
+                Text(model.jobPhase == .confirming ? "Waiting for your yes" : "Bonsai is planning")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(model.jobLines.suffix(3).enumerated()), id: \.offset) { _, line in
+                Text(line).font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Bonsai")
+        } footer: {
+            Text("Say \"go ahead\" to start a plan, \"how's it going\" for progress, or \"stop Bonsai\". The finished project is in Python Lab.")
+        }
+    }
+
+    private func planState(_ state: PlanState) -> String {
+        switch state {
+        case .planning: "Planning"
+        case .awaitingApproval: "Waiting for your go-ahead"
+        case .running: "Working"
+        case .completed: "Finished"
+        case .failed: "Couldn't finish"
+        case .stopped: "Stopped"
+        case .discarded: "Dropped"
+        case .blocked: "Needs your answer"
+        }
+    }
+
+    private func taskStateName(_ status: TaskStatus) -> String {
+        switch status {
+        case .ready: "To do"
+        case .running: "Running"
+        case .verifying: "Checking"
+        case .completed: "Passed"
+        case .failed: "Failed"
+        case .stopped: "Stopped"
+        }
+    }
+
+    private func taskSymbol(_ status: TaskStatus) -> String {
+        switch status {
+        case .ready: "circle"
+        case .running, .verifying: "circle.dotted"
+        case .completed: "checkmark.circle.fill"
+        case .failed: "xmark.circle"
+        case .stopped: "stop.circle"
         }
     }
 
