@@ -360,7 +360,9 @@ private struct ContinueCard: View {
         // The song playing: a fine edge and a faint glow in its light.
         .ambientLight(.ambient, treatments: playing ? AmbientLighting.everyday : [],
                       in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .task(id: song) {
+        // Also when a song's title or cover changes under the same id
+        // (Identify Song), so the colours follow.
+        .task(id: [song, title, artworkUrl ?? ""]) {
             let found = await ArtworkPaletteLoader.palette(title: title, url: artworkUrl)
             withAnimation(SoundscapeMotion.palette(reduced: reduceMotion)) { palette = found }
         }
