@@ -36,6 +36,21 @@ final class ArtworkPaletteTests: XCTestCase {
         }
     }
 
+    func testAStandInShowsBehindNowPlayingAndTextStillReads() {
+        // Now Playing draws a song's stand-in blurred behind the text, as it
+        // does a cover: the layer has to be there to drift, and the text
+        // has to read over it.
+        let opacity = ArtworkPalette.secondaryTextOpacity
+        for title in ["Rich Enough to Work", "a", "Ω", "", "Blackgrass", "Yellow", "Green Fields"] {
+            let palette = ArtworkPalette.standInBehind(title: title)
+            XCTAssertGreaterThan(palette.artworkOpacity, 0, title)
+            XCTAssertLessThanOrEqual(palette.artworkOpacity, ArtworkPalette.standInArtworkOpacity, title)
+            for colour in palette.composited {
+                XCTAssertGreaterThanOrEqual(colour.whiteContrast(atOpacity: opacity), ArtworkPalette.minimumContrast, title)
+            }
+        }
+    }
+
     func testTextReadsOverTheBlurredArtworkToo() throws {
         // Now Playing draws the artwork blurred over the stops; the text
         // sits on that composite, so the composite must read, bright covers

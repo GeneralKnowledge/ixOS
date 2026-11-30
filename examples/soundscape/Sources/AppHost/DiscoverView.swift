@@ -26,6 +26,9 @@ struct DiscoverView: View {
     @State private var items: [ArchiveItem] = []
     @State private var problem: String?
     @State private var searching = false
+    /// Jamendo has answered the popular list (S12), so an empty answer
+    /// shows as empty, not as still loading.
+    @State private var homeAnswered = false
     @State private var editingClientId = false
     @State private var attempt = 0
     @State private var opened = false
@@ -126,7 +129,7 @@ struct DiscoverView: View {
                 LiveRadioHome(query: query)
             } else if source == .jamendo && query.isEmpty && !results.isEmpty {
                 DiscoverHome(model: model, player: player, popular: results)
-            } else if source == .jamendo && query.isEmpty && problem == nil {
+            } else if source == .jamendo && query.isEmpty && problem == nil && !homeAnswered {
                 // Still asking (S12): the page's shape, not a spinner.
                 DiscoverHomePlaceholder()
             } else {
@@ -155,6 +158,9 @@ struct DiscoverView: View {
                 )
             } else if !searching && empty && !query.isEmpty {
                 ForgeStateView.noResults(for: query)
+            } else if source == .jamendo && query.isEmpty && homeAnswered && results.isEmpty {
+                ForgeStateView.empty("Nothing on Jamendo Right Now", systemImage: "music.note.list",
+                                     description: "Pull down to try again, or browse by genre.")
             }
         }
     }
@@ -243,8 +249,14 @@ struct DiscoverView: View {
         problem = nil
         switch source {
         case .jamendo:
-            switch await model.searchJamendo(query) {
-            case .success(let found): results = found
+            // A new ask for the popular list isn't answered yet: until it
+            // is, an empty page shows the placeholder, not "Nothing on Jamendo".
+            let asked = query
+            if asked.isEmpty { homeAnswered = false }
+            switch await model.searchJamendo(asked) {
+            case .success(let found):
+                results = found
+                if asked.isEmpty { homeAnswered = true }
             case .failure(let failure): if !failure.stopped { problem = failure.message }
             }
         case .archive:
