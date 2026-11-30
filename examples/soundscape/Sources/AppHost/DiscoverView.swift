@@ -266,6 +266,7 @@ struct ArchiveItemRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Artwork(title: item.title, url: item.artworkUrl, size: 44)
+                .forgeSurfaceSource(ListenRoute.archiveItem(item))
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).lineLimit(1)
                 Text([item.creator, item.year].compactMap { $0 }.joined(separator: " · "))

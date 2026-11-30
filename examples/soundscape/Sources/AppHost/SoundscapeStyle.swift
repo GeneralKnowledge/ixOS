@@ -114,6 +114,10 @@ struct Shelf<Item: Identifiable, Cell: View>: View {
     var seeAll: ListenRoute? = nil
     var identifier: String
     @ViewBuilder let cell: (Item) -> Cell
+    /// The first tile in view. A shelf in a `List` row (album, artist and
+    /// Jamendo pages) loses its sideways place when the row scrolls away
+    /// and is drawn again; this brings it back to where it was left.
+    @State private var position: Item.ID?
 
     var body: some View {
         if !items.isEmpty {
@@ -139,10 +143,14 @@ struct Shelf<Item: Identifiable, Cell: View>: View {
                     LazyHStack(alignment: .top, spacing: SoundscapeMetrics.shelfGap) {
                         ForEach(items) { cell($0) }
                     }
-                    .padding(.horizontal, SoundscapeMetrics.screenEdge)
+                    .scrollTargetLayout()
                 }
+                // Margins rather than padding, so a restored position lines
+                // its tile up with the screen edge, as the first one is.
+                .contentMargins(.horizontal, SoundscapeMetrics.screenEdge, for: .scrollContent)
                 // forgeBar's room is for vertical lists, not this row.
                 .contentMargins(.bottom, 0, for: .scrollContent)
+                .scrollPosition(id: $position, anchor: .leading)
                 .scrollClipDisabled()
             }
         }
@@ -159,18 +167,24 @@ struct ArtworkTile: View {
     var circle = false
     /// On the phone, coming or failed, beside the title.
     var download: DownloadState = .notDownloaded
+    /// What the tile opens: its page grows out of the artwork, not the
+    /// words under it (docs/design.md, Layered Navigation).
+    var opens: ListenRoute? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: circle ? .center : .leading, spacing: 6) {
-            if let size {
-                Artwork(title: title, url: url, size: size, circle: circle)
-            } else {
-                GeometryReader { proxy in
-                    Artwork(title: title, url: url, size: proxy.size.width, circle: circle)
+            Group {
+                if let size {
+                    Artwork(title: title, url: url, size: size, circle: circle)
+                } else {
+                    GeometryReader { proxy in
+                        Artwork(title: title, url: url, size: proxy.size.width, circle: circle)
+                    }
+                    .aspectRatio(1, contentMode: .fit)
                 }
-                .aspectRatio(1, contentMode: .fit)
             }
+            .modifier(SurfaceSource(route: opens))
             VStack(alignment: circle ? .center : .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(title)
@@ -191,6 +205,20 @@ struct ArtworkTile: View {
         .frame(width: size)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Marks a view as where `route` grows from, when there is one
+/// (`forgeSurfaceSource`).
+private struct SurfaceSource: ViewModifier {
+    let route: ListenRoute?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let route {
+            content.forgeSurfaceSource(route)
+        } else {
+            content
+        }
     }
 }
 
