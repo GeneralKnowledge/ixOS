@@ -213,6 +213,14 @@ fn a_move_outside_up_next_changes_nothing() {
 
     let one = queue_start(tracks(1), 0, false, RepeatMode::Off, 0);
     assert_eq!(queue_move(one.clone(), 0, 1), one, "nothing upcoming");
+
+    let mut broken = queue_start(tracks(3), 0, false, RepeatMode::Off, 0);
+    broken.position = u32::MAX;
+    assert_eq!(
+        queue_move(broken.clone(), 0, 1),
+        broken,
+        "a cursor at the very end"
+    );
     let empty = queue_start(vec![], 0, false, RepeatMode::Off, 0);
     assert_eq!(queue_move(empty.clone(), 0, 0), empty);
 }
