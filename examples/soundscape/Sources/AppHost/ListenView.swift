@@ -760,7 +760,7 @@ private struct TakeRow: View {
         HStack(alignment: .top, spacing: 12) {
             Button(action: play) {
                 Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 34))
+                    .font(.largeTitle)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(playing ? "Pause \(take.label)" : "Play \(take.label)")

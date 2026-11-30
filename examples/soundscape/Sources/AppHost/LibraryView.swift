@@ -36,11 +36,14 @@ struct SearchTab: View {
             if query.isEmpty {
                 browse
             } else {
-                results(model.search(query))
+                // Asked once per update: the library search runs in Rust
+                // over every song, and a library can hold thousands (S13).
+                let local = model.search(query)
+                results(local)
                 catalogueResults
                 // In the list, not over it, so the stations link below
                 // stays reachable.
-                if model.search(query).isEmpty && catalogues?.isEmpty == true {
+                if local.isEmpty && catalogues?.isEmpty == true {
                     Section {
                         ForgeStateView.noResults(for: query)
                             .listRowBackground(Color.clear)
@@ -363,7 +366,7 @@ struct TrackRow: View {
                             Text(track.title)
                                 .font(.body)
                                 .foregroundStyle(isCurrent ? Color.accentColor : .primary)
-                                .lineLimit(1)
+                                .rowTitleLines()
                             if model.isFavourite(track.id) {
                                 Image(systemName: "heart.fill")
                                     .font(.caption2)
@@ -378,7 +381,7 @@ struct TrackRow: View {
                         Text(subtitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .rowDetailLines()
                     }
                     Spacer(minLength: 0)
                 }
@@ -451,13 +454,13 @@ struct AlbumRow: View {
                 .forgeSurfaceSource(ListenRoute.album(album))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(album.title).font(.headline).lineLimit(1)
+                    Text(album.title).font(.headline).rowTitleLines()
                     if let model { DownloadBadge(state: model.downloadState(of: model.tracks(of: album))) }
                 }
                 Text("\(album.artist) · \(album.trackCount) \(album.trackCount == 1 ? "song" : "songs")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .rowDetailLines()
             }
         }
         .accessibilityElement(children: .combine)
@@ -477,7 +480,7 @@ struct ArtistRow: View {
             Artwork(title: artist.name, url: artist.artworkUrl, size: 48, circle: true)
                 .forgeSurfaceSource(ListenRoute.artist(artist))
             VStack(alignment: .leading, spacing: 2) {
-                Text(artist.name).font(.headline).lineLimit(1)
+                Text(artist.name).font(.headline).rowTitleLines()
                 Text(TakeFormat.artistSummary(artist))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -943,7 +946,7 @@ private struct RecordingRow: View {
         HStack(alignment: .top, spacing: 12) {
             Button(action: play) {
                 Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 30))
+                    .font(.title)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(playing ? "Pause \(recording.label)" : "Play \(recording.label)")

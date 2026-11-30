@@ -274,7 +274,7 @@ struct LiveStationRow: View {
                 Artwork(title: station.name, url: station.artworkUrl, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
-                        Text(station.name).lineLimit(1)
+                        Text(station.name).rowTitleLines()
                         if live.isSaved(station.uuid) {
                             Image(systemName: "bookmark.fill")
                                 .font(.caption2)
@@ -285,7 +285,7 @@ struct LiveStationRow: View {
                     Text(station.summary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .rowDetailLines()
                 }
                 Spacer(minLength: 0)
                 if player.station?.uuid == station.uuid {
@@ -396,7 +396,7 @@ struct LiveNowPlayingView: View {
                             Button { player.toggle() } label: {
                                 ZStack {
                                     Image(systemName: player.isPlaying ? "stop.fill" : "play.fill")
-                                        .font(.system(size: 34))
+                                        .font(.largeTitle)
                                         .contentTransition(.symbolEffect(.replace))
                                     if player.isConnecting {
                                         ProgressView().offset(y: 36)
