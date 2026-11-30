@@ -27,6 +27,9 @@ struct FavouriteButton: View {
         }
         .tint(on ? .pink : nil)
         .heartBounce(on: on)
+        // A new song, album or artist starts fresh, so arriving on one
+        // that is already a favourite doesn't bounce.
+        .id(id)
         .accessibilityIdentifier(identifier)
     }
 }
