@@ -388,8 +388,9 @@ everything loads at once.
   already was), at the top of the screen it is about, with at most one action. Listen says when Jamendo isn't
   answering (before, its shelf vanished silently); Discover says when a refresh failed over the last answer; a
   Jamendo page and the artist page's Jamendo part use it instead of their own rows. When a catalogue can't
-  load and songs are downloaded, Listen's notice and Discover's failure offer **Songs on This iPhone**, which
-  opens Downloaded; with none, they offer Try Again.
+  load and songs are downloaded, Listen's notice offers **Songs on This iPhone**, which opens Downloaded, and
+  Discover's failure offers it beside Try Again (a full screen has room for both); with none, both offer Try
+  Again only.
 - **Reduce Motion.** Placeholders never shimmer or pulse, with or without it (waiting isn't news, so it
   doesn't move). They are replaced by the content without an animation of their own.
 - **VoiceOver.** Each placeholder block is one element, "Loading your library", "Loading Discover",

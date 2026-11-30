@@ -153,6 +153,43 @@ public struct ArtworkPalette: Equatable, Sendable {
         )
     }
 
+    /// The palette of a song with no artwork behind Now Playing, where the
+    /// stand-in is drawn blurred over the stops and drifts like a cover
+    /// does. Its layer is kept faint (`standInArtworkOpacity`) so the stops
+    /// stay close to `standIn(title:)`; they are darkened only as far as
+    /// text over the stand-in's lightest parts needs.
+    public static func standInBehind(title: String) -> ArtworkPalette {
+        let art = standInComposition(title)
+        let light = PaletteColor.hsb(art.hue, 0.55, 0.85)
+        let dark = PaletteColor.hsb(art.hue, 0.75, 0.45)
+        // What `Artwork` draws: its gradient's two ends, and each shape
+        // over the light end at the strength it is drawn.
+        let regions = [
+            light,
+            dark,
+            light.under(PaletteColor.hsb(art.accentHue, 0.6, 0.8), atOpacity: 0.65),
+            light.under(PaletteColor.hsb(art.hue, 0.3, 1), atOpacity: 0.35),
+        ]
+        let count = Double(regions.count)
+        let average = PaletteColor(
+            red: regions.map(\.red).reduce(0, +) / count,
+            green: regions.map(\.green).reduce(0, +) / count,
+            blue: regions.map(\.blue).reduce(0, +) / count
+        )
+        return fitted(
+            top: PaletteColor.hsb(art.hue, 0.6, 0.55),
+            bottom: PaletteColor.hsb(art.hue, 0.75, 0.2),
+            average: average,
+            regions: regions,
+            maximumOpacity: standInArtworkOpacity
+        )
+    }
+
+    /// How strongly a stand-in is drawn behind Now Playing: fainter than a
+    /// real cover, so its stops keep their colour.
+    // swift-only: a drawing choice; Rust never sees the artwork layer.
+    public static let standInArtworkOpacity = 0.25
+
     /// The hue `Artwork` draws a title's stand-in in, 0 to 1.
     public static func standInHue(_ title: String) -> Double {
         Double(title.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % 360) / 360
@@ -255,15 +292,16 @@ public struct ArtworkPalette: Equatable, Sendable {
 
     /// The palette for these stops under artwork of this average colour and
     /// these regions:
-    /// keeps the artwork as strong as it can (down from
-    /// `maximumArtworkOpacity` in steps of 0.05), darkening the stops until
+    /// keeps the artwork as strong as it can (down from `maximumOpacity`,
+    /// normally `maximumArtworkOpacity`, in steps of 0.05), darkening the stops until
     /// secondary text over the composite reads. A cover too bright for any
     /// darkening gets a fainter artwork layer, down to none.
     static func fitted(
         top: PaletteColor,
         bottom: PaletteColor,
         average: PaletteColor,
-        regions: [PaletteColor] = []
+        regions: [PaletteColor] = [],
+        maximumOpacity: Double = maximumArtworkOpacity
     ) -> ArtworkPalette {
         let overlays = [average] + regions
         func reads(_ color: PaletteColor) -> Bool {
@@ -281,7 +319,7 @@ public struct ArtworkPalette: Equatable, Sendable {
             }
             return color
         }
-        var step = Int((maximumArtworkOpacity * 20).rounded())
+        var step = Int((maximumOpacity * 20).rounded())
         while step > 0 {
             let opacity = Double(step) / 20
             let t = darkened(top, opacity: opacity)
