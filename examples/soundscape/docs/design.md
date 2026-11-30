@@ -456,6 +456,27 @@ Phone checks (about 4 minutes, Device Lab, dark mode):
    none opens Now Playing by mistake.
 4. Now Playing: heart, More and (on a station) Save, Like, Dislike are as easy to hit; they look the same.
 
+## Polish S10 to S12: artist, navigation, queue and states (Reuben, 2026-11-29)
+
+See [polish.md](polish.md#s10a-the-artist-as-a-place) for S10a, S10b, S11 and S12; each section has its full
+phone checks. #529 to #534 were built together as Device Lab 1.29933713 (combined 151178aa).
+
+Result (Reuben, 2026-11-30 07:20): "1-10 is working". The ten checks covered: the stronger drift and the
+progress line (#529), the heart on Next, the artist hero, artwork zoom on Listen and Library and from an artist
+name, Search and shelves keeping their place, drag to reorder in Up Next, the Up Next gestures (tap, swipe,
+hold for the menu, hold and move to drag), the Undo banner and long-press previews, still placeholders and
+stand-in artwork, and Airplane Mode with Songs on This iPhone. Not run on the phone: VoiceOver Move Up and
+Down, shuffle and gapless reorder, the artist hero at accessibility sizes, and a fresh install's empty states.
+
+Review fixes after that build (one later PR, recheck in a minute):
+
+1. An empty Jamendo popular list shows "Nothing on Jamendo Right Now", not a placeholder that never fills.
+2. Listen's notice also shows when a refresh fails over songs already on screen ("may be out of date").
+3. Search asks again on return when its last answer had a catalogue problem; Similar Artists asks again after a
+   failed load.
+4. The Listen card keeps the colours of the latest cover when two loads race.
+5. The artist hero's picture covers the whole hero when it is taller than wide.
+
 ## Milestones
 
 | Step | What | State |
@@ -471,7 +492,7 @@ Phone checks (about 4 minutes, Device Lab, dark mode):
 | R1 | Radio (above): station mixer in Rust, Like and Dislike, Hear Nonstop Music on Listen, continuous queue | In this PR |
 | R2 | Radio: cache songs ahead (downloadable rights only); live open radio (Radio Browser) | Next |
 | D1 | Small details, first batch (above) | Passed on the phone (Reuben, 2026-11-29) |
-| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 passed on the phone (Reuben, 2026-11-29: "S7 is working"); S8 and S9 passed (Device Lab 1.29933043, Reuben 2026-11-29: "These are all looking good"); S10 next |
+| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 passed on the phone (Reuben, 2026-11-29: "S7 is working"); S8 and S9 passed (Device Lab 1.29933043, Reuben 2026-11-29: "These are all looking good"); S10 to S12 passed (Device Lab 1.29933713, Reuben 2026-11-30: "1-10 is working"); S13 audit next |
 
 ## Phone checks (next combined Device Lab sitting, about 10 minutes)
 

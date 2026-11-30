@@ -205,6 +205,92 @@ Reuben (2026-11-29): S9 together with S8, as its own PR.
   transition for little gain, against "native first".
 - Files: `MiniPlayer.swift`, `NowPlaying.swift`. No Rust changes.
 
+## S10a: The artist as a place
+
+Reuben (2026-11-29 20:11): S10 onwards, as much as possible at once. This is the artist half of S10; the
+navigation half is its own PR.
+
+- **Hero.** An artist's page (library and Jamendo alike, `ArtistHero`) opens on their picture edge to edge,
+  340 pt tall (scaled with text size), with their name large and white over a darker foot, and the summary
+  ("12 songs · 3 albums", or "On Jamendo since 2014") under it. Before: a 200 pt circle centred over the name.
+  With no picture, the coloured stand-in fills the hero. VoiceOver hears one heading: name and summary.
+- **Play first.** Play is filled (`.borderedProminent`), Shuffle and Start Station stay outlined, on artist and
+  album pages alike, so the one thing most people came for is the obvious one.
+- Then the music, as before: Top Songs, albums, more on Jamendo, similar artists.
+- Files: `AlbumArtistPages.swift`, `JamendoPages.swift`, `ListenView.swift` (`Artwork` gains square corners for
+  edge-to-edge use). No Rust changes.
+
+Phone checks (about 3 minutes, Device Lab, dark mode):
+
+1. Open an artist from Library > Artists: their picture runs edge to edge under the bar with the name large
+   over its foot; text reads clearly over a pale picture too. An artist with no picture shows the coloured
+   stand-in, not a blank.
+2. Open an artist from a Jamendo song (Now Playing > Go to Artist): the same hero, "On Jamendo since …".
+3. Play is filled and Shuffle outlined, on the artist and on an album; both start playing.
+4. VoiceOver on the hero: one element, "<name>, <summary>", heading.
+
+## S10b: Consistent navigation
+
+Reuben (2026-11-29): "Make artwork transitions consistent across Listen, Discover, Search and Library.
+Preserve navigation and scroll position." The navigation half of S10, its own PR beside the artist page.
+
+- **One rule for where a page grows from.** Albums, artists, playlists, smart playlists, Archive items and
+  Jamendo artists and releases (the stacked surfaces) zoom out of exactly what was tapped: a tile's artwork
+  (not the words under it), a list row's thumbnail, and, where there is no picture, the name ("Artist" under
+  an album's title, "Artist · Album" on a song's page, the artist under a Jamendo release). Before, shelves
+  and grids zoomed from the whole tile with its words, Listen's playlists likewise, smart playlists from the
+  whole row, and playlist rows, Archive rows, Jamendo's artist grid and the name links from nowhere in
+  particular. Rows keep their thumbnail rather than becoming a plain push: the thumbnail is already where
+  the eye is, it makes a row and a tile of the same album open the same way, and a plain push would make
+  one album open two ways depending on the screen. Written into [design.md](design.md#layered-navigation-reuben-2026-11-22-2201).
+- **One zoom space per tab.** Each tab's stack has its own namespace. Every tab stays alive behind the one
+  shown, so with one shared namespace an album on Listen and in Library at once had two sources, and the
+  zoom could start from the hidden tab's tile.
+- **Places kept.** Each tab's stack already lived as long as the app (a path per tab) and the last tab is
+  remembered across launches (`soundscape.tab`); paths are not saved across launches, since their routes
+  carry library records that aren't Codable. Two screens lost their place on return: the Search tab emptied
+  and refilled its Jamendo and Archive results every time it came back (from another tab, or from an Archive
+  item it opened), moving the list; a Jamendo artist's Similar Artists shelf vanished and came back after
+  opening one of them, shifting the page. Both now keep an answer they already have. Shelves keep their
+  sideways place (`scrollPosition(id:)`) when the `List` row holding them (album, artist and Jamendo pages)
+  scrolls away and back.
+- **Reduce Motion:** every stacked surface is the system's ordinary push (ForgeAppKit's
+  `forgeLayeredDestination`, unchanged); a restored scroll place is set, not animated. No new motion.
+- **VoiceOver:** nothing changes in what is read or its order; the zoom sources sit on views already inside
+  each tile's or row's combined element. No new controls, so no new identifiers.
+- **Not done here (ForgeUI):** a menu's or Now Playing's Go to Album / Go to Artist opens a surface with
+  nothing on screen to grow from; ForgeAppKit can't yet ask for a plain push for one opening. A source is
+  named by its route, so the same album twice on one tab (a shelf under a pushed Albums grid) is ambiguous,
+  and a round artist picture can't give the zoom a circular starting shape. Noted for ForgeUI, not worked
+  around in the app.
+- Files: `ListenView.swift`, `SoundscapeStyle.swift` (`ArtworkTile(opens:)`, `Shelf`), `ListenHome.swift`,
+  `LibraryTab.swift`, `LibraryView.swift`, `CollectionView.swift`, `SmartPlaylists.swift`,
+  `DiscoverView.swift`, `JamendoPages.swift`, `AlbumArtistPages.swift` (album shelves and the album's artist
+  name only). No Rust changes.
+
+### Phone checks (about 8 minutes, Device Lab, dark mode)
+
+1. Listen: tap an album in Recently Added, then a playlist in Your Playlists: each page grows out of the
+   artwork you tapped (not the title under it) and shrinks back into it when you swipe back.
+2. Library: an album in the Recently Added grid, Albums, Artists, Playlists (a playlist and a smart
+   playlist): each grows out of its artwork or the row's small picture, the same way as on Listen.
+3. Discover: an artist in Artists to Discover, See All there, then an artist in that grid, then one of their
+   albums: each grows out of its picture. Switch Discover's source to the Archive and open an item: it grows
+   out of the row's picture.
+4. Search: type an artist you have; open the artist row, then an album row; search something the Archive has,
+   scroll down to From the Internet Archive and open an item. Swipe back: the results are where you left
+   them, not emptied and refilled.
+5. Open an album, tap the artist's name under the title: the artist page grows out of the name. On a song's
+   page (the ellipsis on a row), tap the artist, then the album, the same.
+6. Same album on two tabs: have it on Listen's Recently Added and Library's grid; open it from Library: it
+   grows out of the Library tile, not from somewhere off screen.
+7. Scroll Library down, open an album, switch to Listen and back to Library: the album is still open; go back:
+   the list is where you left it. Close Soundscape fully and reopen: the tab you were on is selected.
+8. On an artist's page, scroll the Albums shelf sideways, scroll the page down until it is off screen and
+   back: the shelf is still where you left it. On a Jamendo artist, open a Similar Artist and come back: the
+   page doesn't jump.
+9. Reduce Motion on: repeat 1 and 3: ordinary pushes, nothing zooms.
+
 ## S11: Queue and context
 
 Reuben (2026-11-29): S10 and S11 in parallel; S11 as two PRs, the Rust `queue_move` first, then this one. The
@@ -342,92 +428,6 @@ Phone checks (about 10 minutes, Device Lab, dark mode):
 9. A fresh install with no take server: Listen shows Nothing to Play Yet with Browse Discover (switches tab)
    and Import Music (opens Files); Library shows the same two the other way round; Playlists shows a New
    Playlist row that names a new playlist.
-
-## S10b: Consistent navigation
-
-Reuben (2026-11-29): "Make artwork transitions consistent across Listen, Discover, Search and Library.
-Preserve navigation and scroll position." The navigation half of S10, its own PR beside the artist page.
-
-- **One rule for where a page grows from.** Albums, artists, playlists, smart playlists, Archive items and
-  Jamendo artists and releases (the stacked surfaces) zoom out of exactly what was tapped: a tile's artwork
-  (not the words under it), a list row's thumbnail, and, where there is no picture, the name ("Artist" under
-  an album's title, "Artist · Album" on a song's page, the artist under a Jamendo release). Before, shelves
-  and grids zoomed from the whole tile with its words, Listen's playlists likewise, smart playlists from the
-  whole row, and playlist rows, Archive rows, Jamendo's artist grid and the name links from nowhere in
-  particular. Rows keep their thumbnail rather than becoming a plain push: the thumbnail is already where
-  the eye is, it makes a row and a tile of the same album open the same way, and a plain push would make
-  one album open two ways depending on the screen. Written into [design.md](design.md#layered-navigation-reuben-2026-11-22-2201).
-- **One zoom space per tab.** Each tab's stack has its own namespace. Every tab stays alive behind the one
-  shown, so with one shared namespace an album on Listen and in Library at once had two sources, and the
-  zoom could start from the hidden tab's tile.
-- **Places kept.** Each tab's stack already lived as long as the app (a path per tab) and the last tab is
-  remembered across launches (`soundscape.tab`); paths are not saved across launches, since their routes
-  carry library records that aren't Codable. Two screens lost their place on return: the Search tab emptied
-  and refilled its Jamendo and Archive results every time it came back (from another tab, or from an Archive
-  item it opened), moving the list; a Jamendo artist's Similar Artists shelf vanished and came back after
-  opening one of them, shifting the page. Both now keep an answer they already have. Shelves keep their
-  sideways place (`scrollPosition(id:)`) when the `List` row holding them (album, artist and Jamendo pages)
-  scrolls away and back.
-- **Reduce Motion:** every stacked surface is the system's ordinary push (ForgeAppKit's
-  `forgeLayeredDestination`, unchanged); a restored scroll place is set, not animated. No new motion.
-- **VoiceOver:** nothing changes in what is read or its order; the zoom sources sit on views already inside
-  each tile's or row's combined element. No new controls, so no new identifiers.
-- **Not done here (ForgeUI):** a menu's or Now Playing's Go to Album / Go to Artist opens a surface with
-  nothing on screen to grow from; ForgeAppKit can't yet ask for a plain push for one opening. A source is
-  named by its route, so the same album twice on one tab (a shelf under a pushed Albums grid) is ambiguous,
-  and a round artist picture can't give the zoom a circular starting shape. Noted for ForgeUI, not worked
-  around in the app.
-- Files: `ListenView.swift`, `SoundscapeStyle.swift` (`ArtworkTile(opens:)`, `Shelf`), `ListenHome.swift`,
-  `LibraryTab.swift`, `LibraryView.swift`, `CollectionView.swift`, `SmartPlaylists.swift`,
-  `DiscoverView.swift`, `JamendoPages.swift`, `AlbumArtistPages.swift` (album shelves and the album's artist
-  name only). No Rust changes.
-
-### Phone checks (about 8 minutes, Device Lab, dark mode)
-
-1. Listen: tap an album in Recently Added, then a playlist in Your Playlists: each page grows out of the
-   artwork you tapped (not the title under it) and shrinks back into it when you swipe back.
-2. Library: an album in the Recently Added grid, Albums, Artists, Playlists (a playlist and a smart
-   playlist): each grows out of its artwork or the row's small picture, the same way as on Listen.
-3. Discover: an artist in Artists to Discover, See All there, then an artist in that grid, then one of their
-   albums: each grows out of its picture. Switch Discover's source to the Archive and open an item: it grows
-   out of the row's picture.
-4. Search: type an artist you have; open the artist row, then an album row; search something the Archive has,
-   scroll down to From the Internet Archive and open an item. Swipe back: the results are where you left
-   them, not emptied and refilled.
-5. Open an album, tap the artist's name under the title: the artist page grows out of the name. On a song's
-   page (the ellipsis on a row), tap the artist, then the album, the same.
-6. Same album on two tabs: have it on Listen's Recently Added and Library's grid; open it from Library: it
-   grows out of the Library tile, not from somewhere off screen.
-7. Scroll Library down, open an album, switch to Listen and back to Library: the album is still open; go back:
-   the list is where you left it. Close Soundscape fully and reopen: the tab you were on is selected.
-8. On an artist's page, scroll the Albums shelf sideways, scroll the page down until it is off screen and
-   back: the shelf is still where you left it. On a Jamendo artist, open a Similar Artist and come back: the
-   page doesn't jump.
-9. Reduce Motion on: repeat 1 and 3: ordinary pushes, nothing zooms.
-
-## S10a: The artist as a place
-
-Reuben (2026-11-29 20:11): S10 onwards, as much as possible at once. This is the artist half of S10; the
-navigation half is its own PR.
-
-- **Hero.** An artist's page (library and Jamendo alike, `ArtistHero`) opens on their picture edge to edge,
-  340 pt tall (scaled with text size), with their name large and white over a darker foot, and the summary
-  ("12 songs · 3 albums", or "On Jamendo since 2014") under it. Before: a 200 pt circle centred over the name.
-  With no picture, the coloured stand-in fills the hero. VoiceOver hears one heading: name and summary.
-- **Play first.** Play is filled (`.borderedProminent`), Shuffle and Start Station stay outlined, on artist and
-  album pages alike, so the one thing most people came for is the obvious one.
-- Then the music, as before: Top Songs, albums, more on Jamendo, similar artists.
-- Files: `AlbumArtistPages.swift`, `JamendoPages.swift`, `ListenView.swift` (`Artwork` gains square corners for
-  edge-to-edge use). No Rust changes.
-
-Phone checks (about 3 minutes, Device Lab, dark mode):
-
-1. Open an artist from Library > Artists: their picture runs edge to edge under the bar with the name large
-   over its foot; text reads clearly over a pale picture too. An artist with no picture shows the coloured
-   stand-in, not a blank.
-2. Open an artist from a Jamendo song (Now Playing > Go to Artist): the same hero, "On Jamendo since …".
-3. Play is filled and Shuffle outlined, on the artist and on an album; both start playing.
-4. VoiceOver on the hero: one element, "<name>, <summary>", heading.
 
 ## S8 to S13, in outline
 

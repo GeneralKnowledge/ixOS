@@ -41,11 +41,13 @@ struct ListenHome: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SoundscapeMetrics.sectionGap) {
-                if let popularProblem, popular.isEmpty {
+                if let popularProblem {
                     // Offline, or Jamendo down (S12): the one notice, with the
                     // songs on the phone as the way on when there are some.
                     ForgeNotice.unreachable(
-                        "Jamendo isn't answering, so its music is hidden for now. \(popularProblem)",
+                        popular.isEmpty
+                            ? "Jamendo isn't answering, so its music is hidden for now. \(popularProblem)"
+                            : "Jamendo isn't answering, so its music may be out of date. \(popularProblem)",
                         action: popularProblemAction
                     )
                     .padding(.horizontal, SoundscapeMetrics.screenEdge)
@@ -371,6 +373,8 @@ private struct ContinueCard: View {
                       in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .task(id: song) {
             let found = await ArtworkPaletteLoader.palette(title: title, url: artworkUrl)
+            // A newer song or cover replaced this load: keep its colours.
+            guard !Task.isCancelled else { return }
             withAnimation(SoundscapeMotion.palette(reduced: reduceMotion)) { palette = found }
         }
     }

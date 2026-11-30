@@ -58,7 +58,8 @@ struct SearchTab: View {
         .onSubmit(of: .search) { remember() }
         .onDisappear { if catalogues != nil { remember() } }
         .task(id: query) {
-            if query == answered && catalogues != nil { return }
+            // Keep only a complete answer; one with a catalogue problem is asked again.
+            if query == answered, let catalogues, catalogues.jamendoProblem == nil, catalogues.archiveProblem == nil { return }
             catalogues = nil
             cataloguesProblem = nil
             answered = nil

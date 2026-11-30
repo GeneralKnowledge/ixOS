@@ -431,7 +431,9 @@ struct ArtistHero: View {
 
     var body: some View {
         GeometryReader { proxy in
-            Artwork(title: name, url: url, size: max(proxy.size.width, 1), square: true)
+            // The larger side, so a hero taller than wide (accessibility
+            // sizes) is still covered; the frame crops the rest.
+            Artwork(title: name, url: url, size: max(proxy.size.width, proxy.size.height, 1), square: true)
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .clipped()
         }
