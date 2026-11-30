@@ -102,11 +102,11 @@ struct ListenHome: View {
                                 .forgeSurfaceSource(ListenRoute.playlist(list.id))
                             Text(list.name)
                                 .font(.subheadline.weight(.medium))
-                                .lineLimit(1)
+                                .rowTitleLines()
                             Text(TakeFormat.playlistSummary(list))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                                .rowDetailLines()
                         }
                         .frame(width: SoundscapeMetrics.shelfArtwork, alignment: .leading)
                         .accessibilityElement(children: .combine)

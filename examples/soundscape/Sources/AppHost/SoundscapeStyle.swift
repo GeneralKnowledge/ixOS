@@ -159,6 +159,25 @@ struct Shelf<Item: Identifiable, Cell: View>: View {
 
 /// An artwork tile with a title and a subtitle under it, for shelves and
 /// grids. `size` nil fills the width it is given (a grid column).
+/// A list row's line of text: one line, as the system's lists keep it,
+/// except at the accessibility text sizes, where it wraps so a title is
+/// never cut down to a word or two (S13). Shelf tiles do the same.
+private struct RowLines: ViewModifier {
+    let accessibilityLines: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        content.lineLimit(typeSize.isAccessibilitySize ? accessibilityLines : 1)
+    }
+}
+
+extension View {
+    /// A row's title: up to three lines at the accessibility sizes.
+    func rowTitleLines() -> some View { modifier(RowLines(accessibilityLines: 3)) }
+    /// A row's second line (artist, details): up to two.
+    func rowDetailLines() -> some View { modifier(RowLines(accessibilityLines: 2)) }
+}
+
 struct ArtworkTile: View {
     let title: String
     let subtitle: String?

@@ -280,10 +280,10 @@ struct ArchiveItemRow: View {
             Artwork(title: item.title, url: item.artworkUrl, size: 44)
                 .forgeSurfaceSource(ListenRoute.archiveItem(item))
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).lineLimit(1)
+                Text(item.title).rowTitleLines()
                 Text([item.creator, item.year].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Text(item.licence).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                    .font(.caption).foregroundStyle(.secondary).rowDetailLines()
+                Text(item.licence).font(.caption2).foregroundStyle(.tertiary).rowDetailLines()
             }
         }
         .accessibilityElement(children: .combine)
@@ -406,13 +406,13 @@ struct CatalogueRow: View {
                         HStack(spacing: 4) {
                             Text(track.title)
                                 .foregroundStyle(isCurrent ? Color.accentColor : .primary)
-                                .lineLimit(1)
+                                .rowTitleLines()
                             if isCurrent {
                                 PlayingMark(playing: player.isPlaying)
                             }
                         }
-                        Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        Text(facts).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                        Text(subtitle).font(.caption).foregroundStyle(.secondary).rowDetailLines()
+                        Text(facts).font(.caption2).foregroundStyle(.tertiary).rowDetailLines()
                     }
                     Spacer(minLength: 0)
                 }

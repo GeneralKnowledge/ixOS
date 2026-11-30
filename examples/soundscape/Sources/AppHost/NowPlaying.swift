@@ -939,8 +939,16 @@ private struct QueueSheet: View {
                                  artworkUrl: current.artworkUrl, mark: player.isPlaying)
                     }
                 }
-                Section(player.upcoming.isEmpty ? "Nothing Up Next" : "Up Next") {
+                Section("Up Next") {
                     let upcoming = player.upcoming
+                    if upcoming.isEmpty {
+                        // Said in the list, not only by the section's title,
+                        // so VoiceOver reads why it's empty and what fills it (S13).
+                        Text("Nothing up next. Play Next and Add to Queue on any song put it here.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("upNext.empty")
+                    }
                     ForEach(Array(upcoming.enumerated()), id: \.element.id) { offset, entry in
                         Button {
                             player.jump(to: entry.position)
@@ -1056,8 +1064,8 @@ private struct QueueRow: View {
         HStack(spacing: 12) {
             Artwork(title: title, url: artworkUrl, size: SoundscapeMetrics.rowArtwork)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body).foregroundStyle(.primary).lineLimit(1)
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(title).font(.body).foregroundStyle(.primary).rowTitleLines()
+                Text(subtitle).font(.subheadline).foregroundStyle(.secondary).rowDetailLines()
             }
             Spacer(minLength: 0)
             if let mark {
@@ -1065,6 +1073,9 @@ private struct QueueRow: View {
             }
         }
         .contentShape(Rectangle())
+        // One element: the playing song's row isn't a button, so without
+        // this VoiceOver stopped on its title and artist apart (S13).
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -65,8 +65,12 @@ public final class ListenModel {
         didSet {
             collection = core.collection()
             duplicates = core.duplicateSongs()
+            trackIds = Set(library.tracks.map(\.id))
         }
     }
+    /// The library's track ids, for `inLibrary`: catalogue lists ask it of
+    /// every row, and a library can hold thousands of songs (S13).
+    private var trackIds: Set<String> = []
     /// Songs that look like one song from several sources, offered for
     /// merging.
     public private(set) var duplicates: [DuplicateSongs]
@@ -102,6 +106,7 @@ public final class ListenModel {
         speedPercent = core.playbackSpeedPercent()
         skip = core.skipSeconds()
         library = core.library()
+        trackIds = Set(library.tracks.map(\.id))
         collection = core.collection()
         duplicates = core.duplicateSongs()
         offline = core.offline()
@@ -448,7 +453,7 @@ public final class ListenModel {
 
     /// True when a catalogue track is in the library.
     public func inLibrary(_ id: String) -> Bool {
-        library.tracks.contains { $0.id == id }
+        trackIds.contains(id)
     }
 
     /// Adds catalogue tracks to the library, with their licences.

@@ -167,11 +167,11 @@ struct PlaylistRow: View {
             PlaylistArtwork(list: list, size: 56)
                 .forgeSurfaceSource(ListenRoute.playlist(list.id))
             VStack(alignment: .leading, spacing: 2) {
-                Text(list.name).font(.headline).lineLimit(1)
+                Text(list.name).font(.headline).rowTitleLines()
                 Text(TakeFormat.playlistSummary(list))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .rowDetailLines()
             }
         }
         .accessibilityElement(children: .combine)
@@ -595,9 +595,9 @@ struct LyricsView: View {
                 .toolbar {
                     ToolbarItem(placement: .principal) {
                         VStack(spacing: 0) {
-                            Text(title).font(.headline).lineLimit(1)
+                            Text(title).font(.headline).rowTitleLines()
                             if let subtitle {
-                                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(subtitle).font(.caption).foregroundStyle(.secondary).rowDetailLines()
                             }
                         }
                     }

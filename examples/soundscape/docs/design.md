@@ -502,7 +502,7 @@ Review fixes after that build (one later PR, recheck in a minute):
 | R1 | Radio (above): station mixer in Rust, Like and Dislike, Hear Nonstop Music on Listen, continuous queue | In this PR |
 | R2 | Radio: cache songs ahead (downloadable rights only); live open radio (Radio Browser) | Next |
 | D1 | Small details, first batch (above) | Passed on the phone (Reuben, 2026-11-29) |
-| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 passed on the phone (Reuben, 2026-11-29: "S7 is working"); S8 and S9 passed (Device Lab 1.29933043, Reuben 2026-11-29: "These are all looking good"); S10 to S12 passed (Device Lab 1.29933713, Reuben 2026-11-30: "1-10 is working"); S13 audit next |
+| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 passed on the phone (Reuben, 2026-11-29: "S7 is working"); S8 and S9 passed (Device Lab 1.29933043, Reuben 2026-11-29: "These are all looking good"); S10 to S12 passed (Device Lab 1.29933713, Reuben 2026-11-30: "1-10 is working"); S13 audit built (polish.md), phone checks owed |
 
 ## Phone checks (next combined Device Lab sitting, about 10 minutes)
 

@@ -76,7 +76,7 @@ animation is not a finished one.
 | Loading | `ForgeStateView.loading()` spinner on whole screens | Works; no placeholder shapes, so pages pop in | S12 |
 | Empty states | `ForgeStateView.empty` with a message | Works; plain, few next actions | S12 |
 | No internet | Each request fails on its own with its reason | No single, calm "You're offline: here's what's on the phone" | S12 |
-| Large library | Lazy grids and lists; search | Untested at scale (thousands of songs) | S13 |
+| Large library | Lazy grids and lists; search | S13: search asked once per update, "in your library" a set lookup; a real library of thousands still to try | S13 |
 
 ### Everywhere
 
@@ -84,8 +84,8 @@ animation is not a finished one.
 |---|---|---|---|
 | Motion vocabulary | `SoundscapeMotion` on ForgeMotion; Reduce Motion table in design.md | Good base; song change isn't one transaction | S7 |
 | Haptics | ForgeFeedback for outcomes; light impact on scrub release and swipe skip (#517) | No written map of which moment gets which | S7 |
-| Typography | System styles, rounded shelf titles, monospaced times | Check truncation and line heights on the phone | S13 |
-| README status | Many rows still say "not yet built or run on a phone" although they passed (sleep timer, gapless, saved queue, Identify Song passed 2026-11-28) | **Stale** | S13 |
+| Typography | System styles, rounded shelf titles, monospaced times | S13: list rows wrap at the accessibility sizes; play icons scale | S13 |
+| README status | Many rows still said "not yet built or run on a phone" although they passed | Brought up to date in S13 from the phone records | S13 |
 
 ## S7: Motion and interaction foundations
 
@@ -429,6 +429,47 @@ Phone checks (about 10 minutes, Device Lab, dark mode):
 9. A fresh install with no take server: Listen shows Nothing to Play Yet with Browse Discover (switches tab)
    and Import Music (opens Files); Library shows the same two the other way round; Playlists shows a New
    Playlist row that names a new playlist.
+
+## S13: Accessibility and consistency audit
+
+Started 2026-11-30 (Reuben: "Lets just start S13"). An audit of the code for each item in the outline, the
+fixes it called for in one PR, and what is left. It is checked in code first because two of its items (the
+largest text sizes and light mode) are not part of the phone sittings, which are in dark mode at the usual
+text size.
+
+### What the audit found and what changed
+
+| Item | Found | Done |
+|---|---|---|
+| VoiceOver labels | Every icon-only button has a label; tiles and button rows read as one element; shelf titles are headers; Up Next has Move Up and Move Down; placeholders are one element ("Loading"). The playing song's row in Up Next is not a button, so VoiceOver stopped on its title and artist apart | The playing row is one element |
+| VoiceOver, empty Up Next | Only the section's title said "Nothing Up Next"; nothing under it to read or to say what fills it | A row says so and how to fill it (`upNext.empty`); the section is always "Up Next" |
+| Largest text sizes | 17 list-row lines were held to one line at every size, so at the accessibility sizes a title shrank to a word or two. Shelf tiles, the Listen card and song menus already wrapped | `rowTitleLines()` (3 lines) and `rowDetailLines()` (2) in `SoundscapeStyle.swift`, on the rows of Library, Search, Discover, playlists, smart playlists, live stations and Up Next: one line as before, wrapping only at the accessibility sizes |
+| Fixed sizes | Three play buttons (a take's, a recording's, a live station's) were drawn at a fixed 30 or 34 points and never grew with the text | Text styles (`.title`, `.largeTitle`), so they scale. The Now Playing buttons already scale (to 1.4 times, so the row fits) |
+| Light and dark | Now Playing and the live radio screen are dark on purpose (their colours come from the artwork and are fitted for white text). Album and artist pages ease their colour in light mode. White text elsewhere sits only on colours darkened for it (Listen card, Discover cards, station tiles) | No change needed; light mode not part of the phone sitting |
+| Reduce Transparency | Overlays turn solid (`soundscapeOverlay`); the map's and the system's materials follow the setting themselves | No change needed |
+| Large library | Search asked Rust to search the whole library twice on every update of the Search screen; "is this in your library" scanned every song for every catalogue row (Discover, Search, Jamendo pages) | Search asked once per update; `inLibrary` looks the id up in a set kept with the library. Lists and grids were already lazy |
+| README | Most rows said "not yet built or run on a phone" | Each row now says what passed on the phone, when and on which build, from the phone records; what was never checked on its own says so |
+
+### Left for later (the backlog)
+
+- A page opened from a menu or from Now Playing grows from the middle of the screen, not from the artwork:
+  there is no tile on screen to grow from (S10b).
+- When one album shows twice on a tab (Recently Added and an artist's shelf), the page grows from whichever
+  tile registered last (S10b).
+- Row title weights differ a little between lists (album and playlist rows `.headline`, song rows `.body`);
+  left as they are until a screen is touched for something else.
+- A real library of thousands of songs on the phone. The Rust side copies the library for each search; if
+  search feels slow at that size, that is the next place to look.
+
+### Phone checks (about 4 minutes, Device Lab, dark mode)
+
+1. Now Playing with nothing after the song (play one song from its menu): Up Next says "Nothing up next…".
+2. VoiceOver on, Now Playing: swipe through. It reads the song, artist, time, the controls in order, and
+   nothing hidden or doubled. Open Up Next: the playing song reads as one line. Then the mini-player: the
+   song (opens the player), the heart, Play or Pause, Next.
+3. VoiceOver still on, Library > Songs: each row reads title, artist and album once. Turn VoiceOver off.
+4. Search, type a word that matches many songs and Jamendo: it answers as quickly as before.
+5. A song on Discover that is in your library shows as added; one that isn't shows Add.
 
 ## S8 to S13, in outline
 

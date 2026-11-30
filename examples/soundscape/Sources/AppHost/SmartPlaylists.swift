@@ -39,11 +39,11 @@ struct SmartPlaylistRow: View {
             SmartPlaylistArtwork(list: list, size: 56)
                 .forgeSurfaceSource(ListenRoute.smartPlaylist(list.id))
             VStack(alignment: .leading, spacing: 2) {
-                Text(list.name).font(.headline).lineLimit(1)
+                Text(list.name).font(.headline).rowTitleLines()
                 Text(TakeFormat.smartSummary(list))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .rowDetailLines()
             }
         }
         .accessibilityElement(children: .combine)
