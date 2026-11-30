@@ -21,6 +21,11 @@ struct SearchTab: View {
     /// The catalogues' answer to `query`, once it arrives.
     @State private var catalogues: CatalogueSearch?
     @State private var cataloguesProblem: String?
+    /// The search `catalogues` answers. Coming back to the tab, or back
+    /// from a page a result opened, starts the task again; the same search
+    /// keeps its answer, so the list stays where it was left instead of
+    /// emptying and filling again.
+    @State private var answered: String?
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }
 
@@ -53,8 +58,10 @@ struct SearchTab: View {
         .onSubmit(of: .search) { remember() }
         .onDisappear { if catalogues != nil { remember() } }
         .task(id: query) {
+            if query == answered && catalogues != nil { return }
             catalogues = nil
             cataloguesProblem = nil
+            answered = nil
             guard !query.isEmpty else { return }
             // Wait for typing to pause before asking the catalogues.
             try? await Task.sleep(for: .milliseconds(500))
@@ -63,7 +70,9 @@ struct SearchTab: View {
             // A newer search cancelled this one: its late answer is dropped.
             guard !Task.isCancelled else { return }
             switch result {
-            case .success(let found): catalogues = found
+            case .success(let found):
+                catalogues = found
+                answered = query
             case .failure(let failure):
                 if !failure.stopped { cataloguesProblem = failure.message }
             }
@@ -142,7 +151,7 @@ struct SearchTab: View {
         if !found.albums.isEmpty {
             Section("Albums") {
                 ForEach(found.albums) { album in
-                    NavigationLink(value: ListenRoute.album(album)) { AlbumRow(album: album, model: model) }
+                    NavigationLink(value: ListenRoute.album(album)) { AlbumRow(album: album, model: model, player: player) }
                         .accessibilityIdentifier("search.album")
                 }
             }
@@ -399,7 +408,7 @@ struct TrackRow: View {
         }
         .swipeActions(edge: .leading) {
             Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                player.add(model.queue([track]), next: true)
+                player.addToUpNext(model.queue([track]), next: true, name: track.title, model: model)
             }
             .tint(.indigo)
             .accessibilityIdentifier("library.swipePlayNext")
@@ -412,7 +421,7 @@ struct TrackRow: View {
                     .accessibilityIdentifier("playlist.swipeRemove")
             }
             Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                player.add(model.queue([track]), next: false)
+                player.addToUpNext(model.queue([track]), next: false, name: track.title, model: model)
             }
             .tint(.orange)
             .accessibilityIdentifier("library.swipeAddToQueue")
@@ -428,8 +437,10 @@ struct TrackRow: View {
 
 struct AlbumRow: View {
     let album: LibraryAlbum
-    /// Gives the row a long-press menu with Download.
+    /// Gives the row a long-press menu (`AlbumMenu`): Download and Add to
+    /// Playlist, and with `player` Play Next and Add to Queue.
     var model: ListenModel? = nil
+    var player: TakePlayer? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -449,7 +460,7 @@ struct AlbumRow: View {
         .accessibilityElement(children: .combine)
         .contextMenu {
             if let model {
-                DownloadMenuItem(model: model, tracks: model.tracks(of: album), identifier: "library.albumDownload")
+                AlbumMenu(model: model, player: player, album: album, identifier: "library.albumRow")
             }
         }
     }
@@ -590,14 +601,19 @@ struct TrackView: View {
                     Text(track.title).font(.title2.bold()).multilineTextAlignment(.center)
                     HStack(spacing: 6) {
                         if let artist {
-                            ForgeSurfaceLink(ListenRoute.artist(artist)) { Text(artist.name) }
+                            // Names, not artwork: each page grows out of its name.
+                            ForgeSurfaceLink(ListenRoute.artist(artist)) {
+                                Text(artist.name).forgeSurfaceSource(ListenRoute.artist(artist))
+                            }
                                 .accessibilityIdentifier("track.artist")
                         } else {
                             Text(track.artist)
                         }
                         if let album {
                             Text("·").foregroundStyle(.secondary)
-                            ForgeSurfaceLink(ListenRoute.album(album)) { Text(album.title) }
+                            ForgeSurfaceLink(ListenRoute.album(album)) {
+                                Text(album.title).forgeSurfaceSource(ListenRoute.album(album))
+                            }
                                 .accessibilityIdentifier("track.album")
                         }
                     }
@@ -624,7 +640,7 @@ struct TrackView: View {
                     .disabled(track.preferred == nil)
                     .accessibilityIdentifier("track.play")
                     Button {
-                        player.add(model.queue([track]), next: true)
+                        player.addToUpNext(model.queue([track]), next: true, name: track.title, model: model)
                     } label: {
                         Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
                             .font(.headline)

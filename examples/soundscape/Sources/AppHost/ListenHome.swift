@@ -14,6 +14,12 @@ struct ListenHome: View {
     let openNowPlaying: () -> Void
 
     @State private var popular: [CatalogueTrack] = []
+    /// Why Jamendo's popular songs couldn't load, said once at the top.
+    @State private var popularProblem: String?
+    @State private var popularAttempt = 0
+    @State private var importing = false
+    @AppStorage("soundscape.tab") private var tab: SoundscapeTab = .listen
+    @Environment(\.songActions) private var actions
 
     private var collection: MusicCollection { model.collection }
 
@@ -35,6 +41,15 @@ struct ListenHome: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SoundscapeMetrics.sectionGap) {
+                if let popularProblem, popular.isEmpty {
+                    // Offline, or Jamendo down (S12): the one notice, with the
+                    // songs on the phone as the way on when there are some.
+                    ForgeNotice.unreachable(
+                        "Jamendo isn't answering, so its music is hidden for now. \(popularProblem)",
+                        action: popularProblemAction
+                    )
+                    .padding(.horizontal, SoundscapeMetrics.screenEdge)
+                }
                 if radio.problem != nil {
                     RadioProblem(radio: radio, model: model, player: player)
                         .padding(12)
@@ -64,6 +79,15 @@ struct ListenHome: View {
                         .accessibilityIdentifier("listen.saveStation")
                     }
                 }
+                if model.phase == .loading {
+                    // The library's first load from the take server (S12):
+                    // its shelves, waiting, where they will be.
+                    VStack(alignment: .leading, spacing: SoundscapeMetrics.sectionGap) {
+                        PlaceholderShelf(title: "Recently Played")
+                        PlaceholderShelf(title: "Recently Added")
+                    }
+                    .loadingPlaceholder(Text("Loading your library"), identifier: "listen.loading")
+                }
                 Shelf(title: "Recently Played", items: Array(recentTracks.prefix(15)), seeAll: .recent,
                       identifier: "listen.recent") { track in
                     trackTile(track, in: recentTracks, identifier: "listen.recentSong")
@@ -73,6 +97,7 @@ struct ListenHome: View {
                     ForgeSurfaceLink(ListenRoute.playlist(list.id)) {
                         VStack(alignment: .leading, spacing: 6) {
                             PlaylistArtwork(list: list, size: SoundscapeMetrics.shelfArtwork)
+                                .forgeSurfaceSource(ListenRoute.playlist(list.id))
                             Text(list.name)
                                 .font(.subheadline.weight(.medium))
                                 .lineLimit(1)
@@ -83,7 +108,6 @@ struct ListenHome: View {
                         }
                         .frame(width: SoundscapeMetrics.shelfArtwork, alignment: .leading)
                         .accessibilityElement(children: .combine)
-                        .forgeSurfaceSource(ListenRoute.playlist(list.id))
                     }
                     .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("listen.playlist")
@@ -92,11 +116,16 @@ struct ListenHome: View {
                       identifier: "listen.albums") { album in
                     ForgeSurfaceLink(ListenRoute.album(album)) {
                         ArtworkTile(title: album.title, subtitle: album.artist, url: album.artworkUrl,
-                                    download: model.downloadState(of: model.tracks(of: album)))
-                            .forgeSurfaceSource(ListenRoute.album(album))
+                                    download: model.downloadState(of: model.tracks(of: album)),
+                                    opens: .album(album))
                     }
                     .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("listen.album")
+                    .contextMenu {
+                        AlbumMenu(model: model, player: player, album: album, identifier: "listen.album")
+                    } preview: {
+                        ArtworkPreview(title: album.title, subtitle: album.artist, url: album.artworkUrl)
+                    }
                 }
                 Shelf(title: "Favourite Songs", items: collection.favouriteTracks, seeAll: .favourites,
                       identifier: "listen.favourites") { track in
@@ -115,6 +144,8 @@ struct ListenHome: View {
                     .contextMenu {
                         SongMenu(model: model, player: player, song: SongRef(track, model: model),
                                  identifier: "listen.popularSong")
+                    } preview: {
+                        ArtworkPreview(title: track.title, subtitle: track.artist, url: track.artworkUrl)
                     }
                 }
             }
@@ -130,7 +161,8 @@ struct ListenHome: View {
             await model.loadLibrary(fresh: true)
             await loadPopular()
         }
-        .task(id: model.jamendoClientId) { await loadPopular() }
+        .task(id: "\(model.jamendoClientId ?? "")|\(popularAttempt)") { await loadPopular() }
+        .musicImporter(isPresented: $importing, model: model)
         .overlay {
             // The library's phase comes first: loading and failed only
             // happen while the library is empty, and stations or Jamendo's
@@ -138,7 +170,8 @@ struct ListenHome: View {
             // the library is ready.
             switch model.phase {
             case .loading:
-                ForgeStateView.loading("Asking the take server")
+                // Placeholder shelves in the page (S12), not a spinner.
+                EmptyView()
             case .failed(let message):
                 ForgeStateView.failed(
                     "Can't Load the Library", message: message,
@@ -150,7 +183,13 @@ struct ListenHome: View {
                 if isEmpty {
                     ForgeStateView.empty(
                         "Nothing to Play Yet", systemImage: "music.note.house",
-                        description: "Find music in Discover or Search, import your own files in Library, or add a take server."
+                        description: "Find free music in Discover, or import songs from Files.",
+                        action: ForgeStateAction("Browse Discover", identifier: "listen.emptyDiscover") {
+                            tab = .discover
+                        },
+                        secondary: ForgeStateAction("Import Music", identifier: "listen.emptyImport") {
+                            importing = true
+                        }
                     )
                 }
             }
@@ -184,18 +223,33 @@ struct ListenHome: View {
         .accessibilityIdentifier(identifier)
         .contextMenu {
             SongMenu(model: model, player: player, song: SongRef(track, model: model), identifier: identifier)
+        } preview: {
+            ArtworkPreview(title: track.title, subtitle: track.artist, url: track.artworkUrl)
         }
     }
 
     private func loadPopular() async {
         guard model.jamendoClientId != nil else {
             popular = []
+            popularProblem = nil
             return
         }
-        // Quietly left out when Jamendo can't answer: Discover says why.
-        if case .success(let found) = await model.searchJamendo("") {
+        // The shelf is left out when Jamendo can't answer, and the notice
+        // at the top says so.
+        switch await model.searchJamendo("") {
+        case .success(let found):
             popular = Array(found.prefix(15))
+            popularProblem = nil
+        case .failure(let failure):
+            if !failure.stopped { popularProblem = failure.message }
         }
+    }
+
+    /// The notice's one way on: the songs on this iPhone when there are
+    /// some, else asking Jamendo again.
+    private var popularProblemAction: ForgeStateAction {
+        ForgeStateAction.onThisIPhone(model, identifier: "listen.onThisIPhone") { actions.go(.downloads) }
+            ?? ForgeStateAction("Try Again", identifier: "listen.popularRetry") { popularAttempt += 1 }
     }
 
     /// "Good morning" before noon, "Good afternoon" until six, then
@@ -315,7 +369,9 @@ private struct ContinueCard: View {
         // The song playing: a fine edge and a faint glow in its light.
         .ambientLight(.ambient, treatments: playing ? AmbientLighting.everyday : [],
                       in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .task(id: song) {
+        // Also when a song's title or cover changes under the same id
+        // (Identify Song), so the colours follow.
+        .task(id: [song, title, artworkUrl ?? ""]) {
             let found = await ArtworkPaletteLoader.palette(title: title, url: artworkUrl)
             withAnimation(SoundscapeMotion.palette(reduced: reduceMotion)) { palette = found }
         }

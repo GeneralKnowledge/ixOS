@@ -114,6 +114,10 @@ struct Shelf<Item: Identifiable, Cell: View>: View {
     var seeAll: ListenRoute? = nil
     var identifier: String
     @ViewBuilder let cell: (Item) -> Cell
+    /// The first tile in view. A shelf in a `List` row (album, artist and
+    /// Jamendo pages) loses its sideways place when the row scrolls away
+    /// and is drawn again; this brings it back to where it was left.
+    @State private var position: Item.ID?
 
     var body: some View {
         if !items.isEmpty {
@@ -139,10 +143,14 @@ struct Shelf<Item: Identifiable, Cell: View>: View {
                     LazyHStack(alignment: .top, spacing: SoundscapeMetrics.shelfGap) {
                         ForEach(items) { cell($0) }
                     }
-                    .padding(.horizontal, SoundscapeMetrics.screenEdge)
+                    .scrollTargetLayout()
                 }
+                // Margins rather than padding, so a restored position lines
+                // its tile up with the screen edge, as the first one is.
+                .contentMargins(.horizontal, SoundscapeMetrics.screenEdge, for: .scrollContent)
                 // forgeBar's room is for vertical lists, not this row.
                 .contentMargins(.bottom, 0, for: .scrollContent)
+                .scrollPosition(id: $position, anchor: .leading)
                 .scrollClipDisabled()
             }
         }
@@ -159,18 +167,24 @@ struct ArtworkTile: View {
     var circle = false
     /// On the phone, coming or failed, beside the title.
     var download: DownloadState = .notDownloaded
+    /// What the tile opens: its page grows out of the artwork, not the
+    /// words under it (docs/design.md, Layered Navigation).
+    var opens: ListenRoute? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: circle ? .center : .leading, spacing: 6) {
-            if let size {
-                Artwork(title: title, url: url, size: size, circle: circle)
-            } else {
-                GeometryReader { proxy in
-                    Artwork(title: title, url: url, size: proxy.size.width, circle: circle)
+            Group {
+                if let size {
+                    Artwork(title: title, url: url, size: size, circle: circle)
+                } else {
+                    GeometryReader { proxy in
+                        Artwork(title: title, url: url, size: proxy.size.width, circle: circle)
+                    }
+                    .aspectRatio(1, contentMode: .fit)
                 }
-                .aspectRatio(1, contentMode: .fit)
             }
+            .modifier(SurfaceSource(route: opens))
             VStack(alignment: circle ? .center : .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(title)
@@ -191,6 +205,112 @@ struct ArtworkTile: View {
         .frame(width: size)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Marks a view as where `route` grows from, when there is one
+/// (`forgeSurfaceSource`).
+private struct SurfaceSource: ViewModifier {
+    let route: ListenRoute?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let route {
+            content.forgeSurfaceSource(route)
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: Placeholders (S12)
+
+/// One of a placeholder's stand-in items, for a `Shelf` still loading.
+struct PlaceholderItem: Identifiable {
+    let id: Int
+
+    static func many(_ count: Int) -> [PlaceholderItem] { (0..<count).map(PlaceholderItem.init) }
+}
+
+/// Words a placeholder is measured with. Never read: they are redacted,
+/// and VoiceOver hears the block's "Loading …" instead.
+enum PlaceholderWords {
+    static let titles = ["Placeholder song", "A longer placeholder title", "Song title"]
+    static let subtitle = "Placeholder artist"
+
+    static func title(_ index: Int) -> String { titles[index % titles.count] }
+}
+
+extension View {
+    /// A block still loading whose shape is known (S12): the real views
+    /// fed with placeholder words, greyed by `.redacted(reason: .placeholder)`
+    /// (`Artwork` draws a plain shape), still (nothing shimmers: waiting is
+    /// not news, so it doesn't move), not touchable, and one VoiceOver
+    /// element saying what is loading.
+    func loadingPlaceholder(_ label: Text, identifier: String) -> some View {
+        redacted(reason: .placeholder)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityIdentifier(identifier)
+    }
+}
+
+/// A shelf still loading: the shelf itself, with artwork tiles. Put it
+/// inside a `loadingPlaceholder` block.
+struct PlaceholderShelf: View {
+    let title: LocalizedStringKey
+    var count = 5
+    var circle = false
+
+    var body: some View {
+        Shelf(title: title, items: PlaceholderItem.many(count), identifier: "placeholder") { item in
+            ArtworkTile(title: PlaceholderWords.title(item.id), subtitle: circle ? nil : PlaceholderWords.subtitle,
+                        url: nil, circle: circle)
+        }
+    }
+}
+
+/// List rows still loading, drawn as `CatalogueRow` and `TrackRow` are
+/// (artwork and two lines), in one list row so VoiceOver hears one
+/// "Loading …" and not each fake row. Put it inside a `loadingPlaceholder`.
+struct PlaceholderRows: View {
+    var count = 8
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<count, id: \.self) { index in
+                if index > 0 {
+                    Divider().padding(.leading, SoundscapeMetrics.rowArtwork + 12)
+                }
+                HStack(spacing: 12) {
+                    Artwork(title: "", size: SoundscapeMetrics.rowArtwork)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(PlaceholderWords.title(index)).lineLimit(1)
+                        Text(PlaceholderWords.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 6)
+            }
+        }
+    }
+}
+
+extension ForgeNotice {
+    /// A catalogue or the take server not answering while the screen still
+    /// has something to show (S12): the one look for it everywhere, at the
+    /// top of the screen it is about, with at most one way on.
+    static func unreachable(_ message: String, action: ForgeStateAction? = nil) -> ForgeNotice {
+        ForgeNotice(message, systemImage: "exclamationmark.icloud", action: action)
+    }
+}
+
+extension ForgeStateAction {
+    /// The way on when a catalogue can't answer (S12): the songs already on
+    /// this iPhone, which play with no connection. Nil when none are.
+    @MainActor
+    static func onThisIPhone(_ model: ListenModel, identifier: String, open: @escaping () -> Void) -> ForgeStateAction? {
+        model.offline.downloaded > 0 ? ForgeStateAction("Songs on This iPhone", identifier: identifier, action: open) : nil
     }
 }
 
@@ -238,9 +358,12 @@ extension View {
     /// the player; the rest to the model.
     func soundscapeBanner(model: ListenModel, player: TakePlayer) -> some View {
         forgeBanner(Bindable(model).banner) { action in
-            if case .queue(let index, let position) = action {
+            switch action {
+            case .queue(let index, let position):
                 player.putBack(index: index, position: position)
-            } else {
+            case .queueAdded(let indexes, let trackIds):
+                player.takeBack(indexes: indexes, trackIds: trackIds)
+            default:
                 Task { await model.undo(action) }
             }
         }

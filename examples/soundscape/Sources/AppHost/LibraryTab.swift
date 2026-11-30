@@ -15,6 +15,8 @@ struct LibraryTab: View {
 
     @Environment(LiveRadioModel.self) private var live
     @State private var showingLightingLab = false
+    @State private var importing = false
+    @AppStorage("soundscape.tab") private var tab: SoundscapeTab = .library
 
     private var collection: MusicCollection { model.collection }
     private var library: Library { model.library }
@@ -61,7 +63,7 @@ struct LibraryTab: View {
             let recent = Array(library.albums.sorted { $0.updatedMs > $1.updatedMs }.prefix(12))
             if !recent.isEmpty {
                 Section {
-                    AlbumGrid(albums: recent, identifier: "library.recentAlbum", model: model)
+                    AlbumGrid(albums: recent, identifier: "library.recentAlbum", model: model, player: player)
                         .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
                         .listRowBackground(Color.clear)
                 } header: {
@@ -100,10 +102,15 @@ struct LibraryTab: View {
             if library.tracks.isEmpty {
                 ForgeStateView.empty(
                     "No Music Yet", systemImage: "music.note.list",
-                    description: "Find music in Discover, import your own files, or add a take server."
+                    description: "Import songs from Files, or add free music from Discover.",
+                    action: ForgeStateAction("Import Music", identifier: "library.emptyImport") { importing = true },
+                    secondary: ForgeStateAction("Browse Discover", identifier: "library.emptyDiscover") {
+                        tab = .discover
+                    }
                 )
             }
         }
+        .musicImporter(isPresented: $importing, model: model)
     }
 
     private func category(
@@ -124,8 +131,10 @@ struct LibraryTab: View {
 struct AlbumGrid: View {
     let albums: [LibraryAlbum]
     let identifier: String
-    /// Shows each album's download sign.
+    /// Shows each album's download sign, and with `player` its long-press
+    /// menu (`AlbumMenu`).
     var model: ListenModel? = nil
+    var player: TakePlayer? = nil
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16, alignment: .top)]
 
@@ -134,14 +143,37 @@ struct AlbumGrid: View {
             ForEach(albums) { album in
                 ForgeSurfaceLink(ListenRoute.album(album)) {
                     ArtworkTile(title: album.title, subtitle: album.artist, url: album.artworkUrl, size: nil,
-                                download: model.map { $0.downloadState(of: $0.tracks(of: album)) } ?? .notDownloaded)
-                        .forgeSurfaceSource(ListenRoute.album(album))
+                                download: model.map { $0.downloadState(of: $0.tracks(of: album)) } ?? .notDownloaded,
+                                opens: .album(album))
                 }
                 .buttonStyle(.soundscapeTile)
                 .accessibilityIdentifier(identifier)
+                .modifier(AlbumTileMenu(model: model, player: player, album: album, identifier: identifier))
             }
         }
         .padding(.horizontal, 4)
+    }
+}
+
+/// An album tile's long press: its menu (`AlbumMenu`) under a larger
+/// preview of its artwork. None without the model.
+private struct AlbumTileMenu: ViewModifier {
+    let model: ListenModel?
+    let player: TakePlayer?
+    let album: LibraryAlbum
+    let identifier: String
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let model {
+            content
+                .contextMenu {
+                    AlbumMenu(model: model, player: player, album: album, identifier: identifier)
+                } preview: {
+                    ArtworkPreview(title: album.title, subtitle: album.artist, url: album.artworkUrl)
+                }
+        } else {
+            content
+        }
     }
 }
 
@@ -182,11 +214,12 @@ struct SongsView: View {
 /// Every album as artwork.
 struct AlbumsView: View {
     let model: ListenModel
+    let player: TakePlayer
 
     var body: some View {
         let albums = model.library.albums
         ScrollView {
-            AlbumGrid(albums: albums, identifier: "library.album", model: model)
+            AlbumGrid(albums: albums, identifier: "library.album", model: model, player: player)
                 .padding(.horizontal, SoundscapeMetrics.screenEdge - 4)
                 .padding(.vertical, 12)
         }

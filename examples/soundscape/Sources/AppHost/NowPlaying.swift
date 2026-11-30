@@ -1,6 +1,7 @@
 #if os(iOS)
 @preconcurrency import SoundscapeFFI
 import AVKit
+import Combine
 import ForgeAppKit
 import ForgeUI
 import MediaPlayer
@@ -633,15 +634,17 @@ struct NowPlayingBackground: View {
     /// holds it in place and playing again carries on from there.
     @State private var driftStart = Date()
     @State private var heldAt: TimeInterval = 0
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     private var drifts: Bool {
-        moving && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        moving && !reduceMotion && !lowPower
     }
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [palette.top.color, palette.bottom.color], startPoint: .top, endPoint: .bottom)
-            if let current = cover, current.url != nil {
+            // Covers without a picture drift too, as their stand-in.
+            if let current = cover {
                 GeometryReader { proxy in
                     // 30 frames a second is plenty for something this slow.
                     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !drifts)) { context in
@@ -672,6 +675,13 @@ struct NowPlayingBackground: View {
                 heldAt = Date().timeIntervalSince(driftStart)
             }
         }
+        // Posted on a background queue, so hop to the main one.
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+                .receive(on: DispatchQueue.main)
+        ) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
 
     /// Where the cover sits `t` seconds into its drift: a few per cent
@@ -685,10 +695,12 @@ struct NowPlayingBackground: View {
         func body(content: Content) -> some View {
             let turn = 2 * Double.pi
             content
-                .scaleEffect(1.22 + 0.04 * sin(t * turn / 53))
-                .rotationEffect(.degrees(4 * sin(t * turn / 71)))
-                .offset(x: 0.04 * size.width * sin(t * turn / 47),
-                        y: 0.03 * size.height * cos(t * turn / 61))
+                // Big and slow enough to see the colours wander under the
+                // blur, never fast enough to pull the eye off the title.
+                .scaleEffect(1.35 + 0.1 * sin(t * turn / 23))
+                .rotationEffect(.degrees(12 * sin(t * turn / 37)))
+                .offset(x: 0.1 * size.width * sin(t * turn / 19),
+                        y: 0.08 * size.height * cos(t * turn / 29))
         }
     }
 }
@@ -927,7 +939,8 @@ private struct QueueSheet: View {
                     }
                 }
                 Section(player.upcoming.isEmpty ? "Nothing Up Next" : "Up Next") {
-                    ForEach(player.upcoming) { entry in
+                    let upcoming = player.upcoming
+                    ForEach(Array(upcoming.enumerated()), id: \.element.id) { offset, entry in
                         Button {
                             player.jump(to: entry.position)
                         } label: {
@@ -936,18 +949,28 @@ private struct QueueSheet: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("upNext.song")
+                        // Held still, a long press opens this menu; moved,
+                        // it lifts the row into the drag (`onMove`).
                         .forgeRowActions {
                             Button("Remove", systemImage: "minus.circle", role: .destructive) {
-                                if let index = player.remove(at: entry.position) {
-                                    model.banner = .undo(
-                                        "Removed “\(entry.track.title)” from Up Next",
-                                        action: .queue(index: index, position: entry.position),
-                                        identifier: "undo.queue"
-                                    )
-                                }
+                                remove(entry)
                             }
                             .accessibilityIdentifier("upNext.remove")
                         }
+                        .accessibilityActions {
+                            if offset > 0 {
+                                Button("Move Up") { move(offset, to: offset - 1) }
+                            }
+                            if offset + 1 < upcoming.count {
+                                Button("Move Down") { move(offset, to: offset + 1) }
+                            }
+                        }
+                    }
+                    .onMove { source, destination in
+                        // `destination` counts the rows before the move, so
+                        // a row dragged down lands one above it.
+                        guard source.count == 1, let from = source.first else { return }
+                        move(from, to: destination > from ? destination - 1 : destination, announce: false)
                     }
                 }
             }
@@ -978,6 +1001,30 @@ private struct QueueSheet: View {
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .soundscapeOverlay()
         .presentationDragIndicator(.visible)
+    }
+
+    /// Moves the Up Next row at `from` to `to` (both rows of Up Next).
+    /// VoiceOver's Move Up and Move Down then say where the song is now; a
+    /// drag needs no words, the row is where it was dropped.
+    private func move(_ from: Int, to: Int, announce: Bool = true) {
+        let upcoming = player.upcoming
+        guard from != to, upcoming.indices.contains(from), upcoming.indices.contains(to) else { return }
+        player.move(from: upcoming[from].position, to: upcoming[to].position)
+        if announce {
+            AccessibilityNotification.Announcement(
+                "\(upcoming[from].track.title), \(to + 1) of \(upcoming.count) in Up Next"
+            ).post()
+        }
+    }
+
+    private func remove(_ entry: QueueEntry) {
+        if let index = player.remove(at: entry.position) {
+            model.banner = .undo(
+                "Removed “\(entry.track.title)” from Up Next",
+                action: .queue(index: index, position: entry.position),
+                identifier: "undo.queue"
+            )
+        }
     }
 
     static func repeatTitle(_ mode: RepeatMode) -> String {

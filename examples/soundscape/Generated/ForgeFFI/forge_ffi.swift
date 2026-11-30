@@ -10191,17 +10191,21 @@ public func FfiConverterTypeQueryItem_lower(_ value: QueryItem) -> RustBuffer {
 
 /**
  * One entry of the Up Next list: where it is in the play order (to jump
- * to it or remove it) and the song.
+ * to it, move it or remove it), the song, and its index in `tracks`,
+ * which stays with the song when it moves (a list follows the song by
+ * it, not by the place).
  */
 public struct QueueEntry: Equatable, Hashable {
     public var position: UInt32
     public var track: QueueTrack
+    public var index: UInt32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(position: UInt32, track: QueueTrack) {
+    public init(position: UInt32, track: QueueTrack, index: UInt32) {
         self.position = position
         self.track = track
+        self.index = index
     }
 
     
@@ -10221,13 +10225,15 @@ public struct FfiConverterTypeQueueEntry: FfiConverterRustBuffer {
         return
             try QueueEntry(
                 position: FfiConverterUInt32.read(from: &buf), 
-                track: FfiConverterTypeQueueTrack.read(from: &buf)
+                track: FfiConverterTypeQueueTrack.read(from: &buf), 
+                index: FfiConverterUInt32.read(from: &buf)
         )
     }
 
     public static func write(_ value: QueueEntry, into buf: inout [UInt8]) {
         FfiConverterUInt32.write(value.position, into: &buf)
         FfiConverterTypeQueueTrack.write(value.track, into: &buf)
+        FfiConverterUInt32.write(value.index, into: &buf)
     }
 }
 
@@ -18727,6 +18733,26 @@ public func queueJump(queue: PlayQueue, position: UInt32) -> PlayQueue  {
 })
 }
 /**
+ * Moves the upcoming song at `from` in the play order so that it plays at
+ * `to`, both positions as [`queue_upcoming`] reports them (Up Next's drag
+ * to reorder). Only songs after the one playing move, and none moves in
+ * front of it; a position outside Up Next leaves the queue as it was.
+ *
+ * Like [`queue_remove`], it changes the play order only: shuffled, the
+ * shuffled order; not shuffled, the order as added. Turning shuffle on
+ * or off afterwards rebuilds the order and so drops the move.
+ */
+public func queueMove(queue: PlayQueue, from: UInt32, to: UInt32) -> PlayQueue  {
+    return try!  FfiConverterTypePlayQueue_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_soundscape_core_fn_func_queue_move(
+        FfiConverterTypePlayQueue_lower(queue),
+        FfiConverterUInt32.lower(from),
+        FfiConverterUInt32.lower(to),uniffiCallStatus
+    )
+})
+}
+/**
  * Undo for [`queue_remove`]: puts the song at `index` in `tracks` back
  * at `position` in the play order, kept after the song playing now (it
  * may have moved on meanwhile) and within the order.
@@ -18967,6 +18993,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_queue_jump() != 52397) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_soundscape_core_checksum_func_queue_move() != 64724) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_soundscape_core_checksum_func_queue_put_back() != 8255) {

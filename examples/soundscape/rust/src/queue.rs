@@ -46,11 +46,14 @@ pub struct PlayQueue {
 }
 
 /// One entry of the Up Next list: where it is in the play order (to jump
-/// to it or remove it) and the song.
+/// to it, move it or remove it), the song, and its index in `tracks`,
+/// which stays with the song when it moves (a list follows the song by
+/// it, not by the place).
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct QueueEntry {
     pub position: u32,
     pub track: QueueTrack,
+    pub index: u32,
 }
 
 /// A queue of `tracks` that starts at `tracks[start]`. Shuffled, that song
@@ -231,6 +234,28 @@ pub fn queue_put_back(queue: PlayQueue, index: u32, position: u32) -> PlayQueue 
     queue
 }
 
+/// Moves the upcoming song at `from` in the play order so that it plays at
+/// `to`, both positions as [`queue_upcoming`] reports them (Up Next's drag
+/// to reorder). Only songs after the one playing move, and none moves in
+/// front of it; a position outside Up Next leaves the queue as it was.
+///
+/// Like [`queue_remove`], it changes the play order only: shuffled, the
+/// shuffled order; not shuffled, the order as added. Turning shuffle on
+/// or off afterwards rebuilds the order and so drops the move.
+#[uniffi::export]
+pub fn queue_move(queue: PlayQueue, from: u32, to: u32) -> PlayQueue {
+    let mut queue = queue;
+    let len = queue.order.len() as u32;
+    let first = queue.position + 1;
+    let upcoming = first..len;
+    if from == to || !upcoming.contains(&from) || !upcoming.contains(&to) {
+        return queue;
+    }
+    let index = queue.order.remove(from as usize);
+    queue.order.insert(to as usize, index);
+    queue
+}
+
 /// The songs after the current one, in play order. With repeat All the
 /// list doesn't wrap: it shows what's left of this time through.
 #[uniffi::export]
@@ -244,6 +269,7 @@ pub fn queue_upcoming(queue: PlayQueue) -> Vec<QueueEntry> {
             queue.tracks.get(*index as usize).map(|track| QueueEntry {
                 position: position as u32,
                 track: track.clone(),
+                index: *index,
             })
         })
         .collect()

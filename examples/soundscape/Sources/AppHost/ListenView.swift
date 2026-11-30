@@ -146,14 +146,24 @@ struct ListenView: View {
     @State private var showingLive = false
     /// Songs on their way to a playlist, from a song's menu anywhere.
     @State private var addingToPlaylist: PlaylistAdd?
+    /// The tab looked at last, again on the next launch. Each tab's stack
+    /// (its path) and scroll places live as long as the app does; the paths
+    /// aren't saved across launches, since their routes carry the library's
+    /// records, which aren't Codable.
     @AppStorage("soundscape.tab") private var tab: SoundscapeTab = .listen
     @State private var listenPath: [ListenRoute] = []
     @State private var libraryPath: [ListenRoute] = []
     @State private var discoverPath: [ListenRoute] = []
     @State private var searchPath: [ListenRoute] = []
     @Namespace private var playerZoom
-    /// Where stacked surfaces grow from (`forgeSurfaceSource`).
-    @Namespace private var surfaces
+    /// Where stacked surfaces grow from (`forgeSurfaceSource`), one per tab.
+    /// Every tab stays alive behind the one shown, and an album can be on
+    /// two of them at once; with one namespace the zoom could start from
+    /// the tile on the hidden tab.
+    @Namespace private var listenSurfaces
+    @Namespace private var librarySurfaces
+    @Namespace private var discoverSurfaces
+    @Namespace private var searchSurfaces
 
     init(core: SoundscapeCore, host: ForgeHost<SoundscapeCore>) {
         let model = ListenModel(core: core)
@@ -310,7 +320,7 @@ struct ListenView: View {
     }
 
     private var listen: some View {
-        stack($listenPath) {
+        stack($listenPath, surfaces: listenSurfaces) {
             ListenHome(model: model, player: player, radio: radio, openNowPlaying: openNowPlaying)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
@@ -324,7 +334,7 @@ struct ListenView: View {
     }
 
     private var library: some View {
-        stack($libraryPath) {
+        stack($libraryPath, surfaces: librarySurfaces) {
             LibraryGate(model: model, editServer: { editingServer = true }) {
                 LibraryTab(model: model, player: player, editServer: { editingServer = true })
             }
@@ -332,16 +342,18 @@ struct ListenView: View {
     }
 
     private var discover: some View {
-        stack($discoverPath) { DiscoverView(model: model, player: player) }
+        stack($discoverPath, surfaces: discoverSurfaces) { DiscoverView(model: model, player: player) }
     }
 
     private var search: some View {
-        stack($searchPath) { SearchTab(model: model, player: player) }
+        stack($searchPath, surfaces: searchSurfaces) { SearchTab(model: model, player: player) }
     }
 
     /// One tab's stack: its first screen, every screen it can push, and
     /// the mini-player floating above the tab bar.
-    private func stack<Root: View>(_ path: Binding<[ListenRoute]>, @ViewBuilder root: () -> Root) -> some View {
+    private func stack<Root: View>(
+        _ path: Binding<[ListenRoute]>, surfaces: Namespace.ID, @ViewBuilder root: () -> Root
+    ) -> some View {
         // Layered Navigation: whatever pushes (a link, a song's details, Now
         // Playing's Go to Artist), a surface already open is gone back to,
         // not copied.
@@ -425,7 +437,7 @@ struct ListenDestination: View {
         case .jamendoArtist(let artist): JamendoArtistView(model: model, player: player, artist: artist)
         case .jamendoRelease(let release, let artist): JamendoReleaseView(model: model, player: player, release: release, artist: artist)
         case .songs: SongsView(model: model, player: player)
-        case .albums: AlbumsView(model: model)
+        case .albums: AlbumsView(model: model, player: player)
         case .artists: ArtistsView(model: model)
         case .duplicates: DuplicatesView(model: model, player: player)
         case .liveCategories(let kind): LiveCategoriesView(kind: kind)
@@ -689,11 +701,11 @@ private struct SongView: View {
                         }
                         .accessibilityIdentifier("take.noteMenu")
                         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                            player.add([model.queue(take, of: song)], next: true)
+                            player.addToUpNext([model.queue(take, of: song)], next: true, model: model)
                         }
                         .accessibilityIdentifier("take.playNext")
                         Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                            player.add([model.queue(take, of: song)], next: false)
+                            player.addToUpNext([model.queue(take, of: song)], next: false, model: model)
                         }
                         .accessibilityIdentifier("take.addToQueue")
                     }
@@ -937,14 +949,20 @@ struct Artwork: View {
     var url: String? = nil
     let size: CGFloat
     var circle = false
+    /// Square corners, for a picture that runs to the screen's edges.
+    var square = false
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.redactionReasons) private var redaction
 
     var body: some View {
         // The coloured initial is Soundscape's own stand-in (its look), in
-        // ForgeUI's thumbnail frame.
-        ForgeThumbnail(width: size, shape: circle ? .circle : .rounded) {
-            if let url, let link = URL(string: url) {
+        // ForgeUI's thumbnail frame. A placeholder (S12: something still
+        // loading) is a plain shape in the thumbnail's frame.
+        ForgeThumbnail(width: size, shape: circle ? .circle : (square ? .square : .rounded)) {
+            if redaction.contains(.placeholder) {
+                Rectangle().fill(.quaternary)
+            } else if let url, let link = URL(string: url) {
                 ForgeRemoteImage(url: link, maxPixels: ForgeImages.pixels(size, scale: displayScale)) { image in
                     image.resizable().scaledToFill()
                 } placeholder: { _ in
@@ -956,18 +974,44 @@ struct Artwork: View {
         }
     }
 
+    /// A song with no artwork (S12): its hue's gradient lit from one
+    /// corner, a large soft shape in a neighbouring hue and a small light
+    /// one, and the initial in the rounded face, all from the title
+    /// (`ArtworkPalette.standInComposition`), so each song keeps its look.
+    /// Radial gradients, not blurs: as soft, and cheap in a long list.
     private var standIn: some View {
-        let hue = ArtworkPalette.standInHue(title)
+        let art = ArtworkPalette.standInComposition(title)
         return LinearGradient(
-            colors: [Color(hue: hue, saturation: 0.55, brightness: 0.85),
-                     Color(hue: hue, saturation: 0.75, brightness: 0.45)],
-            startPoint: .topLeading, endPoint: .bottomTrailing
+            colors: [Color(hue: art.hue, saturation: 0.55, brightness: 0.85),
+                     Color(hue: art.hue, saturation: 0.75, brightness: 0.45)],
+            startPoint: UnitPoint(x: art.lightX, y: art.lightY),
+            endPoint: UnitPoint(x: 1 - art.lightX, y: 1 - art.lightY)
         )
+        .overlay {
+            ZStack {
+                ForEach(art.shapes.indices, id: \.self) { index in
+                    softShape(art.shapes[index], in: art)
+                }
+            }
+        }
         .overlay {
             Text(title.first.map { String($0).uppercased() } ?? "♪")
                 .font(.system(size: size * 0.42, weight: .bold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.9))
+                .shadow(color: .black.opacity(0.12), radius: size * 0.02, y: size * 0.01)
         }
+    }
+
+    private func softShape(_ shape: StandInComposition.Shape, in art: StandInComposition) -> some View {
+        let colour = shape.accent
+            ? Color(hue: art.accentHue, saturation: 0.6, brightness: 0.8).opacity(0.65)
+            : Color(hue: art.hue, saturation: 0.3, brightness: 1).opacity(0.35)
+        let diameter = shape.diameter * size
+        return Circle()
+            .fill(RadialGradient(colors: [colour, colour.opacity(0)], center: .center,
+                                 startRadius: 0, endRadius: diameter / 2))
+            .frame(width: diameter, height: diameter)
+            .position(x: shape.x * size, y: shape.y * size)
     }
 }
 

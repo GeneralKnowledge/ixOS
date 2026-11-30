@@ -205,6 +205,230 @@ Reuben (2026-11-29): S9 together with S8, as its own PR.
   transition for little gain, against "native first".
 - Files: `MiniPlayer.swift`, `NowPlaying.swift`. No Rust changes.
 
+## S11: Queue and context
+
+Reuben (2026-11-29): S10 and S11 in parallel; S11 as two PRs, the Rust `queue_move` first, then this one. The
+aim is that handling music feels like a complete music app: what plays next can be arranged, and every song
+and album answers a long press the same way.
+
+- **Drag to reorder Up Next.** In Now Playing's queue sheet, press and hold an Up Next row and drag it; the
+  song plays at the place it is dropped. It is List's own `onMove` without edit mode, so a tap still plays a
+  row, a swipe still removes it (with Undo), and no handles or Edit button are added. The row keeps its
+  long-press menu (Remove, as every list row has, `forgeRowActions`): held still it opens the menu, moved it
+  lifts into the drag, as the system does for a list with both. If the phone shows the two fight, the menu
+  goes and Remove stays on the swipe (listed in `docs/app-parity.toml`), not the other way round. The order
+  is Rust's (`queue_move`): only songs after the one playing move, shuffled or not; turning shuffle on or off
+  afterwards rebuilds the order, as it always did. Rows follow the song, not the place (`QueueEntry.index`), so the
+  dropped row stays where it landed instead of jumping. If the next song was already loaded for a gapless or
+  crossfaded start and still plays next after the move, it stays loaded; otherwise it loads again near the
+  end of the song playing, as after a removal.
+- **Added to Up Next, with Undo.** Play Next and Add to Queue from anywhere outside Now Playing (a song's
+  menu, a row's swipe, a song page's Play Next, an album's menu, a Jamendo release, a take) say so on
+  the app's existing Undo banner: "“Song” will play next" or "Added “Song” to Up Next" (an album by its title,
+  several songs by number). Undo takes those songs back out unless one is playing by then; if a new queue
+  started meanwhile it does nothing. The success tap the player already plays stays the only haptic. Nothing
+  playing yet: the songs start, with no banner (the music says it). Radio topping up the queue never shows it.
+- **Long-press previews.** Song and album artwork tiles (Listen, Discover, the Library album grids, an
+  album's More by the Artist, an artist's albums) lift a larger preview, the artwork at 280 pt with title and
+  artist under it, over their menu (`contextMenu` with `preview`), so the menu plainly acts on that item.
+- **One song menu, one album menu.** Songs already shared `SongMenu` (rows, Discover, tiles, search); Play
+  Next and Add to Queue now go through one path with the banner wherever they appear. Albums gain
+  `AlbumMenu` (Play Next, Add to Queue, Add to Playlist, Download), used by the album page's More, album
+  tiles and album rows (Favourites, Search), which before offered only Download. Not unified, on purpose:
+  Up Next rows (their long press is Remove or the drag, and a song menu there would queue it twice), Now
+  Playing's More (it acts on the song playing, where Play Next means nothing), a take's menu (it queues one
+  take, not the song), and Jamendo releases and artist tiles (a release's songs load only on its page).
+- **Reduce Motion.** No new animation: the lift, the drag and the banner are the system's and ForgeUI's,
+  and the banner already slides only without Reduce Motion (it fades with it).
+- **VoiceOver.** Each Up Next row has Move Up and Move Down actions (absent at the top and bottom), and
+  after one VoiceOver says where the song is now ("Song, 3 of 8 in Up Next"). The banner is announced with
+  "Undo is available"; Undo is `undo.upNext`. Previews are pictures of the tile and add nothing to read.
+- **Dynamic Type.** The preview's title wraps to four lines and its artist to three at accessibility sizes;
+  the banner's message wraps.
+- Files: `NowPlaying.swift`, `TakePlayer.swift`, `ListenModel.swift`, `SongActions.swift`,
+  `SoundscapeStyle.swift`, `ListenHome.swift`, `DiscoverHome.swift`, `LibraryTab.swift`, `LibraryView.swift`,
+  `AlbumArtistPages.swift`, `CollectionView.swift`, `JamendoPages.swift`, `ListenView.swift`; Rust
+  `queue.rs` in the PR before.
+
+### Phone checks (about 8 minutes, Device Lab, dark mode)
+
+1. Play an album of at least six songs and open Up Next. Press and hold the fourth row and drag it to the top:
+   it stays where dropped; press Next: that song plays.
+2. Turn shuffle on, drag the last row to the middle, press Next until it plays: it comes where it was put.
+3. In the last 15 seconds of a song, drag a row that isn't next further down: the next song still starts with
+   no gap (crossfade, if on). Drag a different song to the top in the last seconds: that one plays next.
+4. Tap an Up Next row: it plays (the drag didn't take the tap). Swipe one: Remove still works, with Undo.
+   Press and hold one without moving: the Remove menu opens; press, hold and move: the row drags instead.
+5. On Listen, use Play Next on a Recently Played tile: a banner says “Song” will play next; tap Undo: Up Next
+   no longer has it. Add to Queue from a library row's swipe: the banner says Added; let it go by itself. One
+   tap each time, no second haptic.
+6. Press and hold an album tile on Listen, in Library's albums and on an artist page: a larger cover with title
+   and artist lifts over Play Next, Add to Queue, Add to Playlist, Download. Play Next from it: the album's
+   songs follow the song playing.
+7. With VoiceOver, on an Up Next row swipe up to Move Down, double tap: it says the song's new place. The top
+   row has no Move Up.
+8. At the largest accessibility text size, long-press a song tile: the preview's words wrap, nothing clipped.
+
+## S12: Artwork, loading, empty and offline
+
+Reuben (2026-11-29): S10 and later in parallel. The aim is an app that feels reliable, not only attractive when
+everything loads at once.
+
+- **Stand-in artwork with character.** A song with no artwork was a two-colour gradient and its initial. Now
+  it is the same hue's gradient lit from one corner, a large soft shape in a neighbouring hue (5 to 12 per
+  cent round the colour wheel, never a clash), a small lighter one near the light, and the initial in the
+  rounded face. Everything comes from the title (`ArtworkPalette.standInComposition`: FNV-1a and SplitMix,
+  not Swift's `Hasher`, which changes every launch), so a song looks the same everywhere and every time.
+  Positions are fractions of the side, so it draws from 28 pt to 400 pt, and the shapes keep their centres
+  inside the middle so an artist's circle shows them. Radial gradients, not blurs: as soft, and cheap in a
+  long list. The gradient keeps `standInHue`, so Now Playing's stand-in palette still matches. No images, no
+  new dependencies.
+- **Placeholder shapes where the layout is known.** The real views, fed placeholder words, greyed with
+  `.redacted(reason: .placeholder)`; `Artwork` draws a plain shape when redacted. Replaced spinners:
+  Listen's first library load (two shelves where Recently Played and Recently Added go), Discover's Jamendo
+  page (the top song's card and two shelves), a Discover search on Jamendo or the Archive (rows), an Archive
+  item's recordings (rows under its header), a Jamendo genre, shelf or More page (rows), a Jamendo artist (the
+  round picture with the name already shown, and an albums shelf), Artists to Discover (a grid of circles),
+  and the library artist page's "Finding more by … on Jamendo" (an albums shelf). Spinners stay where the
+  shape isn't known: the library screens behind `LibraryGate`, live radio, MusicBrainz, the test tracks, and
+  small in-place ones (a station tuning, a download).
+- **Empty states with one next action.** Nothing to Play Yet (Listen): Browse Discover, or Import Music. No
+  Music Yet (Library): Import Music, or Browse Discover. No playlists: a New Playlist row where the first one
+  will be, instead of a line about the + button. Nothing Downloaded says what downloading is for. The others
+  already said what to do in place (Favourites: the heart; Recently Played; To Pick; a search with no results,
+  the system's own). Up Next's "Nothing Up Next" is in `NowPlaying.swift` and is left for S13.
+- **One offline experience.** No new networking: offline shows as a catalogue failing to answer, and it is
+  said one way, ForgeUI's `ForgeNotice` with the iCloud warning symbol (as the library's refresh problem
+  already was), at the top of the screen it is about, with at most one action. Listen says when Jamendo isn't
+  answering (before, its shelf vanished silently); Discover says when a refresh failed over the last answer; a
+  Jamendo page and the artist page's Jamendo part use it instead of their own rows. When a catalogue can't
+  load and songs are downloaded, Listen's notice and Discover's failure offer **Songs on This iPhone**, which
+  opens Downloaded; with none, they offer Try Again.
+- **Reduce Motion.** Placeholders never shimmer or pulse, with or without it (waiting isn't news, so it
+  doesn't move). They are replaced by the content without an animation of their own.
+- **VoiceOver.** Each placeholder block is one element, "Loading your library", "Loading Discover",
+  "Searching Jamendo", "Loading songs", "Loading <artist>", "Loading artists", "Finding more by <artist> on
+  Jamendo", and not a list of fake rows; it can't be touched. The stand-in artwork is decoration, as before.
+- Identifiers: `listen.loading`, `listen.emptyDiscover`, `listen.emptyImport`, `listen.onThisIPhone`,
+  `listen.popularRetry`, `library.emptyImport`, `library.emptyDiscover`, `playlists.emptyNew`,
+  `discover.loading`, `discover.onThisIPhone`, `discover.noticeRetry`, `archive.loading`,
+  `jamendoTracks.loading`, `jamendoArtist.loading`, `jamendoArtists.loading`, `artist.jamendoLoading` (kept).
+- Files: `ListenView.swift` (`Artwork`), `ArtworkPalette.swift`, `SoundscapeStyle.swift` (placeholders, the
+  notice, Songs on This iPhone), `ListenHome.swift`, `DiscoverHome.swift`, `DiscoverView.swift`,
+  `JamendoPages.swift`, `AlbumArtistPages.swift`, `LibraryTab.swift`, `CollectionView.swift`,
+  `OfflineView.swift` (Import Music as a modifier the empty states share). No Rust changes.
+
+Phone checks (about 10 minutes, Device Lab, dark mode):
+
+1. Library > Songs: find songs without artwork (imported files or Test Tracks). Each has a gradient with two
+   soft shapes and its initial; two songs look different, and a song looks the same in its row, on a shelf,
+   in the mini-player and in Now Playing, whose colours still match it. An artist with no picture shows the
+   shapes inside the circle.
+2. Larger Text at the largest accessibility size: the stand-in's initial and shapes scale with the artwork,
+   nothing clips.
+3. Discover > Jamendo, pulled down to refresh on a slow connection (or the first open after launch): the top
+   card and two shelves appear grey and still, then the page fills in place. VoiceOver on it says "Loading
+   Discover" once.
+4. Search Jamendo for a word, then the Internet Archive: grey rows, one "Searching …" for VoiceOver, then the
+   results in the same place.
+5. Open a Jamendo artist from a song's menu: the circle and the name at once, the rest grey, then the page.
+   Open a library artist with Jamendo songs: an albums shelf waits where "Albums on Jamendo" comes.
+6. Turn on Reduce Motion and repeat 3: nothing moves while it waits.
+7. Airplane Mode, with some songs downloaded. Listen: the notice says Jamendo isn't answering and offers Songs
+   on This iPhone, which opens Downloaded and plays. Discover: Can't Search Jamendo, with Try Again and Songs on
+   This iPhone. With nothing downloaded, both offer Try Again only.
+8. Airplane Mode off, Try Again in Discover: the page loads; the notice on Listen goes after a pull to
+   refresh.
+9. A fresh install with no take server: Listen shows Nothing to Play Yet with Browse Discover (switches tab)
+   and Import Music (opens Files); Library shows the same two the other way round; Playlists shows a New
+   Playlist row that names a new playlist.
+
+## S10b: Consistent navigation
+
+Reuben (2026-11-29): "Make artwork transitions consistent across Listen, Discover, Search and Library.
+Preserve navigation and scroll position." The navigation half of S10, its own PR beside the artist page.
+
+- **One rule for where a page grows from.** Albums, artists, playlists, smart playlists, Archive items and
+  Jamendo artists and releases (the stacked surfaces) zoom out of exactly what was tapped: a tile's artwork
+  (not the words under it), a list row's thumbnail, and, where there is no picture, the name ("Artist" under
+  an album's title, "Artist · Album" on a song's page, the artist under a Jamendo release). Before, shelves
+  and grids zoomed from the whole tile with its words, Listen's playlists likewise, smart playlists from the
+  whole row, and playlist rows, Archive rows, Jamendo's artist grid and the name links from nowhere in
+  particular. Rows keep their thumbnail rather than becoming a plain push: the thumbnail is already where
+  the eye is, it makes a row and a tile of the same album open the same way, and a plain push would make
+  one album open two ways depending on the screen. Written into [design.md](design.md#layered-navigation-reuben-2026-11-22-2201).
+- **One zoom space per tab.** Each tab's stack has its own namespace. Every tab stays alive behind the one
+  shown, so with one shared namespace an album on Listen and in Library at once had two sources, and the
+  zoom could start from the hidden tab's tile.
+- **Places kept.** Each tab's stack already lived as long as the app (a path per tab) and the last tab is
+  remembered across launches (`soundscape.tab`); paths are not saved across launches, since their routes
+  carry library records that aren't Codable. Two screens lost their place on return: the Search tab emptied
+  and refilled its Jamendo and Archive results every time it came back (from another tab, or from an Archive
+  item it opened), moving the list; a Jamendo artist's Similar Artists shelf vanished and came back after
+  opening one of them, shifting the page. Both now keep an answer they already have. Shelves keep their
+  sideways place (`scrollPosition(id:)`) when the `List` row holding them (album, artist and Jamendo pages)
+  scrolls away and back.
+- **Reduce Motion:** every stacked surface is the system's ordinary push (ForgeAppKit's
+  `forgeLayeredDestination`, unchanged); a restored scroll place is set, not animated. No new motion.
+- **VoiceOver:** nothing changes in what is read or its order; the zoom sources sit on views already inside
+  each tile's or row's combined element. No new controls, so no new identifiers.
+- **Not done here (ForgeUI):** a menu's or Now Playing's Go to Album / Go to Artist opens a surface with
+  nothing on screen to grow from; ForgeAppKit can't yet ask for a plain push for one opening. A source is
+  named by its route, so the same album twice on one tab (a shelf under a pushed Albums grid) is ambiguous,
+  and a round artist picture can't give the zoom a circular starting shape. Noted for ForgeUI, not worked
+  around in the app.
+- Files: `ListenView.swift`, `SoundscapeStyle.swift` (`ArtworkTile(opens:)`, `Shelf`), `ListenHome.swift`,
+  `LibraryTab.swift`, `LibraryView.swift`, `CollectionView.swift`, `SmartPlaylists.swift`,
+  `DiscoverView.swift`, `JamendoPages.swift`, `AlbumArtistPages.swift` (album shelves and the album's artist
+  name only). No Rust changes.
+
+### Phone checks (about 8 minutes, Device Lab, dark mode)
+
+1. Listen: tap an album in Recently Added, then a playlist in Your Playlists: each page grows out of the
+   artwork you tapped (not the title under it) and shrinks back into it when you swipe back.
+2. Library: an album in the Recently Added grid, Albums, Artists, Playlists (a playlist and a smart
+   playlist): each grows out of its artwork or the row's small picture, the same way as on Listen.
+3. Discover: an artist in Artists to Discover, See All there, then an artist in that grid, then one of their
+   albums: each grows out of its picture. Switch Discover's source to the Archive and open an item: it grows
+   out of the row's picture.
+4. Search: type an artist you have; open the artist row, then an album row; search something the Archive has,
+   scroll down to From the Internet Archive and open an item. Swipe back: the results are where you left
+   them, not emptied and refilled.
+5. Open an album, tap the artist's name under the title: the artist page grows out of the name. On a song's
+   page (the ellipsis on a row), tap the artist, then the album, the same.
+6. Same album on two tabs: have it on Listen's Recently Added and Library's grid; open it from Library: it
+   grows out of the Library tile, not from somewhere off screen.
+7. Scroll Library down, open an album, switch to Listen and back to Library: the album is still open; go back:
+   the list is where you left it. Close Soundscape fully and reopen: the tab you were on is selected.
+8. On an artist's page, scroll the Albums shelf sideways, scroll the page down until it is off screen and
+   back: the shelf is still where you left it. On a Jamendo artist, open a Similar Artist and come back: the
+   page doesn't jump.
+9. Reduce Motion on: repeat 1 and 3: ordinary pushes, nothing zooms.
+
+## S10a: The artist as a place
+
+Reuben (2026-11-29 20:11): S10 onwards, as much as possible at once. This is the artist half of S10; the
+navigation half is its own PR.
+
+- **Hero.** An artist's page (library and Jamendo alike, `ArtistHero`) opens on their picture edge to edge,
+  340 pt tall (scaled with text size), with their name large and white over a darker foot, and the summary
+  ("12 songs · 3 albums", or "On Jamendo since 2014") under it. Before: a 200 pt circle centred over the name.
+  With no picture, the coloured stand-in fills the hero. VoiceOver hears one heading: name and summary.
+- **Play first.** Play is filled (`.borderedProminent`), Shuffle and Start Station stay outlined, on artist and
+  album pages alike, so the one thing most people came for is the obvious one.
+- Then the music, as before: Top Songs, albums, more on Jamendo, similar artists.
+- Files: `AlbumArtistPages.swift`, `JamendoPages.swift`, `ListenView.swift` (`Artwork` gains square corners for
+  edge-to-edge use). No Rust changes.
+
+Phone checks (about 3 minutes, Device Lab, dark mode):
+
+1. Open an artist from Library > Artists: their picture runs edge to edge under the bar with the name large
+   over its foot; text reads clearly over a pale picture too. An artist with no picture shows the coloured
+   stand-in, not a blank.
+2. Open an artist from a Jamendo song (Now Playing > Go to Artist): the same hero, "On Jamendo since …".
+3. Play is filled and Shuffle outlined, on the artist and on an album; both start playing.
+4. VoiceOver on the hero: one element, "<name>, <summary>", heading.
+
 ## S8 to S13, in outline
 
 Order and gates (Reuben, 2026-11-29 18:15):
