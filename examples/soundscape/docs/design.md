@@ -422,6 +422,16 @@ Phone checks (about 5 minutes, Device Lab, dark mode):
 5. Live radio: the station's colours drift while it plays.
 6. Reduce Motion on: the background is still, the lyrics change at once, the title is truncated.
 
+Result (Reuben, 2026-11-29 20:42, Device Lab 1.29933043): S8 and S9 passed overall. Checks 2 and 3 (lyrics
+hand-off, long titles) are assumed working on his word, not run on the phone. Two follow-ups, in the next
+build (#529):
+
+- The drift was too faint to notice, and songs without a picture had none. The drift now moves further and
+  about twice as fast (scale 1.35 ± 0.1, ±12°, 10% and 8% of the screen, periods 19 to 37 s), and a stand-in
+  cover drifts too. Recheck check 1 on a song with artwork and on one without.
+- The mini-player's progress line blended in. It is now 3 pt, with the filled part at 90% and the track at
+  20%. Recheck S9 check 1.
+
 ## Polish S9: mini-player and transport (Reuben, 2026-11-29)
 
 See [polish.md](polish.md#s9-mini-player-and-transport): hairline progress, loading on the cover, 44 pt
