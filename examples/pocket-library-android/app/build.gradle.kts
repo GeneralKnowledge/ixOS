@@ -90,7 +90,7 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
@@ -99,9 +99,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     // Background time and imports that outlive the process (WorkManagerBackgroundTime, EpubImports).
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
-    implementation("androidx.navigation:navigation-compose:2.8.4")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.7.3")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation("androidx.navigation:navigation-compose:2.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.13.0")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -114,11 +114,11 @@ dependencies {
     // Cargo.lock (scripts/check-template-sync.sh).
     implementation("org.rustls:rustls-platform-verifier:0.2.0")
     // The generated Kotlin bindings expose the Rust async exports as suspend functions.
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     // Desktop JNA (with its host native dispatcher) for JVM unit tests.
     testImplementation("net.java.dev.jna:jna:5.19.1")
 
@@ -127,7 +127,7 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.services:storage:1.5.0")
-    androidTestImplementation("androidx.work:work-testing:2.10.0")
+    androidTestImplementation("androidx.work:work-testing:2.12.0")
     androidTestUtil("androidx.test.services:test-services:1.5.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
