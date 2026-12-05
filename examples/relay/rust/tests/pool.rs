@@ -28,6 +28,7 @@ fn key_file(dir: &Path, name: &str) -> PathBuf {
     let mut found: Vec<PathBuf> = std::fs::read_dir(keys(dir, name))
         .unwrap()
         .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "key"))
         .collect();
     assert_eq!(found.len(), 1);
     found.pop().unwrap()
@@ -346,5 +347,103 @@ fn a_backup_brings_the_authority_back_and_nothing_else_opens_it() {
     assert_eq!(
         other_net.pool_restore(&keys(dir.path(), "other_net"), &backup, passphrase),
         Err(PoolError::WrongNetwork)
+    );
+}
+
+/// Stops `core`, so its folder can be copied or replaced.
+fn stop(core: Arc<RelayCore>) {
+    core.shutdown();
+    let closing = Arc::downgrade(&core);
+    drop(core);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while closing.strong_count() > 0 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the core didn't close"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let target = to.join(e.file_name());
+        if e.path().is_dir() {
+            copy_folder(&e.path(), &target);
+        } else {
+            std::fs::copy(e.path(), target).unwrap();
+        }
+    }
+}
+
+/// Reuben's review of #514: putting back an older copy of the database,
+/// or restoring an older backup, never brings a revoked member back. The
+/// newest policy is kept, signed, beside the authority's key, outside
+/// Relay's data folder, and taken again.
+#[test]
+fn an_older_database_or_backup_never_brings_back_a_revoked_member() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = keys(dir.path(), "laptop");
+    let laptop = device(dir.path(), "laptop");
+    laptop.pool_create(&keys).unwrap();
+    let phone = other(1);
+    laptop.pool_admit(&keys, &phone, "Phone", REQUEST).unwrap();
+    laptop
+        .pool_grant(&keys, &phone, "file.inspect", Side::Request, "files")
+        .unwrap();
+    let passphrase = "correct horse battery staple";
+    let old_backup = laptop.pool_backup(&keys, passphrase).unwrap();
+    // A copy of the data folder from before the revocation.
+    stop(laptop);
+    let old_copy = dir.path().join("laptop-copy");
+    copy_folder(&dir.path().join("laptop"), &old_copy);
+    let laptop = device(dir.path(), "laptop");
+    laptop
+        .pool_set_standing(&keys, &phone, Status::Revoked)
+        .unwrap();
+
+    let revoked = |core: &RelayCore| {
+        let pool = core.pool_show(&keys).unwrap().unwrap();
+        let m = pool.members.iter().find(|m| m.member == phone).unwrap();
+        m.status == Some(Status::Revoked) && m.grants.iter().all(|g| g.ended.is_some())
+    };
+    assert!(revoked(&laptop));
+
+    // The old database put back.
+    stop(laptop);
+    std::fs::remove_dir_all(dir.path().join("laptop")).unwrap();
+    copy_folder(&old_copy, &dir.path().join("laptop"));
+    let laptop = device(dir.path(), "laptop");
+    assert!(revoked(&laptop), "shown revoked from the kept policy");
+    assert_eq!(laptop.pool_catch_up(&keys), Ok(true));
+    assert_eq!(laptop.pool_catch_up(&keys), Ok(false), "once is enough");
+    assert!(revoked(&laptop));
+    assert_eq!(
+        laptop.pool_grant(&keys, &phone, "file.inspect", Side::Request, "files"),
+        Err(PoolError::Revoked),
+        "nothing is signed for it again"
+    );
+    assert_eq!(
+        laptop.pool_set_standing(&keys, &phone, Status::Reinstated),
+        Err(PoolError::Revoked)
+    );
+
+    // The older backup, after the key file was lost: still revoked.
+    std::fs::remove_file(key_file(dir.path(), "laptop")).unwrap();
+    laptop.pool_restore(&keys, &old_backup, passphrase).unwrap();
+    assert!(revoked(&laptop));
+
+    // A damaged kept policy fails closed rather than trusting the database.
+    let mark = std::fs::read_dir(&keys)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "policy"))
+        .unwrap();
+    std::fs::write(&mark, b"not a policy").unwrap();
+    assert_eq!(
+        laptop.pool_grant(&keys, &other(2), "file.inspect", Side::Request, "files"),
+        Err(PoolError::PolicyMarkDamaged)
     );
 }

@@ -150,7 +150,13 @@ fn open() -> Result<Arc<RelayCore>, RelayError> {
     let host = std::fs::read_to_string("/etc/hostname")
         .map(|h| h.trim().to_string())
         .unwrap_or_else(|_| "Linux".into());
-    RelayCore::new(data_dir().to_string_lossy().into_owned(), host)
+    let core = RelayCore::new(data_dir().to_string_lossy().into_owned(), host)?;
+    // A database put back from an older copy takes the newest pool policy
+    // kept beside the authority key, so no revocation is undone.
+    if let Err(err) = core.pool_catch_up(&authority_dir()) {
+        eprintln!("relay: compute pool: {err}");
+    }
+    Ok(core)
 }
 
 fn run(args: Vec<String>) -> Result<(), String> {
