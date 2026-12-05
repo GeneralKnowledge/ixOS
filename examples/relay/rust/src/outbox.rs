@@ -132,6 +132,11 @@ pub enum Payload {
         size: u64,
         hashes: Vec<String>,
     },
+    /// Compute pool records for one member, each as signed, in hex
+    /// (docs/relay-workshop-pool.md).
+    PoolRecords {
+        records: Vec<String>,
+    },
 }
 
 /// An item this device received from a trusted device, so a retry of it
@@ -153,6 +158,10 @@ impl SavedDelivery {
 
 impl Payload {
     /// Whether it is a group item, the only kind a group contact gets.
+    pub(crate) fn is_pool(&self) -> bool {
+        matches!(self, Payload::PoolRecords { .. })
+    }
+
     pub(crate) fn is_group(&self) -> bool {
         matches!(
             self,
@@ -664,6 +673,8 @@ impl RelayCore {
                 // A member introduced by a group's admin gets group items
                 // only, for as long as a group holds it.
                 .or_else(|| record.group_recipient(&d.payload, &d.to))
+                // A compute pool contact gets pool items only.
+                .or_else(|| self.pool_recipient(&d.payload, &d.to))
         };
         let Some(saved) = saved else {
             return Outcome::Ended(
@@ -681,6 +692,15 @@ impl RelayCore {
                     id: id.clone(),
                     body: body.clone(),
                     reply_to: reply_to.clone(),
+                })
+            }
+            Payload::PoolRecords { records } => {
+                device::Outgoing::Pool(device::DeviceMsg::PoolRecords {
+                    records: records
+                        .iter()
+                        .filter_map(|r| unhex(r))
+                        .map(serde_bytes::ByteBuf::from)
+                        .collect(),
                 })
             }
             group @ (Payload::GroupMessage { .. }

@@ -52,7 +52,7 @@ pub(crate) const GONE: u8 = b'G';
 pub(crate) const COLLECTION: u8 = 1;
 
 /// The EFF short word list 1 (CC BY 3.0 US), as the sender uses.
-static WORDS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+pub(crate) static WORDS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     include_str!("eff_short_wordlist_1.txt")
         .lines()
         // "yo-yo" is left out: a dash separates a code's words.

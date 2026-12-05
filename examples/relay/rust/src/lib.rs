@@ -37,6 +37,7 @@ mod outbox;
 // The compute pool's authority and signed records; delivery comes next (P1).
 #[allow(dead_code)]
 pub mod pool;
+mod pool_net;
 mod presence;
 mod record;
 mod resolver;
@@ -207,6 +208,10 @@ pub struct RelayCore {
     outbox: outbox::Outbox,
     /// Each trusted device's conversation log (`device_chat`).
     peer_logs: device_chat::PeerLogs,
+    /// Where this device keeps compute pool authority keys, when it is an
+    /// authority: outside its data folder (`pool::key_path`). Needed to
+    /// answer a join while listening.
+    pool_keys: Mutex<Option<PathBuf>>,
     /// Wakes a device conversation's outbox when the device is reached:
     /// set by the chat core that holds those conversations.
     chat_waker: Mutex<Option<ChatWaker>>,
@@ -476,6 +481,7 @@ impl RelayCore {
             device_stops: Mutex::new(HashMap::new()),
             outbox: outbox::Outbox::default(),
             peer_logs,
+            pool_keys: Mutex::new(None),
             chat_waker: Mutex::new(None),
             site: Mutex::new(None),
             site_connections: Mutex::new(HashMap::new()),
@@ -2228,14 +2234,42 @@ impl device::DeviceInbound for CoreDevices {
                 may_ask: saved.may_ask,
                 sees_devices: saved.sees_devices,
                 group_only: false,
+                pool_only: false,
             })?,
             // Introduced by a group's admin: group items, nothing else.
             None if record.is_group_contact(from) => device::Rights::GROUP_ONLY,
+            // A compute pool contact: pool items, nothing else.
+            None if core.is_pool_contact(from) => device::Rights::POOL_ONLY,
             None => return None,
         };
         // It is here: anything waiting for it goes now.
         core.try_now(from);
         Some(rights)
+    }
+
+    fn pool_records(&self, from: &str, records: Vec<Vec<u8>>) -> Result<(), RelayError> {
+        let core = self.core.upgrade().ok_or(RelayError::Stopped {
+            kind: forge_app::ErrorKind::ShutDown,
+        })?;
+        core.pool_take_records(from, records)
+            .map_err(|e| RelayError::Declined {
+                reason: e.to_string(),
+            })
+    }
+
+    fn pool_join(
+        &self,
+        from: &str,
+        invite: [u8; 16],
+        proof: [u8; 32],
+    ) -> Result<Vec<Vec<u8>>, RelayError> {
+        let core = self.core.upgrade().ok_or(RelayError::Stopped {
+            kind: forge_app::ErrorKind::ShutDown,
+        })?;
+        core.pool_answer_join(from, invite, proof)
+            .map_err(|e| RelayError::Declined {
+                reason: e.to_string(),
+            })
     }
 
     fn still_takes_from(&self, from: &str) -> bool {

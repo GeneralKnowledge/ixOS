@@ -104,7 +104,8 @@ trust <device> | asks <device> on|off | introduces <device> on|off | \
 sees-devices <device> on|off | grant <device> sites on|off | mine <device> on|off | grant <device> work:<capability> on|off|auto | \
 work capabilities [<device>] | work enable|disable <capability> | \
 pool (create | show | admit <device> NAME request|donate|both | grant <device> <capability> request|donate [CLASS] | \
-suspend <device> | reinstate <device> | revoke <device> | backup FILE | restore FILE) | \
+suspend <device> | reinstate <device> | revoke <device> | backup FILE | restore FILE | \
+invite NAME request|donate|both | join <authority-device> CODE [--to host:port] | sync) | \
 site [FOLDER | 127.0.0.1:PORT | --stop] | web <device> [--port N] | listen [--site FOLDER|127.0.0.1:PORT] | person <device> (NAME | --mine) | sync <device> [--accept] | policy [codes-only | ask | automatic] | \
 connections [everywhere | private | this-network] | servers [--own] [--relay URL] [--lookup URL] [--mailbox ID] [--none] | \
 history | name [NEW] | \
@@ -151,8 +152,10 @@ fn open() -> Result<Arc<RelayCore>, RelayError> {
         .map(|h| h.trim().to_string())
         .unwrap_or_else(|_| "Linux".into());
     let core = RelayCore::new(data_dir().to_string_lossy().into_owned(), host)?;
+    // A pool authority answers joins while it listens.
+    core.set_pool_keys(&authority_dir());
     // A database put back from an older copy takes the newest pool policy
-    // kept beside the authority key, so no revocation is undone.
+    // kept beside the key folder, so no revocation is undone.
     if let Err(err) = core.pool_catch_up(&authority_dir()) {
         eprintln!("relay: compute pool: {err}");
     }
@@ -1379,7 +1382,7 @@ fn look_up_members(core: &RelayCore, g: &relay_core::group::RelayGroup) {
 /// the device that holds the authority's key. A device id may be a saved
 /// device's name or any endpoint id.
 fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
-    use relay_core::pool::{Roles, Side, Status};
+    use relay_core::pool::{Side, Status};
     let id = |who: &str| find_device(core, who).map_or_else(|| who.to_string(), |d| d.endpoint_id);
     let err = |e: relay_core::pool::PoolError| e.to_string();
     let keys = authority_dir();
@@ -1452,23 +1455,36 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
             }
         },
         [what, who, name, roles] if what == "admit" => {
-            let roles = match roles.as_str() {
-                "request" => Roles {
-                    request: true,
-                    donate: false,
-                },
-                "donate" => Roles {
-                    request: false,
-                    donate: true,
-                },
-                "both" => Roles {
-                    request: true,
-                    donate: true,
-                },
+            let roles = parse_roles(roles)?;
+            core.pool_admit(keys, &id(who), name, roles).map_err(err)?;
+            let _ = block_on(core.pool_sync());
+            out += &format!("{name} is a member. It may do nothing until it is granted.\n");
+        }
+        [what, name, roles] if what == "invite" => {
+            let roles = parse_roles(roles)?;
+            let invite = block_on(core.pool_invite(keys, name, roles)).map_err(err)?;
+            out += &format!(
+                "On the joining device, within 15 minutes, once:\n  relay pool join {} {}\n\
+                 It joins as {name} and may do nothing until it is granted. \
+                 Keep `relay listen` running here so it can join.\n",
+                invite.authority_device, invite.code
+            );
+        }
+        [what, authority, code, rest @ ..] if what == "join" => {
+            let addresses = match rest {
+                [] => Vec::new(),
+                [flag, at] if flag == "--to" => vec![at.clone()],
                 _ => return Err(USAGE.to_string()),
             };
-            core.pool_admit(keys, &id(who), name, roles).map_err(err)?;
-            out += &format!("{name} is a member. It may do nothing until it is granted.\n");
+            let network = block_on(core.pool_join(authority, code, addresses)).map_err(err)?;
+            out += &format!(
+                "EXPERIMENTAL: joined pool {network}. This device takes compute pool items from \
+                 its members and nothing else from them.\n"
+            );
+        }
+        [what] if what == "sync" => {
+            let n = block_on(core.pool_sync()).map_err(err)?;
+            out += &format!("Sending each of {n} member(s) its records when it is reached.\n");
         }
         [what, who, capability, side, class @ ..] if what == "grant" && class.len() <= 1 => {
             let side = match side.as_str() {
@@ -1479,6 +1495,7 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
             let class = class.first().map_or("files", String::as_str);
             core.pool_grant(keys, &id(who), capability, side, class)
                 .map_err(err)?;
+            let _ = block_on(core.pool_sync());
             out += &format!("Granted {capability} ({class}) for 7 days.\n");
         }
         [what, who] if ["suspend", "reinstate", "revoke"].contains(&what.as_str()) => {
@@ -1490,6 +1507,7 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
             let version = core
                 .pool_set_standing(keys, &id(who), status)
                 .map_err(err)?;
+            let _ = block_on(core.pool_sync());
             out += &format!("Done: policy version {version}.");
             out += match status {
                 Status::Reinstated => " Its earlier grants stay ended; grant it again as needed.\n",
@@ -1523,6 +1541,16 @@ fn pool_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
         _ => return Err(USAGE.to_string()),
     }
     Ok(out)
+}
+
+fn parse_roles(roles: &str) -> Result<relay_core::pool::Roles, String> {
+    let (request, donate) = match roles {
+        "request" => (true, false),
+        "donate" => (false, true),
+        "both" => (true, true),
+        _ => return Err(USAGE.to_string()),
+    };
+    Ok(relay_core::pool::Roles { request, donate })
 }
 
 /// Reads a passphrase: without echo from a terminal, or one line from a
