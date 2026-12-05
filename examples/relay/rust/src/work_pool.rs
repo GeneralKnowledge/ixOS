@@ -846,6 +846,52 @@ impl RelayCore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pool::{Roles, Status};
+
+    /// While a task's input arrives, the worker asks again every few
+    /// seconds whether the requester may still send it
+    /// (`work_still_allowed`); a revoked requester, or one whose grant
+    /// ended, stops the fetch, and the receipt ends Failed.
+    #[test]
+    fn a_grant_that_goes_during_a_delivery_stops_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = crate::RelayCore::with_default_servers(
+            dir.path().join("worker").to_string_lossy().into_owned(),
+            "worker".into(),
+            crate::RelayServers::default(),
+        )
+        .unwrap();
+        let keys = dir.path().join("keys");
+        core.set_pool_keys(&keys);
+        core.pool_create(&keys).unwrap();
+        let me = crate::code::TOKIO
+            .block_on(core.node())
+            .unwrap()
+            .id()
+            .to_string();
+        let requester = iroh::SecretKey::from_bytes(&[1; 32]).public().to_string();
+        let (ask, give) = (
+            Roles {
+                request: true,
+                donate: false,
+            },
+            Roles {
+                request: false,
+                donate: true,
+            },
+        );
+        core.pool_admit(&keys, &me, "Worker", give).unwrap();
+        core.pool_grant(&keys, &me, "file.inspect", Side::Donate, "files")
+            .unwrap();
+        core.pool_admit(&keys, &requester, "Laptop", ask).unwrap();
+        core.pool_grant(&keys, &requester, "file.inspect", Side::Request, "files")
+            .unwrap();
+        assert!(core.work_still_allowed(&requester, "file.inspect"));
+        assert!(!core.work_still_allowed(&requester, "media.transcode"));
+        core.pool_set_standing(&keys, &requester, Status::Revoked)
+            .unwrap();
+        assert!(!core.work_still_allowed(&requester, "file.inspect"));
+    }
 
     #[test]
     fn a_refusal_is_shown_safely() {
