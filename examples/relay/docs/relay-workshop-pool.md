@@ -542,7 +542,19 @@ tier, never the donor. Nothing in P1 to P5 depends on C0.
   a member, never synced.
 - Losing both the key and its backup is losing that network's identity:
   the owner creates a new network and members join again. No other
-  recovery is invented. Key rotation is a later specification.
+  recovery is invented. Key rotation is a later specification, and
+  "a new key is a new network" is a **known limitation of this
+  experiment**, not the permanent recovery model (Reuben's review,
+  2026-12-05).
+- **Rollback can't undo a revocation.** Each policy the authority signs
+  is also kept, signed, beside the key (`<network>.policy`, 0600, written
+  whole and renamed into place), outside Relay's data folder, and it only
+  moves forward. Putting back an older copy of Relay's database, or
+  restoring an older backup, takes that newest policy again when Relay
+  opens and before any authority change, so a revoked or suspended
+  member stays so and nothing is signed for it from the older state. A
+  damaged kept policy fails closed. Losing both the database and that
+  folder falls back to the backup alone. (Built on #514.)
 
 ## Joining
 
