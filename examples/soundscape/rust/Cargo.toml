@@ -26,6 +26,8 @@ forge-storage = { path = "../../../crates/forge-storage", features = ["hash"] }
 # tests), so it follows the phone's VPN (Tailscale).
 forge-net = { path = "../../../crates/forge-net", features = ["ureq"] }
 forge-services = { path = "../../../crates/forge-services", features = ["http"] }
+# Map pins that never overlap (the Radio Map).
+forge-map = { path = "../../../crates/forge-map" }
 serde_json = "1.0"
 # The native_services! macro expands to async traits.
 async-trait = "0.1"

@@ -787,6 +787,11 @@ uint64_t uniffi_relay_core_fn_method_relaycore_add_group_members(uint64_t ptr, R
 uint64_t uniffi_relay_core_fn_method_relaycore_create_group(uint64_t ptr, RustBuffer name, RustBuffer members
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_RELAYCORE_DELETE_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_RELAYCORE_DELETE_GROUP
+uint64_t uniffi_relay_core_fn_method_relaycore_delete_group(uint64_t ptr, RustBuffer id
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_RELAYCORE_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_RELAYCORE_GROUP
 uint64_t uniffi_relay_core_fn_method_relaycore_group(uint64_t ptr, RustBuffer id
@@ -2380,6 +2385,12 @@ uint16_t uniffi_relay_core_checksum_method_relaycore_add_group_members(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_RELAYCORE_CREATE_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_RELAYCORE_CREATE_GROUP
 uint16_t uniffi_relay_core_checksum_method_relaycore_create_group(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_RELAYCORE_DELETE_GROUP
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_RELAYCORE_DELETE_GROUP
+uint16_t uniffi_relay_core_checksum_method_relaycore_delete_group(void
     
 );
 #endif

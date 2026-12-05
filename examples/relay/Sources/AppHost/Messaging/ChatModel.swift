@@ -107,6 +107,9 @@ public final class ChatModel {
     /// Our messages waiting in Rust's outbox (written offline, or the
     /// server could not be reached). Rust sends them by itself.
     public private(set) var waitingCount = 0
+    /// Conversation ids of the groups this device has left or was removed
+    /// from: read-only, and they can be deleted.
+    public private(set) var leftGroups: Set<String> = []
 
     /// Opens the core, reports the lifecycle and shuts the core down. The
     /// App (or Device Lab) attaches it with `ForgeLifecycle.attach`.
@@ -341,9 +344,29 @@ public final class ChatModel {
         guard let relay else { return }
         do {
             try await relay.leaveGroup(id: group.id)
+            leftGroups.insert(group.conversationId)
         } catch {
             actionError = Self.failure(error)
         }
+    }
+
+    /// Deletes a group conversation this device has left: the group, its
+    /// messages and files only it used. Rust refuses a group still in
+    /// ("Leave the group first"). True once deleted.
+    @discardableResult
+    public func deleteGroup(_ conversationId: String) async -> Bool {
+        guard let relay, let id = Self.groupId(conversationId) else { return false }
+        do {
+            try await relay.deleteGroup(id: id)
+        } catch {
+            actionError = Self.failure(error)
+            return false
+        }
+        conversations.removeAll { $0.id == conversationId }
+        messages[conversationId] = nil
+        leftGroups.remove(conversationId)
+        await refresh()
+        return true
     }
 
     /// "Delivered to 2 of 3" for one of our messages in a group, or nil.
@@ -371,6 +394,9 @@ public final class ChatModel {
             // What Rust kept, which includes devices and groups listed
             // just now even when the server couldn't be reached.
             conversations = core.cachedConversations()
+        }
+        if let groups = try? await relay?.groups() {
+            leftGroups = Set(groups.filter(\.left).map(\.conversationId))
         }
         hasListed = true
     }

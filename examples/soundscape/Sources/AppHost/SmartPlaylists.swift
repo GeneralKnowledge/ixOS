@@ -15,7 +15,7 @@ struct SmartPlaylistsSection: View {
         Section("Smart Playlists") {
             ForEach(model.collection.smartPlaylists, id: \.id) { list in
                 NavigationLink(value: ListenRoute.smartPlaylist(list.id)) {
-                    SmartPlaylistRow(list: list).forgeSurfaceSource(ListenRoute.smartPlaylist(list.id))
+                    SmartPlaylistRow(list: list)
                 }
                     .accessibilityIdentifier(list.builtIn ? "playlists.builtInSmart" : "playlists.smart")
                     .forgeRowActions {
@@ -37,6 +37,7 @@ struct SmartPlaylistRow: View {
     var body: some View {
         HStack(spacing: 12) {
             SmartPlaylistArtwork(list: list, size: 56)
+                .forgeSurfaceSource(ListenRoute.smartPlaylist(list.id))
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.name).font(.headline).lineLimit(1)
                 Text(TakeFormat.smartSummary(list))

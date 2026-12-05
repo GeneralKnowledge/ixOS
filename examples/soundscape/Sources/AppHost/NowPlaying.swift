@@ -1,6 +1,7 @@
 #if os(iOS)
 @preconcurrency import SoundscapeFFI
 import AVKit
+import Combine
 import ForgeAppKit
 import ForgeUI
 import MediaPlayer
@@ -25,6 +26,12 @@ struct NowPlayingView: View {
     @State private var showingLyrics = false
     @State private var showingQueue = false
     @State private var addingToPlaylist = false
+    @State private var stretching = false
+    @State private var showingBeats = false
+    @State private var experiencing = false
+    @Environment(BeatsPlayer.self) private var beats
+    @Environment(StretchPlayer.self) private var stretch
+    @Environment(LivePlayer.self) private var live
     /// A Jamendo lookup for Go to Album or Go to Artist; a newer one, or
     /// closing Now Playing, cancels it, so a late answer opens nothing.
     @State private var lookup: Task<Void, Never>?
@@ -32,7 +39,9 @@ struct NowPlayingView: View {
 
     var body: some View {
         ZStack {
-            NowPlayingBackground(palette: palette, current: player.current)
+            NowPlayingBackground(palette: palette,
+                                 cover: player.current.map { NowPlayingBackground.Cover(id: $0.id, title: $0.song, url: $0.artworkUrl) },
+                                 moving: player.isPlaying)
             if let current = player.current {
                 VStack(spacing: 0) {
                     grabber
@@ -41,6 +50,9 @@ struct NowPlayingView: View {
                             .padding(.top, 8)
                         LyricsScroll(lyrics: lyrics, player: player, sung: .white, edge: 0)
                             .mask(fadeEdges)
+                            // The words rise into the space the cover leaves
+                            // as it shrinks into the header (S8).
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 24)))
                     } else {
                         bigArtwork(current)
                         titleRow(current)
@@ -72,7 +84,7 @@ struct NowPlayingView: View {
         // VoiceOver: a two-finger scrub closes the player, a two-finger
         // double tap plays or pauses.
         .accessibilityAction(.escape) { dismiss() }
-        .accessibilityAction(.magicTap) { player.toggle() }
+        .accessibilityAction(.magicTap) { stretch.isActive ? stretch.toggle() : player.toggle() }
         .onDisappear { lookup?.cancel() }
         .task(id: player.current?.artworkUrl ?? player.current?.song) {
             guard let current = player.current else { return }
@@ -85,12 +97,26 @@ struct NowPlayingView: View {
         .sheet(isPresented: $showingQueue) {
             QueueSheet(model: model, player: player)
         }
+        .sheet(isPresented: $stretching) {
+            if let current = player.current {
+                StretchView(song: current, songSeconds: player.duration, music: player, live: live)
+                    .environment(stretch)
+                    .environment(beats)
+            }
+        }
+        .sheet(isPresented: $showingBeats) {
+            BeatsView().environment(beats).environment(stretch)
+        }
+        .fullScreenCover(isPresented: $experiencing) {
+            ExperienceView().environment(stretch).environment(beats)
+        }
         .sheet(isPresented: $addingToPlaylist) {
             if let trackId = player.current?.trackId {
                 AddToPlaylistSheet(model: model, trackIds: [trackId])
             }
         }
         .forgeFeedback(model.feedback)
+        .forgeFeedback(player.feedback)
     }
 
     // MARK: Parts
@@ -133,10 +159,19 @@ struct NowPlayingView: View {
                 .transition(.opacity)
                 .matchedGeometryEffect(id: "artwork", in: artworkSpace)
                 .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+                // The cover's own colour, glowing faintly behind it.
+                .ambientLight(.ambient, treatments: [.glow],
+                              in: RoundedRectangle(cornerRadius: CGFloat(ForgeRadius.standard.l), style: .continuous))
                 .scaleEffect(playing || reduceMotion ? 1 : 0.86)
                 .animation(SoundscapeMotion.spring(reduced: reduceMotion), value: playing)
                 .forgeAnimation(.standard, value: current.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                // Swipe the cover for the next song or the one before.
+                .skipSwipe(enabled: !player.isComparing && player.switching == nil,
+                           hasNext: player.hasNext, hasPrevious: player.hasSongBefore,
+                           next: { player.next() },
+                           previous: { player.previous(restartFirst: false) })
         }
         .padding(.vertical, 20)
         .accessibilityHidden(true)
@@ -148,8 +183,10 @@ struct NowPlayingView: View {
             Artwork(title: current.song, url: current.artworkUrl, size: 56)
                 .matchedGeometryEffect(id: "artwork", in: artworkSpace)
             titles(current, font: .headline)
+                .matchedGeometryEffect(id: "titles", in: artworkSpace, anchor: .leading)
             Spacer(minLength: 0)
             titleActions(current)
+                .matchedGeometryEffect(id: "titleActions", in: artworkSpace, anchor: .trailing)
         }
         .padding(.bottom, 8)
     }
@@ -157,8 +194,10 @@ struct NowPlayingView: View {
     private func titleRow(_ current: TakePlayer.Loaded) -> some View {
         HStack(alignment: .center, spacing: 12) {
             titles(current, font: .title3.bold())
+                .matchedGeometryEffect(id: "titles", in: artworkSpace, anchor: .leading)
             Spacer(minLength: 0)
             titleActions(current)
+                .matchedGeometryEffect(id: "titleActions", in: artworkSpace, anchor: .trailing)
         }
     }
 
@@ -182,15 +221,18 @@ struct NowPlayingView: View {
 
     private func titleText(_ current: TakePlayer.Loaded, font: Font) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(player.isComparing ? "Comparing · \(player.active == .a ? "A" : "B")" : current.song)
+            // A long title glides to show the rest while the song plays.
+            MarqueeText(text: player.isComparing ? "Comparing · \(player.active == .a ? "A" : "B")" : current.song,
+                        active: player.isPlaying)
                 .font(font)
                 .foregroundStyle(.white)
-                .lineLimit(1)
             Text(subtitle(current))
                 .font(font == .headline ? .subheadline : .title3)
                 .foregroundStyle(.white.opacity(ArtworkPalette.secondaryTextOpacity))
                 .lineLimit(1)
         }
+        // The words change with the song, together with the artwork.
+        .songChange(current.id)
         .accessibilityElement(children: .combine)
     }
 
@@ -200,17 +242,24 @@ struct NowPlayingView: View {
             .nonEmpty ?? current.label
     }
 
-    @ViewBuilder private func titleActions(_ current: TakePlayer.Loaded) -> some View {
-        if let trackId = current.trackId, !player.isComparing {
-            FavouriteButton(model: model, id: trackId, identifier: "nowPlayingSheet.favourite",
-                            queued: player.currentQueued)
-                .labelStyle(.iconOnly)
-                .tint(.white)
-                .font(.title3)
-                .frame(width: 36, height: 36)
-                .nowPlayingCircle()
+    /// The heart and More, as one piece so they move together between the
+    /// cover's row and the lyrics header.
+    private func titleActions(_ current: TakePlayer.Loaded) -> some View {
+        HStack(spacing: 12) {
+            if let trackId = current.trackId, !player.isComparing {
+                FavouriteButton(model: model, id: trackId, identifier: "nowPlayingSheet.favourite",
+                                queued: player.currentQueued)
+                    .labelStyle(.iconOnly)
+                    .tint(.white)
+                    .font(.title3)
+                    .frame(width: 36, height: 36)
+                    .nowPlayingCircle()
+                    // The circle stays 36 pt; the target is 44 (S9).
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            moreMenu(current)
         }
-        moreMenu(current)
     }
 
     // MARK: Go to Album, Go to Artist
@@ -331,6 +380,20 @@ struct NowPlayingView: View {
                     }
                 }
             }
+            if !player.isComparing {
+                Button(stretch.isActive ? "Stretching…" : "Stretch", systemImage: "waveform.path") {
+                    stretching = true
+                }
+                .accessibilityIdentifier("nowPlayingSheet.stretch")
+            }
+            Button(beats.isOn ? "Beats On" : "Beats", systemImage: "waveform.circle") {
+                showingBeats = true
+            }
+            .accessibilityIdentifier("nowPlayingSheet.beats")
+            Button("Experience", systemImage: "sparkles") {
+                experiencing = true
+            }
+            .accessibilityIdentifier("nowPlayingSheet.experience")
             Section {
                 SleepTimerMenu(player: player)
                 SpeedMenu(model: model, player: player)
@@ -340,6 +403,9 @@ struct NowPlayingView: View {
                 }
             }
             Button("Stop", systemImage: "stop.fill", role: .destructive) {
+                // Stop ends a stretch too: once the music closes there is
+                // no way back to its controls but the lock screen.
+                stretch.stop(handBack: false)
                 player.stop()
                 dismiss()
             }
@@ -350,7 +416,8 @@ struct NowPlayingView: View {
                 .foregroundStyle(.white)
                 .frame(width: 36, height: 36)
                 .nowPlayingCircle()
-                .contentShape(Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("More")
         .accessibilityIdentifier("nowPlayingSheet.more")
@@ -375,7 +442,10 @@ struct NowPlayingView: View {
                     } label: {
                         Image(systemName: saved ? "pin.fill" : "pin")
                             .frame(width: 36, height: 36)
-                            .nowPlayingCircle()
+                            .nowPlayingCircle(selected: saved)
+                            // The circle stays 36 pt; the target is 44 (S9).
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel(saved ? "Remove Saved Station" : "Save Station")
                     .accessibilityHint("Keeps it first in Hear Nonstop Music")
@@ -387,7 +457,10 @@ struct NowPlayingView: View {
                 } label: {
                     Image(systemName: feeling == .dislike ? "hand.thumbsdown.fill" : "hand.thumbsdown")
                         .frame(width: 36, height: 36)
-                        .nowPlayingCircle()
+                        .nowPlayingCircle(selected: feeling == .dislike)
+                        // The circle stays 36 pt; the target is 44 (S9).
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Dislike")
                 .accessibilityValue(feeling == .dislike ? "On" : "Off")
@@ -398,7 +471,10 @@ struct NowPlayingView: View {
                 } label: {
                     Image(systemName: feeling == .like ? "hand.thumbsup.fill" : "hand.thumbsup")
                         .frame(width: 36, height: 36)
-                        .nowPlayingCircle()
+                        .nowPlayingCircle(selected: feeling == .like)
+                        // The circle stays 36 pt; the target is 44 (S9).
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Like")
                 .accessibilityValue(feeling == .like ? "On" : "Off")
@@ -537,30 +613,95 @@ struct NowPlayingView: View {
 
 /// The player's backdrop: the artwork's colours top to bottom, the artwork
 /// itself blurred very large over them, and a darker foot so the controls
-/// always read.
-private struct NowPlayingBackground: View {
+/// always read. Live radio's player uses it too, from the station's logo.
+struct NowPlayingBackground: View {
+    /// The picture the colours come from.
+    struct Cover: Equatable {
+        let id: String
+        let title: String
+        let url: String?
+    }
+
     let palette: ArtworkPalette
-    let current: TakePlayer.Loaded?
+    let cover: Cover?
+    /// Music is playing: the blurred cover drifts, very slowly (S8). It
+    /// rests where it is when paused, and never moves under Reduce Motion
+    /// or Low Power Mode.
+    var moving = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// When the drift started, less any time it spent resting, so a pause
+    /// holds it in place and playing again carries on from there.
+    @State private var driftStart = Date()
+    @State private var heldAt: TimeInterval = 0
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    private var drifts: Bool {
+        moving && !reduceMotion && !lowPower
+    }
 
     var body: some View {
         ZStack {
             LinearGradient(colors: [palette.top.color, palette.bottom.color], startPoint: .top, endPoint: .bottom)
-            if let current, current.artworkUrl != nil {
+            // Covers without a picture drift too, as their stand-in.
+            if let current = cover {
                 GeometryReader { proxy in
-                    Artwork(title: current.song, url: current.artworkUrl, size: max(proxy.size.height, 1))
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .blur(radius: 80)
-                        // Fainter over a bright cover, so text keeps 4.5:1
-                        // over the composite (ArtworkPalette.fitted).
-                        .opacity(palette.artworkOpacity)
+                    // 30 frames a second is plenty for something this slow.
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !drifts)) { context in
+                        let t = drifts ? context.date.timeIntervalSince(driftStart) : heldAt
+                        Artwork(title: current.title, url: current.url, size: max(proxy.size.height, 1))
+                            .frame(width: proxy.size.width, height: proxy.size.height)
+                            .blur(radius: 80)
+                            // Fainter over a bright cover, so text keeps 4.5:1
+                            // over the composite (ArtworkPalette.fitted).
+                            .opacity(palette.artworkOpacity)
+                            .modifier(Drift(t: t, size: proxy.size))
+                    }
                 }
+                .clipped()
                 .id(current.id)
                 .transition(.opacity)
             }
             LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .center, endPoint: .bottom)
         }
+        // The cover behind changes with the song, on the same timing.
+        .animation(SoundscapeMotion.songChange, value: cover?.id)
         .ignoresSafeArea()
         .accessibilityHidden(true)
+        .onChange(of: drifts) { _, now in
+            if now {
+                driftStart = Date().addingTimeInterval(-heldAt)
+            } else {
+                heldAt = Date().timeIntervalSince(driftStart)
+            }
+        }
+        // Posted on a background queue, so hop to the main one.
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+                .receive(on: DispatchQueue.main)
+        ) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+    }
+
+    /// Where the cover sits `t` seconds into its drift: a few per cent
+    /// off centre, a few degrees turned and a little larger or smaller, on
+    /// slow periods that don't line up (about a minute each), so it never
+    /// visibly repeats. Always enlarged enough that no edge shows.
+    private struct Drift: ViewModifier {
+        let t: TimeInterval
+        let size: CGSize
+
+        func body(content: Content) -> some View {
+            let turn = 2 * Double.pi
+            content
+                // Big and slow enough to see the colours wander under the
+                // blur, never fast enough to pull the eye off the title.
+                .scaleEffect(1.35 + 0.1 * sin(t * turn / 23))
+                .rotationEffect(.degrees(12 * sin(t * turn / 37)))
+                .offset(x: 0.1 * size.width * sin(t * turn / 19),
+                        y: 0.08 * size.height * cos(t * turn / 29))
+        }
     }
 }
 
@@ -570,6 +711,10 @@ private struct NowPlayingBackground: View {
 private struct NowPlayingScrubber: View {
     let player: TakePlayer
     @State private var dragging: Double?
+    @State private var released = 0
+    /// The right-hand time shows the song's length instead of the time
+    /// left; tapping it flips between the two, and the choice is kept.
+    @AppStorage("soundscape.nowPlaying.showsLength") private var showsLength = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var duration: Double { max(player.duration, 1) }
@@ -604,7 +749,10 @@ private struct NowPlayingScrubber: View {
                             }
                         }
                         .onEnded { _ in
-                            if let to = dragging { player.seek(to: to) }
+                            if let to = dragging {
+                                player.seek(to: to)
+                                released += 1
+                            }
                             withForgeAnimation(.quick, reduceMotion: reduceMotion) { dragging = nil }
                         }
                 )
@@ -613,15 +761,36 @@ private struct NowPlayingScrubber: View {
             HStack {
                 Text(TakeFormat.time(shown))
                 Spacer()
-                Text("-" + TakeFormat.time(max(player.duration - shown, 0)))
+                Button {
+                    withForgeAnimation(.quick, reduceMotion: reduceMotion) { showsLength.toggle() }
+                } label: {
+                    Text(showsLength
+                         ? TakeFormat.time(player.duration)
+                         : "-" + TakeFormat.time(max(player.duration - shown, 0)))
+                        .contentTransition(.numericText())
+                        .padding(.vertical, 6)
+                        .padding(.leading, 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -6)
+                .accessibilityIdentifier("nowPlayingSheet.timeFlip")
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.white.opacity(dragging == nil ? 0.6 : 0.9))
             .accessibilityHidden(true)
         }
+        // Letting go of the position taps once, where the song now is.
+        .sensoryFeedback(.impact(weight: .light), trigger: released)
         .accessibilityElement()
         .accessibilityLabel("Position")
         .accessibilityValue("\(TakeFormat.time(shown)) of \(TakeFormat.time(player.duration))")
+        // The time flip is a visual preference (VoiceOver always hears both
+        // times in the value above), offered as an action on the position
+        // so it is reachable without exposing a second element.
+        .accessibilityAction(named: showsLength ? "Show Time Left" : "Show Song Length") {
+            showsLength.toggle()
+        }
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: player.skipAhead()
@@ -677,14 +846,16 @@ private struct TransportPress: ButtonStyle {
 private struct TransportPressBody: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AmbientLightingController.self) private var lighting: AmbientLightingController?
 
     var body: some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.9 : 1)
             .background {
+                // Pressed is Level 2: the disc takes the song's glow colour.
                 Circle()
-                    .fill(.white.opacity(configuration.isPressed ? 0.12 : 0))
+                    .fill((lighting?.palette.glow.color ?? .white).opacity(configuration.isPressed ? 0.2 : 0))
             }
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
@@ -764,31 +935,42 @@ private struct QueueSheet: View {
                 if let current = player.current {
                     Section("Playing") {
                         QueueRow(title: current.song, subtitle: current.artist ?? current.label,
-                                 artworkUrl: current.artworkUrl, playing: player.isPlaying)
+                                 artworkUrl: current.artworkUrl, mark: player.isPlaying)
                     }
                 }
                 Section(player.upcoming.isEmpty ? "Nothing Up Next" : "Up Next") {
-                    ForEach(player.upcoming) { entry in
+                    let upcoming = player.upcoming
+                    ForEach(Array(upcoming.enumerated()), id: \.element.id) { offset, entry in
                         Button {
                             player.jump(to: entry.position)
                         } label: {
                             QueueRow(title: entry.track.title, subtitle: entry.track.artist,
-                                     artworkUrl: entry.track.artworkUrl, playing: false)
+                                     artworkUrl: entry.track.artworkUrl, mark: nil)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("upNext.song")
+                        // Held still, a long press opens this menu; moved,
+                        // it lifts the row into the drag (`onMove`).
                         .forgeRowActions {
                             Button("Remove", systemImage: "minus.circle", role: .destructive) {
-                                if let index = player.remove(at: entry.position) {
-                                    model.banner = .undo(
-                                        "Removed “\(entry.track.title)” from Up Next",
-                                        action: .queue(index: index, position: entry.position),
-                                        identifier: "undo.queue"
-                                    )
-                                }
+                                remove(entry)
                             }
                             .accessibilityIdentifier("upNext.remove")
                         }
+                        .accessibilityActions {
+                            if offset > 0 {
+                                Button("Move Up") { move(offset, to: offset - 1) }
+                            }
+                            if offset + 1 < upcoming.count {
+                                Button("Move Down") { move(offset, to: offset + 1) }
+                            }
+                        }
+                    }
+                    .onMove { source, destination in
+                        // `destination` counts the rows before the move, so
+                        // a row dragged down lands one above it.
+                        guard source.count == 1, let from = source.first else { return }
+                        move(from, to: destination > from ? destination - 1 : destination, announce: false)
                     }
                 }
             }
@@ -821,6 +1003,30 @@ private struct QueueSheet: View {
         .presentationDragIndicator(.visible)
     }
 
+    /// Moves the Up Next row at `from` to `to` (both rows of Up Next).
+    /// VoiceOver's Move Up and Move Down then say where the song is now; a
+    /// drag needs no words, the row is where it was dropped.
+    private func move(_ from: Int, to: Int, announce: Bool = true) {
+        let upcoming = player.upcoming
+        guard from != to, upcoming.indices.contains(from), upcoming.indices.contains(to) else { return }
+        player.move(from: upcoming[from].position, to: upcoming[to].position)
+        if announce {
+            AccessibilityNotification.Announcement(
+                "\(upcoming[from].track.title), \(to + 1) of \(upcoming.count) in Up Next"
+            ).post()
+        }
+    }
+
+    private func remove(_ entry: QueueEntry) {
+        if let index = player.remove(at: entry.position) {
+            model.banner = .undo(
+                "Removed “\(entry.track.title)” from Up Next",
+                action: .queue(index: index, position: entry.position),
+                identifier: "undo.queue"
+            )
+        }
+    }
+
     static func repeatTitle(_ mode: RepeatMode) -> String {
         switch mode {
         case .off, .all: return "Repeat"
@@ -841,7 +1047,9 @@ private struct QueueRow: View {
     let title: String
     let subtitle: String
     let artworkUrl: String?
-    let playing: Bool
+    /// The song playing carries the playing mark: moving while it plays,
+    /// still while paused. Nil for the songs after it.
+    let mark: Bool?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -851,11 +1059,8 @@ private struct QueueRow: View {
                 Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if playing {
-                Image(systemName: "waveform")
-                    .symbolEffect(.variableColor.iterative, options: .repeating)
-                    .foregroundStyle(.tint)
-                    .accessibilityLabel("Playing")
+            if let mark {
+                PlayingMark(playing: mark)
             }
         }
         .contentShape(Rectangle())
