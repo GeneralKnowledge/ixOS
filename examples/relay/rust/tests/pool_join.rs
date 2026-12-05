@@ -157,6 +157,14 @@ fn a_device_joins_once_with_a_code_and_gets_its_records() {
         shown.policy_version == 2 && shown.members[0].status == Some(Status::Suspended)
     });
 
+    // The worker keeps that newest policy beside its key folder too, so
+    // an older copy of its database can't bring the old standing back.
+    assert!(std::fs::read_dir(&worker_keys).unwrap().any(|e| e
+        .unwrap()
+        .path()
+        .extension()
+        .is_some_and(|x| x == "policy")));
+
     // Being a pool contact gives nothing else: the laptop isn't a device
     // of the worker's, and the worker sees no devices.
     assert!(worker.devices().is_empty());

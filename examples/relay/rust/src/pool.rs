@@ -281,6 +281,11 @@ pub enum PoolError {
     AlreadyInPool,
     #[error("{0} isn't a device id")]
     BadDevice(String),
+    #[error(
+        "the pool policy kept beside the authority key is damaged; \
+         nothing is decided until it is restored (relay pool restore)"
+    )]
+    PolicyMarkDamaged,
     #[error("{0}")]
     Storage(String),
 }
@@ -912,6 +917,88 @@ pub(crate) fn load_key(path: &std::path::Path) -> Result<Option<SecretKey>, Pool
     }
 }
 
+/// Where this device keeps the newest policy it has trusted, beside the
+/// authority's key and outside Relay's data folder: a database put back
+/// from an older copy can't bring back a revoked or suspended member,
+/// because the policy that changed its standing is still here, signed,
+/// and is taken again (Reuben's review of #514). It only ever moves
+/// forward. Lose both the database and this folder and the authority
+/// signs from its backup, as before.
+pub(crate) fn mark_path(dir: &std::path::Path, network: &PublicKey) -> std::path::PathBuf {
+    dir.join(format!("{network}.policy"))
+}
+
+/// The newest policy kept beside the key, if any. One that is unreadable
+/// or doesn't verify fails closed: nothing is decided on a database that
+/// may be older than what this device has seen.
+fn read_mark(
+    dir: &std::path::Path,
+    network: &PublicKey,
+) -> Result<Option<(Policy, Signed)>, PoolError> {
+    let bytes = match std::fs::read(mark_path(dir, network)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(PoolError::Storage(e.to_string())),
+    };
+    let damaged = || PoolError::PolicyMarkDamaged;
+    let signed = Signed::decode(&bytes).map_err(|_| damaged())?;
+    let policy = open::<Policy>(network, &signed).map_err(|_| damaged())?;
+    Ok(Some((policy, signed)))
+}
+
+/// Keeps `pool`'s policy beside the key when it is newer than the one
+/// kept there: written whole to a new file, synced, then renamed over the
+/// old, so a crash leaves one or the other.
+pub(crate) fn save_mark(dir: &std::path::Path, pool: &Pool) -> Result<(), PoolError> {
+    use std::io::Write;
+    let Some((policy, signed)) = &pool.policy else {
+        return Ok(());
+    };
+    if read_mark(dir, &pool.network)?.is_some_and(|(held, _)| held.version >= policy.version) {
+        return Ok(());
+    }
+    let storage = |e: std::io::Error| PoolError::Storage(e.to_string());
+    std::fs::create_dir_all(dir).map_err(storage)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(storage)?;
+    }
+    let path = mark_path(dir, &pool.network);
+    let partial = path.with_extension("policy.partial");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&partial).map_err(storage)?;
+    file.write_all(&signed.encode()).map_err(storage)?;
+    file.sync_all().map_err(storage)?;
+    std::fs::rename(&partial, &path).map_err(storage)?;
+    if let Ok(folder) = std::fs::File::open(dir) {
+        let _ = folder.sync_all();
+    }
+    Ok(())
+}
+
+/// Takes the policy kept beside the key into `pool` when it is newer than
+/// the database's. Returns whether it was.
+pub(crate) fn apply_mark(
+    dir: &std::path::Path,
+    pool: &mut Pool,
+    now_ms: i64,
+) -> Result<bool, PoolError> {
+    let Some((policy, signed)) = read_mark(dir, &pool.network)? else {
+        return Ok(false);
+    };
+    if policy.version <= pool.version() {
+        return Ok(false);
+    }
+    pool.accept_policy(&signed, now_ms)
+}
+
 // The authority's side, on the device that holds the key (the laptop).
 
 /// A member as the authority's device sees it.
@@ -985,11 +1072,14 @@ impl crate::RelayCore {
         c: &Connection,
         keys: &std::path::Path,
     ) -> Result<(Pool, Authority), PoolError> {
-        let pool = load(c)?.ok_or(PoolError::NoNetwork)?;
+        let mut pool = load(c)?.ok_or(PoolError::NoNetwork)?;
         let key = load_key(&key_path(keys, &pool.network))?.ok_or(PoolError::NotAuthority)?;
         if key.public() != pool.network {
             return Err(PoolError::NotAuthority);
         }
+        // A database older than the last policy signed here signs on from
+        // that policy, never from its own.
+        apply_mark(keys, &mut pool, unix_ms())?;
         let policy = pool
             .policy
             .as_ref()
@@ -1022,12 +1112,52 @@ impl crate::RelayCore {
             let mut pool = Pool::pinned(authority.network());
             pool.accept_policy(&policy, now)?;
             save(c, &pool)?;
-            Ok(authority.network().to_string())
+            Ok((authority.network().to_string(), pool))
         });
-        if made.is_err() {
-            let _ = std::fs::remove_file(&path);
+        let (network, pool) = match made {
+            Ok(made) => made,
+            Err(err) => {
+                let _ = std::fs::remove_file(&path);
+                return Err(err);
+            }
+        };
+        save_mark(keys, &pool)?;
+        Ok(network)
+    }
+
+    /// An authority change in one transaction, then its policy kept
+    /// beside the key once the database has it.
+    fn authority_write<T>(
+        &self,
+        keys: &std::path::Path,
+        work: impl FnOnce(&mut Pool, &mut Authority) -> Result<T, PoolError>,
+    ) -> Result<T, PoolError> {
+        let (value, pool) = self.pool_write(|c| {
+            let (mut pool, mut authority) = self.pool_authority(c, keys)?;
+            let value = work(&mut pool, &mut authority)?;
+            save(c, &pool)?;
+            Ok((value, pool))
+        })?;
+        save_mark(keys, &pool)?;
+        Ok(value)
+    }
+
+    /// Brings the saved pool up to the newest policy kept in `keys`, when
+    /// the database is older (put back from a copy). Run when Relay opens.
+    pub fn pool_catch_up(&self, keys: &std::path::Path) -> Result<bool, PoolError> {
+        if self.peer_logs.store().read(load)?.is_none() {
+            return Ok(false);
         }
-        made
+        self.pool_write(|c| {
+            let Some(mut pool) = load(c)? else {
+                return Ok(false);
+            };
+            let newer = apply_mark(keys, &mut pool, unix_ms())?;
+            if newer {
+                save(c, &pool)?;
+            }
+            Ok(newer)
+        })
     }
 
     /// Admits a device to the pool with `roles`.
@@ -1040,10 +1170,8 @@ impl crate::RelayCore {
     ) -> Result<(), PoolError> {
         let member = device_bytes(endpoint_id)?;
         let now = unix_ms();
-        self.pool_write(|c| {
-            let (mut pool, authority) = self.pool_authority(c, keys)?;
-            pool.accept_membership(&authority.admit(member, display_name, roles, now)?, now)?;
-            save(c, &pool)
+        self.authority_write(keys, |pool, authority| {
+            pool.accept_membership(&authority.admit(member, display_name, roles, now)?, now)
         })
     }
 
@@ -1058,8 +1186,7 @@ impl crate::RelayCore {
     ) -> Result<i64, PoolError> {
         let subject = device_bytes(endpoint_id)?;
         let now = unix_ms();
-        self.pool_write(|c| {
-            let (mut pool, authority) = self.pool_authority(c, keys)?;
+        self.authority_write(keys, |pool, authority| {
             let m = pool.member(&subject)?;
             let role = match side {
                 Side::Request => m.roles.request,
@@ -1077,7 +1204,6 @@ impl crate::RelayCore {
             };
             let signed = authority.grant(subject, capability, scope, now)?;
             pool.accept_grant(&signed, now)?;
-            save(c, &pool)?;
             Ok(now + GRANT_LIFETIME_MS)
         })
     }
@@ -1091,8 +1217,7 @@ impl crate::RelayCore {
     ) -> Result<u64, PoolError> {
         let member = device_bytes(endpoint_id)?;
         let now = unix_ms();
-        self.pool_write(|c| {
-            let (mut pool, mut authority) = self.pool_authority(c, keys)?;
+        self.authority_write(keys, |pool, authority| {
             // Admitted, whatever its standing: reinstating a suspended
             // member is the point.
             if !pool.memberships.iter().any(|(m, _)| m.member == member) {
@@ -1113,7 +1238,6 @@ impl crate::RelayCore {
                 let fresh = authority.admit(member, &old.display_name, old.roles, now)?;
                 pool.accept_membership(&fresh, now)?;
             }
-            save(c, &pool)?;
             Ok(pool.version())
         })
     }
@@ -1121,9 +1245,10 @@ impl crate::RelayCore {
     /// The pool this device is in, if any.
     pub fn pool_show(&self, keys: &std::path::Path) -> Result<Option<PoolView>, PoolError> {
         let pool = self.peer_logs.store().read(load)?;
-        let Some(pool) = pool else {
+        let Some(mut pool) = pool else {
             return Ok(None);
         };
+        apply_mark(keys, &mut pool, unix_ms())?;
         let authority = load_key(&key_path(keys, &pool.network))?;
         // A clock that went back reports every grant as ended.
         let now = {
@@ -1356,6 +1481,10 @@ impl crate::RelayCore {
                     }
                 }
             }
+            // A policy newer than the backup's, kept beside the key on
+            // this device, wins: a backup can't bring back a revoked
+            // member either.
+            apply_mark(keys, &mut pool, now)?;
             if pool.policy.is_none() {
                 return Err(PoolError::Malformed);
             }
@@ -1366,12 +1495,17 @@ impl crate::RelayCore {
                 let _ = pool.accept_grant(s, now);
             }
             save(c, &pool)?;
-            Ok(network.to_string())
+            Ok(pool)
         });
-        if restored.is_err() {
-            let _ = std::fs::remove_file(&path);
-        }
-        restored
+        let pool = match restored {
+            Ok(pool) => pool,
+            Err(err) => {
+                let _ = std::fs::remove_file(&path);
+                return Err(err);
+            }
+        };
+        save_mark(keys, &pool)?;
+        Ok(network.to_string())
     }
 }
 
