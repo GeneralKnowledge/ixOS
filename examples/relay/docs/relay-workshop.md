@@ -723,6 +723,11 @@ what is unverified.
 | W7 | Recommending a device: eligibility, preferences, simple scoring that explains itself | Unsuitable devices excluded; estimates shown as estimates; manual choice stays |
 | W8 | Evaluation: trusted people's devices, then whether any wider network makes sense | A written decision, built only if own-device use shows demand |
 
+A centrally governed, opt-in compute pool (an authority, voluntary
+capacity donations and contribution accounting) extends this roadmap
+after W3 without changing W1 to W3: see [Workshop W0.5](relay-workshop-pool.md),
+stages P1 to P5. For an administered network it takes the place of W8.
+
 ### PRs for W1 to W3
 
 | PR | Scope |
