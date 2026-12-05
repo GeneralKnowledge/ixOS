@@ -15,6 +15,7 @@ Read in this order.
 | [forgeappkit.md](forgeappkit.md) | ForgeAppKit: alerts, confirmations and destinations as model values, load and submission state, form errors |
 | [native-services.md](native-services.md) | Keychain, notifications, permissions, location and other iPhone features |
 | [forge-reader.md](forge-reader.md) | ForgeReader: documents as styled blocks, reading positions, the SwiftUI reading view |
+| [forge-map.md](forge-map.md) | ForgeMap: map pins that never overlap, grouped by where they land on screen |
 | [app-config.md](app-config.md) | `forge.toml`: name, version, icon, permission prompts, entitlements |
 | [localization.md](localization.md) | Translating an app: String Catalogs, plurals, permission texts |
 

@@ -13,6 +13,7 @@
 //! queries read a published copy and never wait.
 
 pub mod archive;
+pub mod beats;
 pub mod catalogue;
 pub mod collection;
 pub mod jamendo;
@@ -28,11 +29,16 @@ pub mod musicbrainz;
 pub mod offline;
 pub mod playback;
 pub mod playlist_plan;
+pub mod presets;
 pub mod queue;
+pub mod scene;
 pub mod search;
+pub mod signal;
 pub mod smart;
 pub mod station;
+pub mod stretch;
 pub mod test_catalogue;
+pub mod visuals;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -35,6 +35,9 @@ public final class ListenModel {
         /// A song taken out of the queue: its index in the queue's tracks
         /// and where it was in the play order. The player puts it back.
         case queue(index: UInt32, position: UInt32)
+        /// Songs added with Play Next or Add to Queue: their indexes in the
+        /// queue's tracks and their track ids. The player takes them out.
+        case queueAdded(indexes: [UInt32], trackIds: [String])
         /// A playlist's songs before a removal.
         case playlistSongs(id: UInt64, trackIds: [String])
         case deletedPlaylist(UInt64)
@@ -683,8 +686,10 @@ public final class ListenModel {
     /// A song, album or artist (by library id) becomes a favourite, or stops being one.
     public func toggleFavourite(_ id: String) async {
         do {
-            collection = try await core.setFavourite(id: id, on: !isFavourite(id))
-            feedback.play(.success)
+            let on = !isFavourite(id)
+            collection = try await core.setFavourite(id: id, on: on)
+            // Something kept is a success; losing one isn't a reward.
+            if on { feedback.play(.success) }
         } catch {
             report(error)
         }
@@ -821,12 +826,12 @@ public final class ListenModel {
         return detail
     }
 
-    /// Takes back what the banner offered (all but the queue, which the
-    /// player puts back).
+    /// Takes back what the banner offered (all but the queue's changes,
+    /// which the player takes back).
     public func undo(_ undo: Undo) async {
         do {
             switch undo {
-            case .queue:
+            case .queue, .queueAdded:
                 return
             case .playlistSongs(let id, let trackIds):
                 _ = try await core.setPlaylistTracks(id: id, trackIds: trackIds)
@@ -1136,7 +1141,9 @@ extension PlaylistEntry: Identifiable {
 extension Take: Identifiable {}
 
 extension QueueEntry: Identifiable {
-    public var id: UInt32 { position }
+    /// The song's index in the queue, which stays with it when it moves,
+    /// so a dragged row is the same row where it lands.
+    public var id: UInt32 { index }
 }
 
 

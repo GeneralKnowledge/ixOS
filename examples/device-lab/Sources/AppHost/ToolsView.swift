@@ -13,6 +13,7 @@ struct ToolsView: View {
     @State private var pythonLab = PythonLabModel.live()
     @State private var harness = BonsaiHarnessModel.live()
     @State private var a2uiLab = A2uiLabModel()
+    @State private var talk = VoiceChatModel.live()
 
     var body: some View {
         List {
@@ -65,6 +66,17 @@ struct ToolsView: View {
                 .accessibilityIdentifier("dashboard.aiLab")
             } footer: {
                 Text("Experiments with Apple's on-device model: speed, Stop, structured output.")
+            }
+            Section {
+                NavigationLink {
+                    VoiceChatView(model: talk)
+                        .onAppear { talk.bonsai = harness }
+                } label: {
+                    Label("Talk", systemImage: "waveform")
+                }
+                .accessibilityIdentifier("tools.talk")
+            } footer: {
+                Text("A hands-free spoken conversation with Apple's model or Bonsai: talk over it, and it can cut in or speak up on its own. Say \"Bonsai, write…\" to hand Bonsai a project.")
             }
             Section {
                 NavigationLink {

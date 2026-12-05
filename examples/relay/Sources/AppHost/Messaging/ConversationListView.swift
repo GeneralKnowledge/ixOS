@@ -22,7 +22,8 @@ struct ChatsTab: View {
 }
 
 /// The conversations, most recent first, with a preview of the last message
-/// and an unread dot. Swipe to mark read or unread, or to mute. Pull to
+/// and an unread dot. Swipe to mark read or unread, or to mute (or delete
+/// a group this device has left). Pull to
 /// refresh re-lists them. The search field finds messages in every
 /// conversation stored on this iPhone.
 struct ConversationListView: View {
@@ -31,6 +32,10 @@ struct ConversationListView: View {
     let open: (ChatRoute) -> Void
     @State private var creating = false
     @State private var creatingGroup = false
+    /// The left group whose Delete was swiped, while its confirmation shows.
+    @State private var deletingGroup: String?
+    /// A delete under way: shown over the list until Relay has removed it.
+    @State private var removingGroup = false
     @State private var query = ""
     @State private var results: [ChatMessage] = []
     /// The query `results` answer: "No Results" waits for the search of
@@ -144,17 +149,23 @@ struct ConversationListView: View {
                 .listRowInsets(EdgeInsets(top: 10, leading: 4, bottom: 10, trailing: 16))
                 .accessibilityIdentifier("chats.conversation.\(conversation.id)")
                 .swipeActions(edge: .leading) { readAction(conversation) }
-                .swipeActions(edge: .trailing) { muteAction(conversation) }
+                .swipeActions(edge: .trailing) {
+                    deleteGroupAction(conversation)
+                    muteAction(conversation)
+                }
                 .contextMenu {
                     readAction(conversation)
                     muteAction(conversation)
+                    deleteGroupAction(conversation)
                 }
             }
         }
         // Full width like Messages, not an inset card.
         .listStyle(.plain)
         .overlay {
-            if model.conversations.isEmpty && model.listError == nil {
+            if removingGroup {
+                ProgressView()
+            } else if model.conversations.isEmpty && model.listError == nil {
                 if model.hasListed {
                     ForgeStateView.empty(
                         "No Conversations", systemImage: "bubble.left.and.bubble.right",
@@ -165,6 +176,36 @@ struct ConversationListView: View {
             }
         }
         .refreshable { await model.refresh() }
+        .confirmationDialog(
+            "Delete this conversation?", isPresented: deletingGroupShown, titleVisibility: .visible,
+            presenting: deletingGroup
+        ) { conversationId in
+            Button("Delete", role: .destructive) {
+                Task {
+                    removingGroup = true
+                    await model.deleteGroup(conversationId)
+                    removingGroup = false
+                }
+            }
+            .accessibilityIdentifier("chats.deleteGroupConfirm")
+        } message: { _ in
+            Text("Its messages are deleted from this device.")
+        }
+    }
+
+    private var deletingGroupShown: Binding<Bool> {
+        Binding(get: { deletingGroup != nil }, set: { if !$0 { deletingGroup = nil } })
+    }
+
+    /// Delete, only on a group this device has left (Rust refuses the
+    /// others).
+    @ViewBuilder private func deleteGroupAction(_ conversation: ChatConversation) -> some View {
+        if model.leftGroups.contains(conversation.id) {
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                deletingGroup = conversation.id
+            }
+            .accessibilityIdentifier("chats.deleteGroup")
+        }
     }
 
     @ViewBuilder private func readAction(_ conversation: ChatConversation) -> some View {

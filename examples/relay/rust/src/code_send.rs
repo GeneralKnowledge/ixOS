@@ -772,6 +772,7 @@ mod tests {
             Arc::new(AtomicBool::new(false)),
         )
         .await
+        .map(|(receipt, _)| receipt)
     }
 
     fn bytes(n: u32, seed: u32) -> Vec<u8> {
