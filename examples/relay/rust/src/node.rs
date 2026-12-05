@@ -177,6 +177,12 @@ impl Node {
                 },
             )
             .accept(
+                crate::work::WORK_ALPN,
+                crate::work::WorkHandler {
+                    host: Arc::clone(&devices),
+                },
+            )
+            .accept(
                 DEVICE_ALPN,
                 DeviceHandler {
                     host: Arc::clone(&devices),

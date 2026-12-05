@@ -32,6 +32,7 @@
 //!                                    on asks you for each task, auto doesn't
 //! relay work capabilities            the Workshop capabilities this device
 //!                                    has, and which it offers (W1)
+//! relay work capabilities <device>   what a trusted device offers you
 //! relay work enable|disable <capability>
 //!                                    offer one to the devices granted it,
 //!                                    or stop
@@ -98,7 +99,7 @@ group (add GROUP <device>... | remove GROUP <device> | rename GROUP NAME | leave
 send GROUP TEXT | send-file GROUP PATH | messages GROUP) | status [<device>] | revoke <device> | forget <device> | \
 trust <device> | asks <device> on|off | introduces <device> on|off | \
 sees-devices <device> on|off | grant <device> sites on|off | mine <device> on|off | grant <device> work:<capability> on|off|auto | \
-work capabilities | work enable|disable <capability> | \
+work capabilities [<device>] | work enable|disable <capability> | \
 site [FOLDER | 127.0.0.1:PORT | --stop] | web <device> [--port N] | listen [--site FOLDER|127.0.0.1:PORT] | person <device> (NAME | --mine) | sync <device> [--accept] | policy [codes-only | ask | automatic] | \
 connections [everywhere | private | this-network] | servers [--own] [--relay URL] [--lookup URL] [--mailbox ID] [--none] | \
 history | name [NEW] | \
@@ -238,6 +239,36 @@ fn work_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                 );
             }
             out += "Tasks aren't run yet in this build: Workshop W1 only says what is offered.\n";
+        }
+        [what, who] if what == "capabilities" => {
+            let device = find_device(core, who)
+                .filter(|d| d.trusted)
+                .ok_or_else(|| {
+                    format!("{who} isn't a trusted device; `relay devices` lists them")
+                })?;
+            let catalog = block_on(core.work_catalog(device.endpoint_id.clone()))
+                .map_err(|e| e.to_string())?;
+            let h = &catalog.hardware;
+            out += &format!(
+                "{}: {} {}, {} CPUs{}, {:?} (its own claim; holds for {} s)\n",
+                device.name,
+                h.os,
+                h.arch,
+                h.cpus,
+                h.memory_mb
+                    .map(|m| format!(", {} GB memory", m / 1024))
+                    .unwrap_or_default(),
+                catalog.load,
+                (catalog.fresh_until_ms - catalog.asked_ms) / 1000,
+            );
+            for e in &catalog.entries {
+                let d = &e.descriptor;
+                let approval = match e.approval {
+                    relay_core::workshop::Approval::EachTask => "asks its person for each task",
+                    relay_core::workshop::Approval::Automatic => "runs tasks without asking",
+                };
+                out += &format!("  {} v{}  {}  {approval}\n", d.name, d.version, d.summary);
+            }
         }
         [on_off, capability] if on_off == "enable" || on_off == "disable" => {
             let on = on_off == "enable";

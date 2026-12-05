@@ -239,6 +239,11 @@ pub(crate) trait DeviceInbound: Send + Sync + 'static {
     fn site(&self) -> Option<crate::web::SiteSource> {
         None
     }
+    /// The Workshop capabilities `from` may use here now (W1): offered
+    /// here, and granted to it. Empty for any other device.
+    fn work_offers(&self, _from: &str) -> Vec<crate::work::CatalogEntry> {
+        Vec::new()
+    }
     /// This device's name, for the reply to Hello.
     fn my_name(&self) -> String;
     /// What this device says about itself to `asker`, for a `StatusAsk`:
