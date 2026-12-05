@@ -105,6 +105,11 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 http = "1"
 hpke = { version = "0.15.1", default-features = false, features = ["alloc", "x25519", "chacha", "getrandom"] }
+# The compute pool authority's offline key backup (docs/relay-workshop-pool.md):
+# a passphrase stretched with Argon2id seals the key with ChaCha20-Poly1305
+# (already in the tree through hpke).
+argon2 = "0.5"
+chacha20poly1305 = "0.11"
 
 [dev-dependencies]
 tempfile = "3.14"
@@ -121,6 +126,12 @@ iroh-relay = { version = "1", default-features = false, features = ["server"] }
 
 # Its own workspace, like every app made with `forge init`.
 [workspace]
+
+# Argon2 at the backup's real cost is slow unoptimised; tests run it.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 lto = true

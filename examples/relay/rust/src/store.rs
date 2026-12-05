@@ -136,6 +136,20 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (origin, id, seq)
     );
 ",
+    "
+    -- Compute pool records (docs/relay-workshop-pool.md): each one exactly
+    -- as the authority signed it, so it is verified again on every load.
+    CREATE TABLE pool_records (
+        network TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        id TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        expires_ms INTEGER,
+        signed TEXT NOT NULL,
+        PRIMARY KEY (network, kind, id)
+    );
+",
 ];
 
 /// The record's lists, by table: each row's key, and its value.
