@@ -1,0 +1,20 @@
+[package]
+name = "forge-map"
+version = "0.1.0"
+description = "ForgeMap: map pins that never sit on top of each other, grouped by where they land on Apple's Web Mercator map"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Plain Rust, no dependencies and no UniFFI: an app keeps its own records
+# for what it pins (stations, servers, places) and calls `group_pins` from
+# its own exported function. The map itself is SwiftUI's MapKit `Map`, in
+# the app.
+
+[package.metadata.forge]
+# Project area (docs/areas.md), checked by scripts/check-boundaries.sh.
+area = "framework"
+
+[lints]
+workspace = true

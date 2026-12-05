@@ -8,7 +8,13 @@ all-features = true
 # our direct dependencies: the current ones (basic-toml, bincode, paste) come in
 # through uniffi's binding generator and go away when uniffi is upgraded.
 unmaintained = "workspace"
-ignore = []
+ignore = [
+    # curve25519-dalek 4.1.3 (via snow 0.10 in forge-devproto) gives wrong results
+    # only on its AVX-512 backend, which 4.x selects only when built with nightly
+    # Rust. We build on the pinned stable toolchain (rust-toolchain.toml), so it is
+    # never used. Remove this once snow moves to curve25519-dalek >= 5.1.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend needs nightly in curve25519-dalek 4.x; we build on stable" },
+]
 
 [licenses]
 # Compatible with this project's MIT OR Apache-2.0 license.

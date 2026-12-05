@@ -195,6 +195,7 @@ struct LiveRadioMap: View {
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .background(.regularMaterial, in: Capsule())
+            .ambientLight(.ambient, treatments: [.edge], in: Capsule())
             .accessibilityIdentifier("live.map.retry")
             .padding(.top, 8)
         }
@@ -214,6 +215,7 @@ struct LiveRadioMap: View {
             ProgressView()
                 .padding(8)
                 .background(.regularMaterial, in: Capsule())
+                .ambientLight(.ambient, treatments: [.edge], in: Capsule())
                 .padding(.top, 8)
         }
     }
@@ -273,6 +275,7 @@ struct LiveRadioMap: View {
             }
             .padding(12)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .ambientLight(.ambient, treatments: [.edge], in: RoundedRectangle(cornerRadius: 16))
             .padding(.horizontal)
             .padding(.bottom, 8)
             .contextMenu { LiveStationMenu(station: station) }

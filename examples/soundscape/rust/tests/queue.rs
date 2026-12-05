@@ -1,8 +1,8 @@
 //! The play queue: order, shuffle, repeat, and the take each song plays.
 
 use soundscape_core::queue::{
-    queue_add, queue_advance, queue_back, queue_current, queue_jump, queue_remove,
-    queue_set_shuffle, queue_start, queue_upcoming, repeat_after,
+    queue_add, queue_advance, queue_back, queue_current, queue_jump, queue_move, queue_remove,
+    queue_set_repeat, queue_set_shuffle, queue_start, queue_upcoming, repeat_after,
 };
 use soundscape_core::{AudioSource, QueueTrack, Recording, RecordingKind, RepeatMode};
 
@@ -149,4 +149,125 @@ fn songs_can_be_added_next_or_last_and_removed() {
     assert_eq!(queue_advance(empty.clone(), true), None);
     let added = queue_add(empty, vec![track("only")], true);
     assert_eq!(now(&added), "only");
+}
+
+fn upcoming_ids(q: &soundscape_core::PlayQueue) -> Vec<String> {
+    queue_upcoming(q.clone())
+        .into_iter()
+        .map(|e| e.track.track_id)
+        .collect()
+}
+
+#[test]
+fn an_upcoming_song_moves_to_where_it_is_dropped() {
+    let q = queue_start(tracks(5), 0, false, RepeatMode::Off, 0);
+    assert_eq!(upcoming_ids(&q), ["s1", "s2", "s3", "s4"]);
+
+    let down = queue_move(q.clone(), 1, 3);
+    assert_eq!(upcoming_ids(&down), ["s2", "s3", "s1", "s4"]);
+    let entries = queue_upcoming(down.clone());
+    assert_eq!(
+        entries.iter().map(|e| e.position).collect::<Vec<_>>(),
+        [1, 2, 3, 4],
+        "places stay in order"
+    );
+    assert_eq!(
+        entries.iter().map(|e| e.index).collect::<Vec<_>>(),
+        [2, 3, 1, 4],
+        "each song keeps its index"
+    );
+    assert_eq!(now(&down), "s0", "the song playing stays");
+    assert_eq!(down.position, 0);
+
+    let up = queue_move(q.clone(), 4, 2);
+    assert_eq!(upcoming_ids(&up), ["s1", "s4", "s2", "s3"]);
+
+    let last_to_first = queue_move(q.clone(), 4, 1);
+    assert_eq!(upcoming_ids(&last_to_first), ["s4", "s1", "s2", "s3"]);
+    let first_to_last = queue_move(q.clone(), 1, 4);
+    assert_eq!(upcoming_ids(&first_to_last), ["s2", "s3", "s4", "s1"]);
+
+    let next = queue_advance(last_to_first, true).unwrap();
+    assert_eq!(now(&next), "s4", "the moved song plays at its new place");
+    assert_eq!(
+        q.tracks, down.tracks,
+        "moving changes the order, not the songs"
+    );
+}
+
+#[test]
+fn a_move_outside_up_next_changes_nothing() {
+    let q = queue_jump(queue_start(tracks(5), 0, false, RepeatMode::Off, 0), 2);
+    assert_eq!(now(&q), "s2");
+    assert_eq!(queue_move(q.clone(), 3, 3), q, "to the same place");
+    assert_eq!(queue_move(q.clone(), 2, 4), q, "the song playing");
+    assert_eq!(queue_move(q.clone(), 4, 2), q, "onto the song playing");
+    assert_eq!(queue_move(q.clone(), 1, 4), q, "an earlier song");
+    assert_eq!(
+        queue_move(q.clone(), 4, 0),
+        q,
+        "in front of the song playing"
+    );
+    assert_eq!(queue_move(q.clone(), 5, 3), q, "past the end");
+    assert_eq!(queue_move(q.clone(), 3, 5), q, "to past the end");
+
+    let one = queue_start(tracks(1), 0, false, RepeatMode::Off, 0);
+    assert_eq!(queue_move(one.clone(), 0, 1), one, "nothing upcoming");
+    let empty = queue_start(vec![], 0, false, RepeatMode::Off, 0);
+    assert_eq!(queue_move(empty.clone(), 0, 0), empty);
+}
+
+#[test]
+fn a_move_follows_the_shuffled_order() {
+    let q = queue_start(tracks(6), 2, true, RepeatMode::Off, 42);
+    assert_eq!(now(&q), "s2");
+    let before = upcoming_ids(&q);
+    let moved = queue_move(q.clone(), 5, 1);
+    let mut expected = before.clone();
+    let song = expected.remove(4);
+    expected.insert(0, song.clone());
+    assert_eq!(upcoming_ids(&moved), expected);
+    assert!(moved.shuffle, "still shuffled");
+    assert_eq!(now(&moved), "s2");
+    assert_eq!(now(&queue_advance(moved.clone(), true).unwrap()), song);
+
+    let mut every = moved.order.clone();
+    every.sort_unstable();
+    assert_eq!(every, (0..6).collect::<Vec<_>>(), "every song once");
+
+    let off = queue_set_shuffle(moved, false, 0);
+    assert_eq!(
+        off.order,
+        (0..6).collect::<Vec<_>>(),
+        "shuffle off goes back to the order added"
+    );
+    assert_eq!(now(&off), "s2");
+}
+
+#[test]
+fn a_move_works_with_repeat_and_after_songs_are_added_or_removed() {
+    let q = queue_start(tracks(4), 1, false, RepeatMode::All, 0);
+    let q = queue_move(q, 3, 2);
+    assert_eq!(upcoming_ids(&q), ["s3", "s2"]);
+    let q = queue_advance(queue_advance(q, false).unwrap(), false).unwrap();
+    assert_eq!(now(&q), "s2");
+    let q = queue_advance(q, false).unwrap();
+    assert_eq!(now(&q), "s0", "repeat All wraps to the first in the order");
+    assert_eq!(upcoming_ids(&q), ["s1", "s3", "s2"], "the move is kept");
+
+    let one = queue_set_repeat(
+        queue_start(tracks(3), 0, false, RepeatMode::Off, 0),
+        RepeatMode::One,
+    );
+    let one = queue_move(one, 2, 1);
+    assert_eq!(now(&queue_advance(one.clone(), false).unwrap()), "s0");
+    assert_eq!(now(&queue_advance(one, true).unwrap()), "s2");
+
+    let q = queue_start(tracks(3), 0, false, RepeatMode::Off, 0);
+    let q = queue_add(q, vec![track("next")], true);
+    let q = queue_remove(q, 2);
+    assert_eq!(upcoming_ids(&q), ["next", "s2"]);
+    let q = queue_move(q, 1, 2);
+    assert_eq!(upcoming_ids(&q), ["s2", "next"]);
+    assert_eq!(queue_upcoming(q)[1].position, 2);
 }

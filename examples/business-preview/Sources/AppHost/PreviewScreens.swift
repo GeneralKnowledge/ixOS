@@ -94,7 +94,9 @@ private struct BusinessApp: View {
                 .tabItem { Label("Visit", systemImage: "mappin.and.ellipse").accessibilityIdentifier("preview.tab.visit") }
                 .tag(PreviewTab.visit)
         }
-        .forgeTheme(BrandTheme.theme(business.brand))
+        .forgeTheme(BrandTheme.theme(business.brand, cornerRadius: business.cornerRadius))
+        .fontDesign(BrandTheme.design(business.bodyFace))
+        .environment(\.headingDesign, BrandTheme.design(business.headingFace))
         .forgeFeedback(feedback)
         .sheet(item: $page) { page in
             InAppBrowser(url: page.url)
@@ -175,9 +177,30 @@ private struct ConceptLabel: View {
     }
 }
 
-/// The business's colours as a ForgeUI theme, so every control wears them.
+/// The business's colours and corners as a ForgeUI theme, so every control
+/// wears them, and its fonts as the nearest Apple system face.
 enum BrandTheme {
-    static func theme(_ brand: BrandColors?) -> ForgeTheme {
+    static func theme(_ brand: BrandColors?, cornerRadius: UInt32?) -> ForgeTheme {
+        var theme = palette(brand)
+        if let points = cornerRadius {
+            // The store's button radius sets buttons and fields; cards and
+            // sheets take the same radius, so a square-cornered store stays square.
+            let m = Double(min(points, 24))
+            theme.radius = ForgeRadius(s: min(7, m), m: m, l: m, xl: m)
+        }
+        return theme
+    }
+
+    static func design(_ face: FontFace) -> Font.Design {
+        switch face {
+        case .standard: .default
+        case .serif: .serif
+        case .rounded: .rounded
+        case .mono: .monospaced
+        }
+    }
+
+    private static func palette(_ brand: BrandColors?) -> ForgeTheme {
         guard let brand else { return ForgeTheme(accent: .blue) }
         let light = ForgeToneColors(
             solid: ForgeRGBA(hex: brand.lightSolid), onSolid: ForgeRGBA(hex: brand.lightOnSolid),
@@ -419,6 +442,7 @@ private struct HomeScreen: View {
                 LogoTile(business: business, size: logoSize)
                 Text(business.name)
                     .font(.largeTitle.bold())
+                    .headingDesign()
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
@@ -574,6 +598,7 @@ private struct FeaturedCard: View {
             Spacer(minLength: 0)
             Text(group.name)
                 .font(.headline)
+                .headingDesign()
                 .foregroundStyle(theme.colors.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -650,6 +675,7 @@ private struct ShopScreen: View {
                         VStack(alignment: .leading, spacing: theme.spacing.s) {
                             Text(group.name)
                                 .font(.title3.weight(.semibold))
+                                .headingDesign()
                                 .foregroundStyle(theme.colors.textPrimary)
                                 .accessibilityAddTraits(.isHeader)
                             grid(group.products.map { Int($0) })
@@ -724,6 +750,7 @@ private struct ProductPage: View {
                     }
                     Text(product.name)
                         .font(.title2.bold())
+                        .headingDesign()
                         .foregroundStyle(theme.colors.textPrimary)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("preview.product.name")
@@ -871,6 +898,7 @@ private struct ProductTile: View {
                 .accessibilityHidden(true)
             Text(product.name)
                 .font(.subheadline.weight(.semibold))
+                .headingDesign()
                 .foregroundStyle(theme.colors.textPrimary)
                 .lineLimit(2, reservesSpace: true)
             if let price = product.price {
@@ -935,6 +963,7 @@ private struct ServiceCard: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(group.name)
                     .font(.title3.weight(.semibold))
+                    .headingDesign()
                     .foregroundStyle(theme.colors.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
@@ -1228,3 +1257,26 @@ private struct InAppBrowser: View {
         func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
     }
 #endif
+
+/// The store's heading face, for the few headings that carry it (the
+/// business's name, product names, group titles). Body text takes the
+/// body face from the root.
+private struct HeadingDesignKey: EnvironmentKey {
+    static let defaultValue: Font.Design = .default
+}
+
+extension EnvironmentValues {
+    var headingDesign: Font.Design {
+        get { self[HeadingDesignKey.self] }
+        set { self[HeadingDesignKey.self] = newValue }
+    }
+}
+
+private struct HeadingDesign: ViewModifier {
+    @Environment(\.headingDesign) private var design
+    func body(content: Content) -> some View { content.fontDesign(design) }
+}
+
+extension View {
+    func headingDesign() -> some View { modifier(HeadingDesign()) }
+}

@@ -24,9 +24,9 @@ use serde::{Deserialize, Serialize};
 
 use pack::PackError;
 pub use view::{
-    BookKind, BookView, BusinessView, ContactKind, ContactView, DayHours, OpenSpan, OpenStatus,
-    ProductGroup, ProductView, ServiceGroup, ServiceOption, ServiceView, VariantView, Words,
-    CONCEPT_LABEL,
+    BookKind, BookView, BusinessView, ContactKind, ContactView, DayHours, FontFace, OpenSpan,
+    OpenStatus, ProductGroup, ProductView, ServiceGroup, ServiceOption, ServiceView, VariantView,
+    Words, CONCEPT_LABEL,
 };
 
 uniffi::setup_scaffolding!();

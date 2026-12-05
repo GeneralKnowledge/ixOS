@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use business_profile::{ActionKind, Category, Field, PreviewStatus, Profile, Weekday};
+use business_profile::{ActionKind, Category, Field, FontStyle, PreviewStatus, Profile, Weekday};
 
 /// The label every screen of a concept preview carries, as the spec words it.
 pub const CONCEPT_LABEL: &str = "Concept preview, not an official app";
@@ -31,6 +31,14 @@ pub struct BusinessView {
     /// The brand colour made readable, for light and dark mode. None when
     /// the profile has no colour: the preview keeps ForgeUI's own.
     pub brand: Option<BrandColors>,
+    /// The store's look, from its theme: the nearest Apple system face for its
+    /// heading and body fonts (its own font files are never used), and its
+    /// button corner radius in points. `Standard` and None keep ForgeUI's.
+    pub heading_face: FontFace,
+    pub body_face: FontFace,
+    pub corner_radius: Option<u32>,
+    /// The site's theme and version ("Dawn 15.2"), for the person checking it.
+    pub theme_name: Option<String>,
     /// Where the logo and hero image are on the phone.
     pub logo_path: Option<String>,
     pub hero_path: Option<String>,
@@ -53,6 +61,25 @@ pub struct BusinessView {
     pub book: Option<BookView>,
     /// `Some(CONCEPT_LABEL)` on every screen while the business hasn't agreed.
     pub concept_label: Option<String>,
+}
+
+/// The Apple system face nearest a site's font: SF, New York, SF Rounded or
+/// SF Mono.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontFace {
+    Standard,
+    Serif,
+    Rounded,
+    Mono,
+}
+
+fn face(font: &Option<Field<business_profile::Font>>) -> FontFace {
+    match font.as_ref().map(|f| f.value.style) {
+        Some(FontStyle::Serif) => FontFace::Serif,
+        Some(FontStyle::Rounded) => FontFace::Rounded,
+        Some(FontStyle::Mono) => FontFace::Mono,
+        Some(FontStyle::Sans) | None => FontFace::Standard,
+    }
 }
 
 /// One brand colour as the screens use it, in light and dark mode, each as
@@ -800,6 +827,10 @@ pub fn business(profile: &Profile, folder: &Path) -> BusinessView {
             .or(profile.branding.accent.as_ref())
             .and_then(|f| parse_hex(&f.value))
             .map(brand_colors),
+        heading_face: face(&profile.branding.heading_font),
+        body_face: face(&profile.branding.body_font),
+        corner_radius: profile.branding.corner_radius.as_ref().map(|f| f.value),
+        theme_name: profile.branding.theme.as_ref().map(|f| f.value.clone()),
         logo_path: image(&profile.branding.logo),
         hero_path: image(&profile.branding.hero),
         words: words(profile.category),

@@ -1132,6 +1132,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_relay_core_checksum_method_relaycore_create_group(
     ): Int
+    external fun uniffi_relay_core_checksum_method_relaycore_delete_group(
+    ): Int
     external fun uniffi_relay_core_checksum_method_relaycore_group(
     ): Int
     external fun uniffi_relay_core_checksum_method_relaycore_group_delivery(
@@ -1485,6 +1487,8 @@ internal object UniffiLib {
     external fun uniffi_relay_core_fn_method_relaycore_add_group_members(`ptr`: Long,`id`: RustBuffer.ByValue,`members`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_relay_core_fn_method_relaycore_create_group(`ptr`: Long,`name`: RustBuffer.ByValue,`members`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_relay_core_fn_method_relaycore_delete_group(`ptr`: Long,`id`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_relay_core_fn_method_relaycore_group(`ptr`: Long,`id`: RustBuffer.ByValue,
     ): Long
@@ -2185,6 +2189,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_relay_core_checksum_method_relaycore_create_group() and 0xFFFF) != 45680) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_relaycore_delete_group() and 0xFFFF) != 37464) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_relay_core_checksum_method_relaycore_group() and 0xFFFF) != 62003) {
@@ -9906,6 +9913,15 @@ public interface RelayCoreInterface {
      */
     suspend fun `createGroup`(`name`: kotlin.String, `members`: List<kotlin.String>): RelayGroup
     
+    /**
+     * Deletes a group conversation this device has left or was removed
+     * from, as Messages deletes a conversation: the group, its messages,
+     * messages held for it, and the files only it used. Nothing is sent;
+     * a later item for it is dropped, so it doesn't come back. A group
+     * this device is still in is refused: leave it first.
+     */
+    suspend fun `deleteGroup`(`id`: kotlin.String)
+    
     suspend fun `group`(`id`: kotlin.String): RelayGroup
     
     /**
@@ -11298,6 +11314,36 @@ open class RelayCore: Disposable, AutoCloseable, RelayCoreInterface
         { future -> UniffiLib.ffi_relay_core_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeRelayGroup.lift(it) },
+        // Error FFI converter
+        RelayException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Deletes a group conversation this device has left or was removed
+     * from, as Messages deletes a conversation: the group, its messages,
+     * messages held for it, and the files only it used. Nothing is sent;
+     * a later item for it is dropped, so it doesn't come back. A group
+     * this device is still in is refused: leave it first.
+     */
+    @Throws(RelayException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteGroup`(`id`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_relay_core_fn_method_relaycore_delete_group(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_relay_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_relay_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_relay_core_rust_future_free_void(future) },
+        // lift function
+        { },
+        
         // Error FFI converter
         RelayException.ErrorHandler,
     )
