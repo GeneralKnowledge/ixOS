@@ -45,7 +45,7 @@ The `forge` CLI also has app paths built in: some commands default `--project` t
 
 | Path | What |
 |---|---|
-| `crates/forge-runtime`, `forge-app`, `forge-storage`, `forge-net`, `forge-services` (with `swift/`), `forge-native`, `forge-reader` (with `swift/`) | Rust runtime and foundations |
+| `crates/forge-runtime`, `forge-app`, `forge-storage`, `forge-net`, `forge-services` (with `swift/`), `forge-native`, `forge-reader` (with `swift/`), `forge-map` | Rust runtime and foundations |
 | `forgekit/` | ForgeApp, ForgeKit, ForgeNative, ForgeUI, ForgeAppKit; released as GeneralKnowledge/ForgeKit |
 | `examples/forgeui-showcase` | ForgeUI's own gallery |
 

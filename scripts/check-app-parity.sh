@@ -172,6 +172,27 @@ def rule_location(app):
     return False, f"own Core Location code ({own[0].name}), not the `location` service"
 
 
+# Map pins an app draws itself (SwiftUI `Annotation`) are grouped by
+# forge-map's `group_pins`, so they never sit on top of each other, never by
+# the app's own projection (Soundscape's Radio Map and the VPN server map,
+# extracted 2026-11-28). An app with `Annotation` pins and no grouping
+# fails; Markers and the user's own location don't count.
+def rule_map_pins(app):
+    pins = [p for p in swift_sources(app) if re.search(r"(?<![A-Za-z])Annotation\(", read(p))]
+    own = [
+        p.name
+        for p in rust_sources(app)
+        if re.search(r"\bfn\s+\w*mercator|\.tan\(\)\s*\.ln\(\)", read(p), re.IGNORECASE)
+    ]
+    if not pins and not own:
+        return None
+    if own:
+        return False, "own map projection (" + ", ".join(own) + "), not forge-map's `group_pins`"
+    if any(re.search(r"\bgroup_pins\s*\(", read(p)) and "forge_map" in read(p) for p in rust_sources(app)):
+        return True, ""
+    return False, f"pins drawn with `Annotation` ({pins[0].name}) but not grouped by forge-map's `group_pins`"
+
+
 # Network changes come from the `connectivity` service (Rust watches it),
 # not an NWPathMonitor of the app's own (Commonplace's offline refresh,
 # 2026-11-17).
@@ -1584,6 +1605,7 @@ RULES = [
     ("urlsession", "iOS requests through the URLSession `http` service", rule_urlsession),
     ("user-agent", "The app's User-Agent on `http` service requests too", rule_user_agent),
     ("location", "Location through the `location` service", rule_location),
+    ("map-pins", "Map pins grouped by forge-map's `group_pins` (never overlapping), not the app's own projection", rule_map_pins),
     ("rust-cancellation", "Rust work cancelled from Swift through ForgeKit's `withRustCancellation`", rule_rust_cancellation),
     ("swift6-traps", "No Swift 6.2 errors only the iOS build shows: no `await` inside an XCTest assertion, no shared closure default in an environment key", rule_swift6_traps),
     ("swift-logging", "Swift logs through `ForgeLog`, never `print` or `NSLog`", rule_swift_logging),
