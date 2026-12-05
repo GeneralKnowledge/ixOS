@@ -61,7 +61,8 @@ struct PageActions: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            button("Play", systemImage: "play.fill", id: "\(identifier).play") { play(false) }
+            // Play first and filled (S10): the one thing most people came for.
+            button("Play", systemImage: "play.fill", id: "\(identifier).play", prominent: true) { play(false) }
                 .disabled(disabled)
             button("Shuffle", systemImage: "shuffle", id: "\(identifier).shuffle") { play(true) }
                 .disabled(disabled)
@@ -82,15 +83,20 @@ struct PageActions: View {
                                   bottom: 12, trailing: SoundscapeMetrics.screenEdge))
     }
 
-    private func button(_ title: String, systemImage: String, id: String,
+    @ViewBuilder
+    private func button(_ title: String, systemImage: String, id: String, prominent: Bool = false,
                         action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.headline)
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.bordered)
         .accessibilityIdentifier(id)
+        if prominent {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
+        }
     }
 }
 
@@ -155,11 +161,16 @@ struct AlbumView: View {
                 Shelf(title: "More by \(artist.name)", items: others, identifier: "album.moreByArtist") { other in
                     ForgeSurfaceLink(ListenRoute.album(other)) {
                         ArtworkTile(title: other.title, subtitle: nil, url: other.artworkUrl,
-                                    download: model.downloadState(of: model.tracks(of: other)))
-                            .forgeSurfaceSource(ListenRoute.album(other))
+                                    download: model.downloadState(of: model.tracks(of: other)),
+                                    opens: .album(other))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("album.otherAlbum")
+                    .contextMenu {
+                        AlbumMenu(model: model, player: player, album: other, identifier: "album.otherAlbum")
+                    } preview: {
+                        ArtworkPreview(title: other.title, subtitle: other.artist, url: other.artworkUrl)
+                    }
                 }
                 .shelfRow()
             }
@@ -174,19 +185,7 @@ struct AlbumView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis.circle") {
-                    Button("Add to Playlist…", systemImage: "text.badge.plus") {
-                        actions.addToPlaylist(tracks.map(\.id))
-                    }
-                    .accessibilityIdentifier("album.addToPlaylist")
-                    Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                        player.add(model.queue(tracks), next: true)
-                    }
-                    .accessibilityIdentifier("album.playNext")
-                    Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                        player.add(model.queue(tracks), next: false)
-                    }
-                    .accessibilityIdentifier("album.addToQueue")
-                    DownloadMenuItem(model: model, tracks: tracks, identifier: "album.download")
+                    AlbumMenu(model: model, player: player, album: current, identifier: "album")
                     Button("Artwork", systemImage: "photo") { editingArtwork = true }
                         .accessibilityIdentifier("album.artwork")
                 }
@@ -211,7 +210,9 @@ struct AlbumView: View {
                 .accessibilityAddTraits(.isHeader)
             if let artist {
                 ForgeSurfaceLink(ListenRoute.artist(artist)) {
+                    // No artwork here: the artist grows out of their name.
                     Text(artist.name).font(.title3).foregroundStyle(.tint)
+                        .forgeSurfaceSource(ListenRoute.artist(artist))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the artist")
@@ -308,11 +309,16 @@ struct ArtistView: View {
                     ForgeSurfaceLink(ListenRoute.album(album)) {
                         ArtworkTile(title: album.title, subtitle: "\(album.trackCount) \(album.trackCount == 1 ? "song" : "songs")",
                                     url: album.artworkUrl,
-                                    download: model.downloadState(of: model.tracks(of: album)))
-                            .forgeSurfaceSource(ListenRoute.album(album))
+                                    download: model.downloadState(of: model.tracks(of: album)),
+                                    opens: .album(album))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityIdentifier("artist.album")
+                    .contextMenu {
+                        AlbumMenu(model: model, player: player, album: album, identifier: "artist.album")
+                    } preview: {
+                        ArtworkPreview(title: album.title, subtitle: album.artist, url: album.artworkUrl)
+                    }
                 }
                 .shelfRow()
             }
@@ -360,13 +366,14 @@ struct ArtistView: View {
         // A refresh that fails says so above what is still shown.
         if let jamendoProblem {
             Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Can't Ask Jamendo").font(.headline)
-                    Text(jamendoProblem).font(.subheadline).foregroundStyle(.secondary)
-                }
-                .accessibilityElement(children: .combine)
-                Button("Try Again", systemImage: "arrow.clockwise") { jamendoAttempt += 1 }
-                    .accessibilityIdentifier("artist.jamendoRetry")
+                ForgeNotice.unreachable(
+                    "More by \(current.name) on Jamendo can't load. \(jamendoProblem)",
+                    action: ForgeStateAction("Try Again", identifier: "artist.jamendoRetry") { jamendoAttempt += 1 }
+                )
+                .listRowInsets(EdgeInsets(top: 8, leading: SoundscapeMetrics.screenEdge,
+                                          bottom: 8, trailing: SoundscapeMetrics.screenEdge))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
         }
         if let jamendo {
@@ -382,15 +389,12 @@ struct ArtistView: View {
                 Text("Music from Jamendo, each track under its artist's Creative Commons licence.")
             }
         } else if jamendoProblem == nil {
-            Section {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Finding more by \(current.name) on Jamendo…")
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("artist.jamendoLoading")
-            }
+            // Still asking (S12): their albums' shelf, waiting where it
+            // will be.
+            PlaceholderShelf(title: "Albums on Jamendo", count: 3)
+                .loadingPlaceholder(Text("Finding more by \(current.name) on Jamendo"),
+                                    identifier: "artist.jamendoLoading")
+                .shelfRow()
         }
     }
 
@@ -405,23 +409,62 @@ struct ArtistView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
-            Artwork(title: current.name, url: current.artworkUrl, size: 200, circle: true)
-                .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
-            Text(current.name)
-                .font(.system(.largeTitle, design: .rounded).weight(.heavy))
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.6)
-                .lineLimit(2)
-                .accessibilityAddTraits(.isHeader)
-            Text(TakeFormat.artistSummary(current))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        ArtistHero(name: current.name, detail: TakeFormat.artistSummary(current), url: current.artworkUrl)
+    }
+}
+
+// MARK: An artist as a place
+
+/// The top of an artist's page (S10): their picture edge to edge, their
+/// name large over its foot, as an artist opens in Apple Music, for the
+/// library's artists and Jamendo's alike. The picture is cropped from the
+/// middle of the square; a darker foot keeps the white name readable over
+/// any picture, and with no picture the coloured stand-in fills it.
+struct ArtistHero: View {
+    let name: String
+    let detail: String?
+    let url: String?
+
+    /// Tall enough to be a place, never more than about half the screen;
+    /// taller at large text sizes so the name keeps its room.
+    @ScaledMetric(relativeTo: .largeTitle) private var height: CGFloat = 340
+
+    var body: some View {
+        GeometryReader { proxy in
+            Artwork(title: name, url: url, size: max(proxy.size.width, 1), square: true)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 8)
+        .frame(height: height)
+        .overlay {
+            LinearGradient(colors: [.clear, .clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+        }
+        .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name)
+                    .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                    .foregroundStyle(.white)
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(2)
+                if let detail {
+                    Text(detail)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+            }
+            .padding(.horizontal, SoundscapeMetrics.screenEdge)
+            .padding(.bottom, 16)
+        }
+        .clipped()
+        // The picture says nothing VoiceOver needs; the name is the page's
+        // heading.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([name, detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(.isHeader)
+        .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+        .padding(.bottom, 12)
     }
 }
 #endif

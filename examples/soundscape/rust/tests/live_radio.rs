@@ -9,7 +9,7 @@ use forge_net::{CancelHandle, Header, Method, NetError, Response, StaticClient};
 use soundscape_core::live_radio::{
     categories_path, for_map, live_map_pins, parse_categories, parse_servers, parse_stations,
     rest_for, station_path, stations_path, Directory, LiveLocation, LiveMapView, LiveRadioFile,
-    BUSY_REST, MAX_RECENTS, MAX_REST, PIN_SEPARATION_POINTS, STALE_MS,
+    BUSY_REST, MAX_RECENTS, MAX_REST, STALE_MS,
 };
 use soundscape_core::{LiveAsk, LiveCategoryKind, LiveStation, SoundscapeCore, SoundscapeError};
 
@@ -685,67 +685,9 @@ fn stations_far_apart_on_screen_keep_their_own_pins() {
 }
 
 #[test]
-fn grouping_follows_the_zoom() {
-    let pair = || stations_at(&[Some((40.0, 10.0)), Some((40.0, 10.5))]);
-    // Close in, half a degree is 200 points: apart.
-    assert_eq!(
-        sizes(&live_map_pins(view((40.0, 10.0), 1.0), pair())),
-        vec![1, 1]
-    );
-    // Zoomed out ten times, it is 20 points: together.
-    assert_eq!(
-        sizes(&live_map_pins(view((40.0, 10.0), 10.0), pair())),
-        vec![2]
-    );
-}
-
-#[test]
-fn near_the_poles_latitude_stretches_as_the_map_draws_it() {
-    // 0.09 degrees of latitude is 36 points at the equator (grouped) but
-    // about 105 points at 70 degrees north, where Mercator stretches it.
-    let at = |lat: f64| stations_at(&[Some((lat, 5.0)), Some((lat + 0.09, 5.0))]);
-    assert_eq!(
-        sizes(&live_map_pins(view((0.0, 5.0), 1.0), at(0.0))),
-        vec![2]
-    );
-    assert_eq!(
-        sizes(&live_map_pins(view((70.0, 5.0), 1.0), at(70.0))),
-        vec![1, 1]
-    );
-}
-
-#[test]
-fn spacing_is_the_same_across_and_down_whatever_the_view_shape() {
-    for height in [300.0, 800.0, 2000.0] {
-        let shape = LiveMapView {
-            height,
-            ..view((0.0, 0.0), 2.0)
-        };
-        let east = soundscape_core::live_radio::screen_point(
-            &shape,
-            &LiveLocation::new(0.0, 0.1).unwrap(),
-        );
-        let north = soundscape_core::live_radio::screen_point(
-            &shape,
-            &LiveLocation::new(0.1, 0.0).unwrap(),
-        );
-        assert!((east.0 - (-north.1)).abs() < 0.01, "{east:?} {north:?}");
-        assert_eq!(east.1, 0.0);
-    }
-}
-
-#[test]
-fn stations_either_side_of_the_date_line_are_neighbours() {
-    let stations = stations_at(&[Some((-17.0, 179.99)), Some((-17.0, -179.99))]);
-    assert_eq!(
-        sizes(&live_map_pins(view((-17.0, 180.0), 1.0), stations)),
-        vec![2]
-    );
-}
-
-#[test]
-fn no_two_pins_are_drawn_close_enough_to_overlap() {
-    // A dense, uneven scatter, at a few zooms.
+fn every_located_station_is_on_exactly_one_pin() {
+    // The grouping itself (zoom, poles, spacing, date line, overlap) is
+    // ForgeMap's, tested in crates/forge-map; this checks Soundscape's use.
     let places: Vec<Option<(f64, f64)>> = (0..300)
         .map(|i| {
             let i = i as f64;
@@ -757,18 +699,11 @@ fn no_two_pins_are_drawn_close_enough_to_overlap() {
         .chain([None])
         .collect();
     for delta in [0.5, 4.0, 40.0] {
-        let shown = view((51.0, -0.1), delta);
-        let pins = live_map_pins(shown, stations_at(&places));
-        // Every located station is on exactly one pin; the unplaced one on none.
+        let pins = live_map_pins(view((51.0, -0.1), delta), stations_at(&places));
+        // The unplaced station is on none.
         assert_eq!(pins.iter().map(|p| p.stations.len()).sum::<usize>(), 300);
-        let points: Vec<(f64, f64)> = pins
-            .iter()
-            .map(|p| soundscape_core::live_radio::screen_point(&shown, &p.location))
-            .collect();
-        for (i, a) in points.iter().enumerate() {
-            for b in &points[i + 1..] {
-                assert!((a.0 - b.0).hypot(a.1 - b.1) >= PIN_SEPARATION_POINTS);
-            }
+        for pin in &pins {
+            assert_eq!(Some(pin.location), pin.stations[0].location);
         }
     }
 }

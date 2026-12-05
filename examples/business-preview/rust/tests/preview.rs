@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use business_preview_core::{
     business_preview_pack_address, BookKind, BusinessPreviewCore, BusinessPreviewError,
-    ContactKind, CONCEPT_LABEL,
+    ContactKind, FontFace, CONCEPT_LABEL,
 };
 use forge_runtime::block_on;
 
@@ -426,6 +426,14 @@ fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
             ],
         },
     ]);
+    // A Dawn store's theme tokens, as the extractor reads them (method css).
+    let css = |value: serde_json::Value| serde_json::json!({"value": value, "source": "s1", "method": "css", "verified": false});
+    profile["branding"]["heading_font"] =
+        css(serde_json::json!({"family": "Playfair Display", "style": "serif"}));
+    profile["branding"]["body_font"] =
+        css(serde_json::json!({"family": "Assistant", "style": "sans"}));
+    profile["branding"]["corner_radius"] = css(0.into());
+    profile["branding"]["theme"] = css("Dawn 15.2.0".into());
     let text = serde_json::to_string(&profile).unwrap();
     let dir = folder(work.path(), &text);
 
@@ -444,6 +452,12 @@ fn a_shop_shows_its_products_with_photos_and_hides_unchecked_prices() {
         panic!("{:?}", shown.products)
     };
     assert_eq!(numnah.price.as_deref(), Some("from £34.00"));
+    // The theme's fonts become the nearest Apple faces; square buttons stay square.
+    assert_eq!(
+        (shown.heading_face, shown.body_face, shown.corner_radius),
+        (FontFace::Serif, FontFace::Standard, Some(0))
+    );
+    assert_eq!(shown.theme_name.as_deref(), Some("Dawn 15.2.0"));
     let options: Vec<_> = numnah
         .variants
         .iter()
