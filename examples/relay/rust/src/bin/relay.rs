@@ -36,6 +36,14 @@
 //! relay work enable|disable <capability>
 //!                                    offer one to the devices granted it,
 //!                                    or stop
+//! relay work submit <device> <capability> FILE
+//!                                    ask a pool member for a task (first
+//!                                    milestone PR 2; it waits for approval)
+//! relay work pending                 tasks waiting for you to approve
+//! relay work approve|decline TASK    say yes or no to one (each task; there
+//!                                    is no automatic approval)
+//! relay work cancel TASK             ask the worker to stop your task
+//! relay work status                  every task, asked for and taken
 //! relay site [FOLDER | 127.0.0.1:PORT | --stop]
 //!                                    share a folder, or a server on this
 //!                                    machine's localhost, as this device's
@@ -103,6 +111,7 @@ send GROUP TEXT | send-file GROUP PATH | messages GROUP) | status [<device>] | r
 trust <device> | asks <device> on|off | introduces <device> on|off | \
 sees-devices <device> on|off | grant <device> sites on|off | mine <device> on|off | grant <device> work:<capability> on|off|auto | \
 work capabilities [<device>] | work enable|disable <capability> | \
+work submit <device> <capability> FILE | work pending | work approve|decline|cancel TASK | work status | \
 pool (create | show | admit <device> NAME request|donate|both | grant <device> <capability> request|donate [CLASS] | \
 suspend <device> | reinstate <device> | revoke <device> | backup FILE | restore FILE | \
 invite NAME request|donate|both | join <authority-device> CODE [--to host:port] | sync) | \
@@ -268,7 +277,7 @@ fn work_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                     d.limits.max_seconds,
                 );
             }
-            out += "Tasks aren't run yet in this build: Workshop W1 only says what is offered.\n";
+            out += "Tasks are approved or declined but not run yet in this build (milestone PR 4 runs them).\n";
         }
         [what, who] if what == "capabilities" => {
             let device = find_device(core, who)
@@ -309,9 +318,147 @@ fn work_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                 format!("No longer offering {capability}.\n")
             };
         }
+        [what, who, capability, file] if what == "submit" => {
+            let worker = member_id(core, who);
+            let id = block_on(core.work_submit(&worker, capability, std::path::Path::new(file)))
+                .map_err(|e| e.to_string())?;
+            out += &format!(
+                "Task {id} sent to {who} for {capability}. It waits for that device's person \
+                 to approve it; `relay work status` follows it.\n\
+                 Public task: the other device can see the file and the result.\n"
+            );
+        }
+        [what] if what == "pending" => {
+            let pending = core.work_pending().map_err(|e| e.to_string())?;
+            if pending.is_empty() {
+                out += "No tasks wait for you.\n";
+            }
+            for t in pending {
+                out += &format!(
+                    "{}  {} asks for {} (workload {}), {} in, at most {} s\n  \
+                     Task content is visible to you. `relay work approve {}` or `relay work decline {}`\n",
+                    t.id,
+                    t.peer_name,
+                    t.capability,
+                    t.workload.as_deref().unwrap_or("unknown"),
+                    bytes_words(t.input_bytes),
+                    t.max_seconds.unwrap_or(0),
+                    short_id(&t.id),
+                    short_id(&t.id),
+                );
+            }
+        }
+        [what, task] if what == "approve" => {
+            let t = block_on(core.work_approve(task)).map_err(|e| e.to_string())?;
+            out += &format!(
+                "Approved {}: queued. Nothing runs tasks in this build yet (milestone PR 4).\n",
+                short_id(&t.id)
+            );
+        }
+        [what, task] if what == "decline" => {
+            let t = block_on(core.work_decline(task)).map_err(|e| e.to_string())?;
+            out += &format!("Declined {}; {} is told.\n", short_id(&t.id), t.peer_name);
+        }
+        [what, task] if what == "cancel" => {
+            let t = block_on(core.work_cancel(task)).map_err(|e| e.to_string())?;
+            out += &format!(
+                "Asked {} to stop {}; it shows Cancelled once that device says so.\n",
+                t.peer_name,
+                short_id(&t.id)
+            );
+        }
+        [what] if what == "status" => {
+            let all = core.work_status().map_err(|e| e.to_string())?;
+            if all.is_empty() {
+                out += "No Workshop tasks on this device.\n";
+            }
+            for t in all {
+                out += &format!("{}\n", task_line(&t));
+            }
+        }
         _ => return Err(USAGE.into()),
     }
     Ok(out)
+}
+
+/// A device for a Workshop task: a saved device's name, a pool member's
+/// name, or an endpoint id.
+fn member_id(core: &RelayCore, who: &str) -> String {
+    if let Some(d) = find_device(core, who) {
+        return d.endpoint_id;
+    }
+    core.pool_show(&authority_dir())
+        .ok()
+        .flatten()
+        .and_then(|p| {
+            p.members
+                .into_iter()
+                .find(|m| m.display_name.eq_ignore_ascii_case(who))
+                .map(|m| m.member)
+        })
+        .unwrap_or_else(|| who.to_string())
+}
+
+fn short_id(id: &str) -> &str {
+    id.get(..8).unwrap_or(id)
+}
+
+fn bytes_words(n: u64) -> String {
+    match n {
+        0..=9_999 => format!("{n} bytes"),
+        10_000..=9_999_999 => format!("{} KB", n / 1000),
+        _ => format!("{} MB", n / 1_000_000),
+    }
+}
+
+/// One task for `relay work status`.
+fn task_line(t: &relay_core::TaskView) -> String {
+    use relay_core::work_task::{CancelCause, Role, TaskState};
+    let (side, whom) = match t.role {
+        Role::Requester => ("asked of", t.peer_name.as_str()),
+        Role::Worker => ("asked by", t.peer_name.as_str()),
+    };
+    let state = match t.state {
+        TaskState::Draft => "draft".to_string(),
+        TaskState::Submitted => "submitted, waiting for the other device".into(),
+        TaskState::Receiving => "receiving its input".into(),
+        TaskState::AwaitingApproval => "waiting for approval".into(),
+        TaskState::Queued => "queued".into(),
+        TaskState::Running => "running".into(),
+        TaskState::Completed => "done".into(),
+        TaskState::Failed => format!(
+            "failed{}",
+            t.failure
+                .as_ref()
+                .map(|f| format!(" ({f:?})"))
+                .unwrap_or_default()
+        ),
+        TaskState::Declined => match &t.note {
+            Some(why) => format!("refused on arrival: {why}"),
+            None => "declined".into(),
+        },
+        TaskState::Cancelled => match t.cancelled {
+            Some(CancelCause::Requested) => "cancelled (asked by the requester)".into(),
+            Some(CancelCause::Worker) => "cancelled (worker)".into(),
+            Some(CancelCause::Revoked) => "cancelled (grant revoked)".into(),
+            None => "cancelled".into(),
+        },
+        TaskState::Expired => "expired".into(),
+        TaskState::OutcomeUnknown => "outcome unknown: the other device didn't answer".into(),
+        TaskState::Interrupted => "interrupted".into(),
+        TaskState::NotKnown => "not known".into(),
+    };
+    let stopping = if t.cancel_requested && !t.state.is_final() {
+        ", stop asked"
+    } else {
+        ""
+    };
+    format!(
+        "{}  {} {side} {whom}  {}{stopping}",
+        short_id(&t.id),
+        t.capability,
+        state
+    )
 }
 
 /// "nearby", "reachable, seen 2 min ago" or "offline, seen 3 h ago".

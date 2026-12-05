@@ -267,6 +267,10 @@ pub struct TaskBody {
     /// Why it was cancelled, once it has been.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cancelled: Option<CancelCause>,
+    /// On the requester: why the worker refused it on arrival, in the
+    /// worker's words (short, made safe to show). Never task content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// What happened to a task: one row of its journal. **No content:** no
@@ -619,6 +623,7 @@ impl Task {
                 self.body.outputs.clear();
                 self.body.failure = None;
                 self.body.cancelled = None;
+                self.body.note = None;
                 // On the worker, the inputs are fetched (or found kept) and
                 // verified again, and approval applies again.
                 if worker {
@@ -729,7 +734,7 @@ pub(crate) fn tasks(c: &Connection, role: Role) -> Result<Vec<Task>, RelayError>
     rows.map(|r| assemble(r?)).collect()
 }
 
-fn put(c: &Connection, t: &Task) -> Result<(), RelayError> {
+pub(crate) fn put(c: &Connection, t: &Task) -> Result<(), RelayError> {
     c.execute(
         &format!(
             "INSERT OR REPLACE INTO work_tasks ({TASK_COLUMNS}) \

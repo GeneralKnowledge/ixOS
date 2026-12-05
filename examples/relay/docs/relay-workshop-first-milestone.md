@@ -52,9 +52,15 @@ reachable for Workshop items only, nothing else.
 3. On the contributor: `relay pool join <laptop-device-id> CODE [--to
    host:port]`. Its own Relay key is bound into a membership signed for
    exactly that device; the code is used up. (Built in PR 1.)
-4. On the laptop: `relay pool grant contributor file.inspect donate`
-   and `relay pool grant laptop file.inspect request`. Records reach
-   members through the outbox (`relay pool sync` sends them again).
+4. On the laptop: `relay pool admit <laptop-device-id> Laptop request`
+   (the authority admits its own device as a member), then `relay pool
+   grant contributor file.inspect donate` and `relay pool grant laptop
+   file.inspect request`. Records reach members through the outbox
+   (`relay pool sync` sends them again). Every member gets the whole
+   roster (the policy, every membership and every grant): that is how
+   the authority introduces members to each other, so the contributor
+   can check the laptop's `request` grant from what it holds. (Built in
+   PR 2.)
 5. On the contributor: `relay pool donate --cpu 5% --memory 256MB`
    (the offer, signed by the contributor). It refuses if this computer
    can't enforce those limits (below).
@@ -64,7 +70,13 @@ reachable for Workshop items only, nothing else.
 8. On the contributor: `relay work pending` lists it with the
    requester's member name, the workload class, the input size and
    "Task content is visible to you". `relay work approve TASK` (each
-   task; no automatic approval).
+   task; no automatic approval), or `relay work decline TASK`. The
+   requester can `relay work cancel TASK` until it runs. (Built in PR 2:
+   the submission is checked against both grants before its input is
+   fetched, its input arrives as a BLAKE3-verified blob held for the
+   task, never saved to the received folder, and a repeated submission
+   is answered from W2's record. An approved task waits in Queued until
+   PR 4.)
 9. It runs inside the 5% limit. Both sides see the state with `relay
    work status`: the requester sees Queued, Running, Done; the
    contributor also sees CPU time and memory used so far.

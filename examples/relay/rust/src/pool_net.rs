@@ -139,22 +139,16 @@ fn take(pool: &mut Pool, records: &[Signed], now: i64) -> usize {
     taken
 }
 
-/// What one member is sent: the policy, its membership and its grants.
-fn bundle_for(pool: &Pool, member: &[u8; 32]) -> Vec<String> {
-    let mut out: Vec<String> = pool.policy.iter().map(|(_, s)| hex(&s.encode())).collect();
-    out.extend(
-        pool.memberships
-            .iter()
-            .filter(|(m, _)| &m.member == member)
-            .map(|(_, s)| hex(&s.encode())),
-    );
-    out.extend(
-        pool.grants
-            .iter()
-            .filter(|(g, _)| &g.subject == member)
-            .map(|(_, s)| hex(&s.encode())),
-    );
-    out
+/// What every member is sent: the policy, and every membership and grant
+/// in it. The authority introduces members to each other this way (W0.5,
+/// How members reach each other): a worker checks a requester's grant,
+/// and lets it connect as a pool contact, from records it already holds.
+fn roster(pool: &Pool) -> Vec<String> {
+    let records = pool.policy.iter().map(|(_, s)| s);
+    let records = records
+        .chain(pool.memberships.iter().map(|(_, s)| s))
+        .chain(pool.grants.iter().map(|(_, s)| s));
+    records.map(|s| hex(&s.encode())).collect()
 }
 
 impl RelayCore {
@@ -164,7 +158,7 @@ impl RelayCore {
         *crate::node::lock(&self.pool_keys) = Some(dir.to_path_buf());
     }
 
-    fn my_endpoint(&self) -> Option<String> {
+    pub(crate) fn my_endpoint(&self) -> Option<String> {
         self.node.started().map(|n| n.id().to_string())
     }
 
@@ -255,7 +249,7 @@ impl RelayCore {
             set_invites(c, &list)?;
             pool.accept_membership(&authority.admit(member, &name, roles, now)?, now)?;
             save(c, &pool)?;
-            Ok(bundle_for(&pool, &member))
+            Ok(roster(&pool))
         })?;
         Ok(records.iter().filter_map(|r| unhex(r)).collect())
     }
@@ -437,7 +431,7 @@ impl RelayCore {
             if me.as_deref() == Some(to.as_str()) {
                 continue;
             }
-            sends.push((to, bundle_for(&pool, &member)));
+            sends.push((to, roster(&pool)));
         }
         let targets: Vec<String> = sends.iter().map(|(to, _)| to.clone()).collect();
         self.rt

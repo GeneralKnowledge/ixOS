@@ -173,6 +173,36 @@ pub(crate) enum DeviceMsg {
     /// binds it to the sender's endpoint id. Answered with the network's
     /// `PoolRecords` (its policy and the new membership), or `Refused`.
     PoolJoin { invite: [u8; 16], proof: [u8; 32] },
+    /// A Workshop task for this device, from a pool member (first
+    /// milestone PR 2). Checked against the pool's grants (`request` for
+    /// the sender, `donate` here) before anything is fetched; then the
+    /// receiver fetches `inputs` (BLAKE3-verified blobs) while the sender
+    /// ticks, as for `File`, and answers `Done` once the task waits for
+    /// approval, or `Refused`. A task already recorded is answered from
+    /// the record, fetching nothing (W2's journal).
+    WorkSubmit {
+        id: [u8; 16],
+        attempt: u32,
+        capability: String,
+        version: u16,
+        inputs: Vec<crate::work_task::Artifact>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_seconds: Option<u32>,
+    },
+    /// The requester asks to stop its task `id`. Answered `Done`.
+    WorkCancel { id: [u8; 16], attempt: u32 },
+    /// The worker's word on where the requester's task `id` is now:
+    /// queued, declined, cancelled, failed, and later running and done.
+    /// Answered `Done`.
+    WorkResult {
+        id: [u8; 16],
+        attempt: u32,
+        state: crate::work_task::TaskState,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        failure: Option<crate::work_task::Failure>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cancelled: Option<crate::work_task::CancelCause>,
+    },
 }
 
 impl DeviceMsg {
@@ -306,6 +336,50 @@ pub(crate) trait DeviceInbound: Send + Sync + 'static {
     ) -> Result<Vec<Vec<u8>>, RelayError> {
         Err(RelayError::Declined {
             reason: "This device has no open invitation".into(),
+        })
+    }
+    /// A Workshop task arrived (`WorkSubmit`): checked and its receipt
+    /// written before any input is fetched. The answer says whether to
+    /// fetch its inputs, or that it is answered already; an error, in
+    /// words for the sender, refuses it.
+    fn work_arrive(
+        &self,
+        _from: &str,
+        _task: crate::work_pool::Submission,
+    ) -> Result<crate::work_pool::Arrived, RelayError> {
+        Err(RelayError::Declined {
+            reason: "This device takes no Workshop tasks".into(),
+        })
+    }
+    /// Whether `from` may still send task `id` here, asked while its
+    /// inputs come: its grant may have gone meanwhile.
+    fn work_still_allowed(&self, _from: &str, _capability: &str) -> bool {
+        false
+    }
+    /// The inputs of `from`'s task `id` arrived and verified (`Ok`), or
+    /// can't be had (`Err`, short and without content).
+    fn work_inputs(
+        &self,
+        _from: &str,
+        _id: &str,
+        _fetched: Result<(), String>,
+    ) -> Result<(), RelayError> {
+        Ok(())
+    }
+    /// `from` asks to stop its task `id` (`WorkCancel`).
+    fn work_cancel(&self, _from: &str, _id: &str, _attempt: u32) -> Result<(), RelayError> {
+        Err(RelayError::Declined {
+            reason: "This device takes no Workshop tasks".into(),
+        })
+    }
+    /// The worker `from` says where this device's task is (`WorkResult`).
+    fn work_result(
+        &self,
+        _from: &str,
+        _result: crate::work_pool::WorkerWord,
+    ) -> Result<(), RelayError> {
+        Err(RelayError::Declined {
+            reason: "This device asked for no Workshop tasks".into(),
         })
     }
     fn group(&self, _from: &str, _item: crate::group::GroupItem) -> Result<(), RelayError> {
@@ -729,7 +803,11 @@ impl DeviceHandler {
         );
         let is_pool = matches!(
             item,
-            DeviceMsg::PoolRecords { .. } | DeviceMsg::PoolJoin { .. }
+            DeviceMsg::PoolRecords { .. }
+                | DeviceMsg::PoolJoin { .. }
+                | DeviceMsg::WorkSubmit { .. }
+                | DeviceMsg::WorkCancel { .. }
+                | DeviceMsg::WorkResult { .. }
         );
         if rights.pool_only && !is_pool {
             let reason = "This device takes only compute pool items from yours".into();
@@ -738,6 +816,28 @@ impl DeviceHandler {
             return Ok(());
         }
         if is_pool && (rights.pool_only || rights.receives_from) {
+            if let DeviceMsg::WorkSubmit {
+                id,
+                attempt,
+                capability,
+                version,
+                inputs,
+                max_seconds,
+            } = item
+            {
+                let task = crate::work_pool::Submission {
+                    id: crate::hex::hex(&id),
+                    attempt,
+                    capability,
+                    version,
+                    inputs,
+                    max_seconds,
+                };
+                let reply = self.receive_work(node, conn, &mut send, them, task).await?;
+                say(&mut send, &reply).await?;
+                send.finish().ok();
+                return Ok(());
+            }
             let host = Arc::clone(&self.host);
             let from = them.to_string();
             let reply = tokio::task::spawn_blocking(move || match item {
@@ -762,6 +862,35 @@ impl DeviceHandler {
                         reason: err.saved_reason(),
                     },
                 },
+                DeviceMsg::WorkCancel { id, attempt } => {
+                    match host.work_cancel(&from, &crate::hex::hex(&id), attempt) {
+                        Ok(()) => DeviceMsg::Done,
+                        Err(err) => DeviceMsg::Refused {
+                            reason: err.saved_reason(),
+                        },
+                    }
+                }
+                DeviceMsg::WorkResult {
+                    id,
+                    attempt,
+                    state,
+                    failure,
+                    cancelled,
+                } => {
+                    let word = crate::work_pool::WorkerWord {
+                        id: crate::hex::hex(&id),
+                        attempt,
+                        state,
+                        failure,
+                        cancelled,
+                    };
+                    match host.work_result(&from, word) {
+                        Ok(()) => DeviceMsg::Done,
+                        Err(err) => DeviceMsg::Refused {
+                            reason: err.saved_reason(),
+                        },
+                    }
+                }
                 _ => unreachable!("only pool items get here"),
             })
             .await
@@ -888,6 +1017,75 @@ impl DeviceHandler {
         say(&mut send, &reply).await?;
         send.finish().ok();
         Ok(())
+    }
+
+    /// A Workshop task arrived: checked and recorded before anything is
+    /// fetched, then its inputs fetched into the blob store (held for the
+    /// task, never saved to the received folder) while the sender ticks.
+    async fn receive_work(
+        &self,
+        node: &Node,
+        conn: &Connection,
+        send: &mut SendStream,
+        them: &str,
+        task: crate::work_pool::Submission,
+    ) -> Result<DeviceMsg, RelayError> {
+        let refused = |err: RelayError| DeviceMsg::Refused {
+            reason: err.saved_reason(),
+        };
+        let host = Arc::clone(&self.host);
+        let (from, arriving) = (them.to_string(), task.clone());
+        let arrived = tokio::task::spawn_blocking(move || host.work_arrive(&from, arriving))
+            .await
+            .map_err(connection)?;
+        match arrived {
+            Err(err) => return Ok(refused(err)),
+            Ok(crate::work_pool::Arrived::Answered) => return Ok(DeviceMsg::Done),
+            Ok(crate::work_pool::Arrived::Fetch) => {}
+        }
+        for input in &task.inputs {
+            let Some(hash) = crate::hex::unhex(&input.hash)
+                .and_then(|b| <[u8; 32]>::try_from(b).ok())
+                .map(Hash::from_bytes)
+            else {
+                return Err(connection("bad input hash"));
+            };
+            let content = HashAndFormat::raw(hash);
+            crate::work_pool::hold_input(node, &task.id, content).await?;
+            let host = Arc::clone(&self.host);
+            let (from, capability) = (them.to_string(), task.capability.clone());
+            let still = move || host.work_still_allowed(&from, &capability);
+            let (fetched, revoked) = self
+                .fetch_while(node, conn, send, content, input.size, still, |_| {})
+                .await?;
+            let failed = match fetched {
+                Ok(()) => continue,
+                // The sender went: the receipt stays, and its next try
+                // carries on.
+                Err(err) if !revoked && conn.close_reason().is_some() => return Err(err),
+                Err(_) if revoked => "the grant went while the input came",
+                Err(_) => "an input failed its check",
+            };
+            crate::work_pool::release_inputs(node, &task.id).await;
+            let host = Arc::clone(&self.host);
+            let (from, id) = (them.to_string(), task.id.clone());
+            let reason = failed.to_string();
+            tokio::task::spawn_blocking(move || host.work_inputs(&from, &id, Err(reason)))
+                .await
+                .map_err(connection)??;
+            // Its receipt holds the failure; the result goes back as an
+            // item of its own.
+            return Ok(DeviceMsg::Done);
+        }
+        let host = Arc::clone(&self.host);
+        let (from, id) = (them.to_string(), task.id.clone());
+        let done = tokio::task::spawn_blocking(move || host.work_inputs(&from, &id, Ok(())))
+            .await
+            .map_err(connection)?;
+        Ok(match done {
+            Ok(()) => DeviceMsg::Done,
+            Err(err) => refused(err),
+        })
     }
 
     /// Fetches an offered file or folder from the sender, ticking while it
@@ -1261,6 +1459,9 @@ pub(crate) enum Outgoing {
     /// A photo or file in a group: the `GroupFile` that names it, and its
     /// content, already in the blob store, offered as for `Stored`.
     GroupStored(DeviceMsg, crate::code_send::Offer),
+    /// A Workshop task: the `WorkSubmit`, and its inputs, already in the
+    /// blob store, offered as for `Stored`.
+    Work(DeviceMsg, crate::code_send::Offer),
 }
 
 /// What a delivered send learned about the receiver.
@@ -1686,7 +1887,7 @@ async fn exchange(
             )
             .await?
         }
-        Outgoing::GroupStored(first, offer) => {
+        Outgoing::GroupStored(first, offer) | Outgoing::Work(first, offer) => {
             offer_file(
                 node, them, &mut send, &mut recv, &first, &offer, &report, stop,
             )

@@ -137,6 +137,33 @@ pub enum Payload {
     PoolRecords {
         records: Vec<String>,
     },
+    /// A Workshop task for a pool member (first milestone PR 2): its id
+    /// and attempt, and its one input, in the blob store under the task's
+    /// own tag (`work_pool::input_tag`) for as long as the task may need it.
+    WorkSubmit {
+        id: String,
+        attempt: u32,
+        capability: String,
+        version: u16,
+        inputs: Vec<crate::work_task::Artifact>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_seconds: Option<u32>,
+    },
+    /// Asks the worker to stop task `id`.
+    WorkCancel {
+        id: String,
+        attempt: u32,
+    },
+    /// Tells the requester where its task `id` is.
+    WorkResult {
+        id: String,
+        attempt: u32,
+        state: crate::work_task::TaskState,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        failure: Option<crate::work_task::Failure>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cancelled: Option<crate::work_task::CancelCause>,
+    },
 }
 
 /// An item this device received from a trusted device, so a retry of it
@@ -159,7 +186,13 @@ impl SavedDelivery {
 impl Payload {
     /// Whether it is a group item, the only kind a group contact gets.
     pub(crate) fn is_pool(&self) -> bool {
-        matches!(self, Payload::PoolRecords { .. })
+        matches!(
+            self,
+            Payload::PoolRecords { .. }
+                | Payload::WorkSubmit { .. }
+                | Payload::WorkCancel { .. }
+                | Payload::WorkResult { .. }
+        )
     }
 
     pub(crate) fn is_group(&self) -> bool {
@@ -579,6 +612,15 @@ impl RelayCore {
             return false;
         }
         let reached = !matches!(outcome, Outcome::Retry);
+        // How a Workshop item ended, for its task's journal.
+        let work_end = match &outcome {
+            Outcome::Delivered(_) => Some(crate::work_pool::Ended::Delivered),
+            Outcome::Ended(reason, RelayError::Declined { .. }) => {
+                Some(crate::work_pool::Ended::Refused(reason.clone()))
+            }
+            Outcome::Ended(..) => Some(crate::work_pool::Ended::GaveUp),
+            Outcome::Gone | Outcome::Retry => None,
+        };
         let (status, answer, seen) = match outcome {
             Outcome::Gone => return true,
             Outcome::Delivered(sent) => (SavedStatus::Done, Ok(()), Some(sent)),
@@ -607,6 +649,9 @@ impl RelayCore {
                             r.group_update_ended(group, &to, delivered);
                         }
                         message_ended(r, c, &d_for_end, delivered)?;
+                        if let Some(end) = &work_end {
+                            crate::work_pool::delivery_ended(c.connection(), &d_for_end, end)?;
+                        }
                     }
                     Ok(ended)
                 })
@@ -703,6 +748,12 @@ impl RelayCore {
                         .collect(),
                 })
             }
+            work @ (Payload::WorkSubmit { .. }
+            | Payload::WorkCancel { .. }
+            | Payload::WorkResult { .. }) => match crate::work_pool::outgoing(work) {
+                Some(out) => out,
+                None => return Outcome::Gone,
+            },
             group @ (Payload::GroupMessage { .. }
             | Payload::GroupUpdate { .. }
             | Payload::GroupLeave { .. }) => match crate::group::outgoing(group) {

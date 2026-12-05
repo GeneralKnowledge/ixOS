@@ -281,6 +281,12 @@ pub enum PoolError {
     AlreadyInPool,
     #[error("{0} isn't a device id")]
     BadDevice(String),
+    #[error("no task {0} here")]
+    NoTask(String),
+    #[error("{0}")]
+    Task(String),
+    #[error("{0}")]
+    BadInput(String),
     #[error(
         "the pool policy kept beside the authority key is damaged; \
          nothing is decided until it is restored (relay pool restore)"
