@@ -53,7 +53,8 @@ bluetooth = "Device Lab shows whether Bluetooth is on. It does not connect to an
 # Four hosted apps use the local network, and two the microphone; one
 # text for each.
 local_network = "Relay connects to your chat server and finds your paired devices and sends to them, Commonplace reads feeds, and Soundscape plays songs from your computer, on your local network."
-microphone = "Relay records voice messages for you to send."
+microphone = "Relay records voice messages for you to send, and Talk listens while you speak to the AI."
+speech_recognition = "Talk turns what you say into text for the AI, on this iPhone when it can."
 camera = "Relay scans the QR code of a code someone sends you."
 
 [ios.signing]

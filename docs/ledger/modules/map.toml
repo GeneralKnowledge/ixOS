@@ -1,0 +1,12 @@
+order = 146
+module = "Map"
+layer = "Optional"
+crate = "`forge-map` (Rust)"
+provides = "Map pins that never overlap: places grouped by where they land on Apple's Web Mercator map, at any zoom and view shape"
+native_apis = "MapKit `Map` and `Annotation`, in the app"
+dependencies = "None"
+ios = "Partial: Soundscape and the VPN app; passed on a phone before the extraction"
+android = "No"
+desktop = "No"
+status = "Experimental"
+exercised_by = "Soundscape (Radio Map), VPN app (server map)"

@@ -101,7 +101,17 @@ item gap 12, section gap 24, Now Playing edges 28.
 | Moment | Motion | Reduce Motion |
 |---|---|---|
 | Mini-player opens Now Playing | Zoom transition from the mini-player's artwork (iOS 18+); a cover slide before | Plain cover |
-| Track changes | Artwork cross-fades; palette animates 0.6 s | Instant swap |
+| An album, artist, playlist or release opens (S10) | Zooms out of the artwork, row thumbnail or name tapped, and back into it (iOS 18+) | Ordinary push |
+| Song changes (S7.1) | Artwork cross-fades; the title and artist fade, the old line rising away and the new one rising 6 pt into place, on the same `standard` timing (`songChange`), in Now Playing, the mini-player and Listen's card; the palette follows over 0.6 s, trailing slightly | Words and artwork cross-fade, no movement; palette instant |
+| Swipe to skip | The cover (or the mini-player's song) follows the finger, springs back | Follows the finger, no spring |
+| Tile press (S7.2) | Artwork tiles, shelf cells, grid cells and Listen's cards dim to 75% and give to 97% (0.12 s, touch feedback) | Dim only |
+| Favourite on (S7.3) | The heart morphs to filled and bounces once; turning it off morphs back, no bounce | Morph only |
+| Playing mark | Three bars bounce at 20 fps while playing, rest low while paused | Still bars |
+| Ambient light | The playing song's glow and edge follow its palette (`AmbientLighting`) | Instant colour; solid under Reduce Transparency |
+| Time flip | The right-hand time changes with a numeric text transition | Same (text, not movement) |
+| Background drift (S8) | The blurred cover drifts very slowly while music plays; rests when paused | Still (also in Low Power Mode) |
+| Lyrics hand-off (S8) | Cover, title, heart and More move into the lyrics header; lyrics rise 24 pt | Instant |
+| Long title (S8) | Glides to its end and back, every 15 s or so, while playing (Now Playing only) | Truncated |
 | Pause | Artwork eases to 86% size with a spring (`response 0.45, damping 0.8`); play brings it back | No scaling |
 | Scrubbing | The bar thickens from 6 to 12 pt while dragging; times brighten | Same, no animation |
 | Transport taps | SF Symbol bounce on next / previous | No bounce |
@@ -113,7 +123,21 @@ Reduce Motion, with one documented exception: touch feedback (the transport pres
 a finger lands) runs at 0.15 s, faster than any ForgeMotion kind, as ForgeUI's own press styles do (0.12 s).
 Under Reduce Motion the scrubber change is instant and the press keeps only its fade, which isn't movement.
 
-Haptics stay ForgeAppKit's small vocabulary (success / failure); no new kinds.
+Haptics stay ForgeAppKit's small vocabulary (success / failure / selection) for outcomes; no new kinds. The one
+addition (2026-11-29) is a light impact as touch feedback where a gesture lands: letting go of the scrubber and
+a swipe that changes song, the way the system's own sliders tick.
+
+### Haptic map (S7.4)
+
+Kept small: a new moment fits one of these rows or has no haptic.
+
+| Moment | Feedback |
+|---|---|
+| Something kept (favourite on, Play Next, Add to Queue, saved, downloaded, added to a playlist) | success |
+| A choice among a few (sleep timer, repeat, shuffle, Between Songs) | selection |
+| A gesture landing (scrub release, swipe skip) | light impact |
+| Something failed, with its message | error |
+| Everything else (play, pause, next, favourite off, scrolling, opening screens) | none: the system's own |
 
 ## Navigation (S2)
 
@@ -265,6 +289,24 @@ The rule sits on the stack's path, so it holds however a push happens: a link, a
 or Now Playing's Go to Album. A screen that is new each time (a Discover search) has no identity and
 always stacks.
 
+**Where a surface grows from (S10, Reuben 2026-11-29).** One rule everywhere (Listen, Library, Discover,
+Search, the album, artist and Jamendo pages): a stacked surface zooms out of exactly what was tapped.
+
+| Tapped | Grows from |
+|---|---|
+| A tile in a shelf or grid | Its artwork, not the words under it (`ArtworkTile(opens:)`) |
+| A list row (album, artist, playlist, smart playlist, Archive item) | The row's thumbnail: rows zoom too, never a plain push, so one album opens the same way from a row and a tile |
+| A name with no picture (the artist under an album, "Artist · Album" on a song's page, the artist under a Jamendo release) | The name |
+| A menu or Now Playing's Go to Album / Go to Artist | Nothing on screen yet (ForgeAppKit can't ask for a plain push for one opening) |
+
+Lists and areas (Songs, Albums, genres, See All) are ordinary pushes, as above. Each tab has its own zoom
+namespace, because every tab stays alive behind the one shown. Under Reduce Motion everything is the
+ordinary push.
+
+**Places kept.** Each tab keeps its stack and its scroll places while the app runs, and the last tab comes
+back on the next launch (`soundscape.tab`). Going back shows the screen as it was left: a screen doesn't
+empty and reload something it already has when it reappears, and a shelf keeps its sideways place.
+
 **Depth, on purpose.** Translucency is a depth cue, used for overlays only, never the content itself.
 Overlays share a corner radius (`SoundscapeSurface.overlayRadius`) and a thin material. With Reduce
 Transparency they are solid; with Reduce Motion stacked surfaces use the ordinary push. Back buttons,
@@ -307,6 +349,123 @@ Done without the phone:
 Needs the phone: VoiceOver reading order on Now Playing and Listen, the largest sizes on every screen,
 and light and dark mode.
 
+## Small details, first batch (Reuben, 2026-11-29)
+
+Picked from a shortlist of small touches (items 1, 2, 3, 5, 7, 11 and 12). SwiftUI only; Rust, AVPlayer and
+the queue are unchanged.
+
+- **Swipe the artwork to skip.** On Now Playing, the cover follows a sideways drag: left for the next song,
+  right for the one before (always the song before, not back to the start, unlike the button). Against an
+  edge with no song beyond it stretches a quarter as far and springs back: the last song with repeat off,
+  and the first song unless repeat All wraps round (`TakePlayer.hasSongBefore`). Off during an A/B comparison and
+  while a song loads. Pulling down still closes the player. A skip taps lightly (`SkipSwipe` in
+  `PlayerGestures.swift`).
+- **Swipe the mini-player.** The same swipe on the mini-player's artwork and title; a flick up opens Now
+  Playing. The buttons stay the way to do it with VoiceOver.
+- **Tap the time to flip it.** The right-hand time under the scrubber switches between the time left and the
+  song's length; the choice is kept (`soundscape.nowPlaying.showsLength`). VoiceOver hears both times in the
+  Position value already; the flip is offered there as a named action ("Show Song Length" / "Show Time
+  Left"), so it is reachable without a second element.
+- **A moving playing mark.** The song playing carries three bars in Library, Discover and Up Next: moving
+  while it plays, resting low while paused, still under Reduce Motion (`PlayingMark`). Before, the mark
+  disappeared when paused. Only the playing song's row has one, so a screen redraws at most one or two
+  marks, at 20 frames a second, and none while paused.
+- **Haptics where nothing else answers.** Play Next and Add to Queue tap success; setting or turning off the
+  sleep timer taps selection (`TakePlayer.feedback`, played with `ForgeFeedback`); letting go of the
+  scrubber and a swipe skip tap lightly. Like, favourites and saves already had theirs (since S7, a favourite
+taps only when it is added).
+- **Live radio over its station's colours.** The live player takes its backdrop from the station's logo the
+  way songs take theirs from the cover (`NowPlayingBackground`, shared), always dark with white text, so its
+  lit glass buttons and logo glow read as they do in Now Playing. No new cards or glass.
+
+Phone checks (about 5 minutes, Device Lab):
+
+1. Now Playing: swipe the cover left, then right: next song, then the one before. At the last song of a
+   queue with repeat off, a swipe left stretches and springs back; on the first song a swipe right does
+   too (with repeat All it goes to the last song). Pull down still closes the player; tapping the heart,
+   More and the title menu still works; a vertical scroll of lyrics doesn't skip.
+2. Mini-player: swipe the song left and right to change it; flick up to open Now Playing; a tap still opens it.
+3. Tap the time on the right under the scrubber: it flips between "-1:42" and the length; close and reopen
+   the player and it stays as you left it.
+4. Library and Discover: the playing song shows moving bars; pause and they rest; Up Next shows the same.
+5. Haptics: Play Next on a song, set a 15-minute sleep timer (from Now Playing and from elsewhere), let go
+   of the scrubber, swipe a skip: each taps once, never twice.
+6. Live radio: open a station with a colourful logo: the player is dark over the logo's colours; text
+   reads clearly; play/stop and save still glow.
+7. VoiceOver on Now Playing: on Position, swipe up or down for actions: "Show Song Length" flips the time.
+
+## Polish S7: motion and touch (Reuben, 2026-11-29)
+
+From [polish.md](polish.md#s7-motion-and-interaction-foundations): one song change, every tile answering a
+touch, and the heart. The haptic map and the Motion table above are S7.4 and S7.5.
+
+- **One song change.** Title and artist change with the artwork on one animation (`songChange`) in Now
+  Playing, the mini-player and Listen's Now Playing card, so the screen changes rather than being replaced.
+  The mini-player's and the card's artwork now cross-fade too (before they swapped).
+- **Tiles answer a touch** (`SoundscapeTilePress`, `.buttonStyle(.soundscapeTile)`): 17 artwork tiles, genre
+  and station tiles, grid cells and Listen's cards. List rows keep the system highlight; the mini-player and
+  inline links keep theirs.
+- **The heart** bounces once when a song, album or artist becomes a favourite, with the success tap;
+  removing one only morphs back, with no tap.
+
+Phone checks (about 5 minutes, Device Lab, dark mode):
+
+1. Play an album. Press Next five times with Now Playing open, then closed (watch the mini-player), then on
+   Listen (the Now Playing card): words and artwork change together, the new line rising into place; the
+   colour follows a moment later. Nothing snaps or jumps; long titles don't clip. Then press Next rapidly:
+   no overlapping lines, flicker or stale text.
+2. Swipe-skip a few songs on the cover: the same change, no doubled movement.
+3. Press and hold an album tile on Listen, a grid cell in Library > Albums and a genre tile: each dims and
+   gives a little; scrolling a shelf sideways with a finger on a tile doesn't, and doesn't feel sticky.
+   Judge the 75% dim on pale artwork and on dark tiles; too heavy means 0.85.
+4. Heart a song in Now Playing, the mini-player and a song's page: one bounce and one tap; un-heart: no
+   bounce, no tap.
+5. Settings > Accessibility > Motion > Reduce Motion on: a song change only cross-fades, tiles only dim, the
+   heart doesn't bounce.
+
+## Polish S8: Now Playing refinement (Reuben, 2026-11-29)
+
+See [polish.md](polish.md#s8-now-playing-refinement): the background breathes, the lyrics hand-off is
+finished, long titles glide, and tapping a timed lyric jumps to it.
+
+Phone checks (about 5 minutes, Device Lab, dark mode):
+
+1. Play a song with colourful artwork and watch Now Playing for 30 seconds: the colours behind move, so slowly
+   it reads as light rather than motion; no edge of the picture ever shows. Pause: it stops where it is; play:
+   it carries on without a jump. Next: the background changes with the song.
+2. A song with lyrics: tap the lyrics button and back a few times. Cover, title, heart and More all travel into
+   the header and back; the lyrics rise in; nothing jumps or flickers.
+3. A song with a long title: after a few seconds it glides to the end and back; pause: it stops, truncated.
+   With a short title nothing moves.
+4. Timed lyrics: tap a line further down: the song jumps there and the line lights up.
+5. Live radio: the station's colours drift while it plays.
+6. Reduce Motion on: the background is still, the lyrics change at once, the title is truncated.
+
+Result (Reuben, 2026-11-29 20:42, Device Lab 1.29933043): S8 and S9 passed overall. Checks 2 and 3 (lyrics
+hand-off, long titles) are assumed working on his word, not run on the phone. Two follow-ups, in the next
+build (#529):
+
+- The drift was too faint to notice, and songs without a picture had none. The drift now moves further and
+  about twice as fast (scale 1.35 ± 0.1, ±12°, 10% and 8% of the screen, periods 19 to 37 s), and a stand-in
+  cover drifts too. Recheck check 1 on a song with artwork and on one without.
+- The mini-player's progress line blended in. It is now 3 pt, with the filled part at 90% and the track at
+  20%. Recheck S9 check 1.
+
+## Polish S9: mini-player and transport (Reuben, 2026-11-29)
+
+See [polish.md](polish.md#s9-mini-player-and-transport): hairline progress, loading on the cover, 44 pt
+targets.
+
+Phone checks (about 4 minutes, Device Lab, dark mode):
+
+1. Play a song and leave the mini-player showing: a thin line along its foot fills as the song plays, clear of
+   the rounded ends; with the tab bar minimised (scroll down) it is still there and tidy. Live radio: no line.
+2. Play a Jamendo song on a slow connection (or tap Next quickly): a small spinner shows on the cover; the
+   title and buttons don't move. Same for a radio station connecting.
+3. Tap the mini-player's heart, play/pause and Next with the edge of your thumb: each lands first time and
+   none opens Now Playing by mistake.
+4. Now Playing: heart, More and (on a station) Save, Like, Dislike are as easy to hit; they look the same.
+
 ## Milestones
 
 | Step | What | State |
@@ -321,6 +480,8 @@ and light and dark mode.
 | S6 | Native finish, first pass (below); the rest needs the phone | In this PR |
 | R1 | Radio (above): station mixer in Rust, Like and Dislike, Hear Nonstop Music on Listen, continuous queue | In this PR |
 | R2 | Radio: cache songs ahead (downloadable rights only); live open radio (Radio Browser) | Next |
+| D1 | Small details, first batch (above) | Passed on the phone (Reuben, 2026-11-29) |
+| S7-S13 | Premium polish programme: [polish.md](polish.md) (review, S7 spec, S8-S13 outline) | S7 passed on the phone (Reuben, 2026-11-29: "S7 is working"); S8 and S9 passed (Device Lab 1.29933043, Reuben 2026-11-29: "These are all looking good"); S10 next |
 
 ## Phone checks (next combined Device Lab sitting, about 10 minutes)
 
