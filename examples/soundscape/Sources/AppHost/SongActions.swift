@@ -6,6 +6,8 @@ import SwiftUI
 
 // The same actions on a song wherever it shows (docs/design.md, S3.5): a
 // row in the library, a search result, a tile on Listen, a catalogue song.
+// An album's the same way on its page and its tiles (S11), and a tile's
+// long press previews what its menu acts on.
 
 /// What a song's menu needs from the app around it: the radio, moving to
 /// a screen, and the Add to Playlist sheet. `ListenView` provides them.
@@ -66,11 +68,11 @@ struct SongMenu: View {
     var body: some View {
         if !song.queue.isEmpty {
             Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                player.add(song.queue, next: true)
+                player.addToUpNext(song.queue, next: true, name: song.title, model: model)
             }
             .accessibilityIdentifier("\(identifier).playNext")
             Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                player.add(song.queue, next: false)
+                player.addToUpNext(song.queue, next: false, name: song.title, model: model)
             }
             .accessibilityIdentifier("\(identifier).addToQueue")
         }
@@ -116,6 +118,89 @@ struct SongMenu: View {
         if let track = song.catalogue, !model.inLibrary(track.id) {
             await model.addToLibrary([track])
         }
+    }
+}
+/// Play Next, Add to Queue, Add to Playlist and Download for an album: on
+/// its page's More and on a long press of its tile. Without a player
+/// (nothing to queue on), only the last two.
+struct AlbumMenu: View {
+    let model: ListenModel
+    let player: TakePlayer?
+    let album: LibraryAlbum
+    let identifier: String
+    @Environment(\.songActions) private var actions
+
+    var body: some View {
+        let tracks = model.tracks(of: album)
+        let queue = model.queue(tracks)
+        if let player, !queue.isEmpty {
+            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                player.addToUpNext(queue, next: true, name: album.title, model: model)
+            }
+            .accessibilityIdentifier("\(identifier).playNext")
+            Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
+                player.addToUpNext(queue, next: false, name: album.title, model: model)
+            }
+            .accessibilityIdentifier("\(identifier).addToQueue")
+        }
+        if !tracks.isEmpty {
+            Button("Add to Playlist…", systemImage: "text.badge.plus") {
+                actions.addToPlaylist(tracks.map(\.id))
+            }
+            .accessibilityIdentifier("\(identifier).addToPlaylist")
+        }
+        DownloadMenuItem(model: model, tracks: tracks, identifier: "\(identifier).download")
+    }
+}
+
+/// A tile's long-press preview: the artwork large, with its title and who
+/// it is by, so the menu under it plainly acts on this song or album. The
+/// system lifts it and blurs the screen behind; nothing else moves.
+struct ArtworkPreview: View {
+    let title: String
+    let subtitle: String?
+    let url: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Artwork(title: title, url: url, size: 280)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(width: 312, alignment: .leading)
+        .background(Color(uiColor: .systemBackground))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension TakePlayer {
+    /// Play Next or Add to Queue, chosen by the person outside Now Playing:
+    /// adds the songs and says so on the banner, with Undo. The player's
+    /// success tap stays the only haptic. `name` is what the banner calls
+    /// them (a song's or an album's title); without one, how many. Songs
+    /// that start playing (nothing was) get no banner: the music says it.
+    func addToUpNext(_ tracks: [QueueTrack], next: Bool, name: String? = nil, model: ListenModel) {
+        guard let added = add(tracks, next: next) else { return }
+        let what = name.map { "“\($0)”" }
+            ?? (tracks.count == 1 ? "“\(tracks[0].title)”" : "\(tracks.count) songs")
+        model.banner = .undo(
+            next ? "\(what) will play next" : "Added \(what) to Up Next",
+            action: .queueAdded(indexes: added, trackIds: tracks.map(\.trackId)),
+            identifier: "undo.upNext"
+        )
     }
 }
 #endif

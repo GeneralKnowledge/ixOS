@@ -352,6 +352,10 @@ struct LiveNowPlayingView: View {
     @Environment(LivePlayer.self) private var player
     @Environment(LiveRadioModel.self) private var live
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The station's colours, from its logo, as a song's come from its
+    /// cover; a station with no logo gets the colour of its initial.
+    @State private var palette = ArtworkPalette.standIn(title: "")
 
     var body: some View {
         NavigationStack {
@@ -360,6 +364,10 @@ struct LiveNowPlayingView: View {
                     VStack(spacing: 20) {
                         Artwork(title: station.name, url: station.artworkUrl, size: 240)
                             .shadow(radius: 12, y: 6)
+                            // The station's own colour, glowing faintly
+                            // behind it, as for a song (docs/ambient-lighting.md).
+                            .ambientLight(.ambient, treatments: [.glow],
+                                          in: RoundedRectangle(cornerRadius: CGFloat(ForgeRadius.standard.l), style: .continuous))
                             .padding(.top, 24)
                         VStack(spacing: 6) {
                             Text(station.name)
@@ -381,6 +389,7 @@ struct LiveNowPlayingView: View {
                                 Image(systemName: live.isSaved(station.uuid) ? "bookmark.fill" : "bookmark")
                                     .font(.title2)
                                     .frame(width: 52, height: 52)
+                                    .nowPlayingCircle(selected: live.isSaved(station.uuid))
                             }
                             .accessibilityLabel(live.isSaved(station.uuid) ? "Remove from Your Stations" : "Save to Your Stations")
                             .accessibilityIdentifier("live.nowPlaying.save")
@@ -394,6 +403,8 @@ struct LiveNowPlayingView: View {
                                     }
                                 }
                                 .frame(width: 72, height: 72)
+                                // Lit one level up while the station plays.
+                                .ambientGlass(player.isPlaying ? .interactive : .ambient, in: Circle())
                             }
                             .accessibilityLabel(player.isPlaying ? "Stop" : "Play Live")
                             .accessibilityIdentifier("live.nowPlaying.playStop")
@@ -401,9 +412,10 @@ struct LiveNowPlayingView: View {
                                 player.stop()
                                 dismiss()
                             } label: {
-                                Image(systemName: "xmark.circle")
+                                Image(systemName: "xmark")
                                     .font(.title2)
                                     .frame(width: 52, height: 52)
+                                    .nowPlayingCircle()
                             }
                             .accessibilityLabel("Stop Live Radio")
                             .accessibilityHint("Goes back to your music")
@@ -413,6 +425,22 @@ struct LiveNowPlayingView: View {
                     }
                     .padding(.horizontal, SoundscapeMetrics.screenEdge)
                     .padding(.bottom, 32)
+                }
+                // Over the logo's colours, white text as in the music
+                // player; `.secondary` stays relative to it.
+                .foregroundStyle(.white)
+                .tint(.white)
+                .scrollContentBackground(.hidden)
+                .background {
+                    NowPlayingBackground(palette: palette,
+                                         cover: NowPlayingBackground.Cover(id: station.uuid, title: station.name, url: station.artworkUrl),
+                                         moving: player.isPlaying)
+                }
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .task(id: station.uuid) {
+                    let found = await ArtworkPaletteLoader.palette(title: station.name, url: station.artworkUrl)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(SoundscapeMotion.palette(reduced: reduceMotion)) { palette = found }
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -424,6 +452,8 @@ struct LiveNowPlayingView: View {
                 Color.clear.onAppear { dismiss() }
             }
         }
+        // Always dark over the station's colours, as Now Playing is.
+        .environment(\.colorScheme, .dark)
     }
 
     private func details(_ station: LiveStation) -> some View {

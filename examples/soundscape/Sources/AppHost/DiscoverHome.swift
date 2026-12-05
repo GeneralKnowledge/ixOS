@@ -78,7 +78,7 @@ struct DiscoverHome: View {
                                     .padding(10)
                             }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityLabel("\(genre.name) Station")
                     .accessibilityHint("Starts nonstop music")
                     .accessibilityIdentifier("discover.station")
@@ -106,12 +106,14 @@ struct DiscoverHome: View {
                         ArtworkTile(title: track.title, subtitle: track.artist, url: track.artworkUrl,
                                     download: DownloadBadge(model: model, track: track).state)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.soundscapeTile)
                     .accessibilityHint("Plays it")
                     .accessibilityIdentifier("discover.recentSong")
                     .contextMenu {
                         SongMenu(model: model, player: player, song: SongRef(track, model: model),
                                  identifier: "discover.recentSong")
+                    } preview: {
+                        ArtworkPreview(title: track.title, subtitle: track.artist, url: track.artworkUrl)
                     }
                 }
                 VStack(alignment: .leading, spacing: 10) {
@@ -181,11 +183,13 @@ struct DiscoverHome: View {
         } label: {
             ArtworkTile(title: track.title, subtitle: track.artist, url: track.artworkUrl)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.soundscapeTile)
         .accessibilityHint("Plays it")
         .accessibilityIdentifier(identifier)
         .contextMenu {
             SongMenu(model: model, player: player, song: SongRef(track, model: model), identifier: identifier)
+        } preview: {
+            ArtworkPreview(title: track.title, subtitle: track.artist, url: track.artworkUrl)
         }
     }
 
@@ -197,6 +201,40 @@ struct DiscoverHome: View {
                 byGenre[genre.tag] = Array(found.prefix(12))
             }
             if Task.isCancelled { return }
+        }
+    }
+}
+
+/// Discover while Jamendo's popular songs load (S12): the top song's card
+/// and the first shelves, waiting where they will be, as one "Loading
+/// Discover" for VoiceOver.
+struct DiscoverHomePlaceholder: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 16))
+        ScrollView {
+            VStack(alignment: .leading, spacing: SoundscapeMetrics.sectionGap) {
+                layout {
+                    Artwork(title: "", size: 112)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("TOP THIS WEEK").font(.caption2.weight(.semibold))
+                        Text(PlaceholderWords.title(1)).font(.system(.title3, design: .rounded).weight(.bold))
+                        Text(PlaceholderWords.subtitle).font(.subheadline)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, SoundscapeMetrics.screenEdge)
+                PlaceholderShelf(title: "Popular This Week")
+                PlaceholderShelf(title: "Artists to Discover", circle: true)
+            }
+            .padding(.vertical, 8)
+            .loadingPlaceholder(Text("Loading Discover"), identifier: "discover.loading")
         }
     }
 }
@@ -255,7 +293,7 @@ private struct FeaturedSong: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.soundscapeTile)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Top this week: \(track.title), \(track.artist ?? "Unknown Artist")")
         .accessibilityHint("Plays this week's popular songs")

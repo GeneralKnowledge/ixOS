@@ -51,11 +51,13 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Device Lab shows your position, altitude, speed and true-north heading while it is open, Weather uses it for the forecast where you are, and FieldKit records a trip's track until you stop it, also with the phone locked. Nothing else leaves your phone.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Relay records voice messages for you to send.</string>
+	<string>Relay records voice messages for you to send, and Talk listens while you speak to the AI.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Device Lab reads the barometer for air pressure and height changes.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save exported sketches to Photos.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Talk turns what you say into text for the AI, on this iPhone when it can.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

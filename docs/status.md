@@ -6,7 +6,7 @@ This page answers "does it work yet?" in one place. It is made from the same rec
 
 The newcomer path (set up Linux, `forge init`, `forge run ios`) is described in [getting-started.md](getting-started.md); the *Forge Device* and *Forge UI Testing* rows below say how far the tools for running and testing on a phone have been proven. Publishing to the App Store is not supported yet ([first-app-store-release.md](first-app-store-release.md)).
 
-**Of 105 capabilities, 16 work on an iPhone, 28 partly work, 46 are built but haven't been run on an iPhone, and 15 aren't built yet.**
+**Of 106 capabilities, 17 work on an iPhone, 31 partly work, 46 are built but haven't been run on an iPhone, and 12 aren't built yet.**
 
 ## Works on an iPhone
 
@@ -18,6 +18,7 @@ A person ran an app that uses it on a physical iPhone and recorded the result.
 | Data and files | JSON snapshot storage with migration hook | Chat, 2026-11-05 |
 | Networking | HTTPS requests with typed errors | 2026-11-05 and 2026-11-06 |
 | Networking | Long-lived streams (SSE) with reconnect | Chat |
+| Media, sensors and rendering | Metal rendering | the first Flow world drew and moved with the sound on an iPhone 15 Pro Max, iOS 26.3.1, reported by Reuben 2026-11-29 (Device Lab 1.29932253); the reworked Bloom and Tunnel (#500) drew on the phone, reported by Reuben 2026-11-29 (Device Lab 1.29932402); presets and cross-fades not yet run; the 30-minute battery and heat benchmark not yet run |
 | Extensions and restricted frameworks | Core ML | Qwen3.5 0.8B (copied in over USB) compiled on the phone and run, iPhone 15 Pro Max, iOS 26.3.1, 2026-11-07 |
 | Extensions and restricted frameworks | GGUF models with llama.cpp (Metal) | Ternary-Bonsai-2 4B Q2_0 at ~29 tok/s and 9B Q2_0 at ~19 tok/s on the GPU, app memory ~400–470 MB, answers coherent, iPhone 15 Pro Max, free team, reported by Reuben 2026-11-21 |
 | Extensions and restricted frameworks | CPython in the app | Device Lab 1.29922692 on an iPhone 15 Pro Max, 2026-11-22: Python Lab ran the numpy check (import, array sum, linalg.solve, random, fft), reported by Reuben; Device Lab 1.29922914, 2026-11-22: the Pillow (PNG, JPEG, WebP, FreeType) and matplotlib (Agg plot and contourf to PNG) checks, reported by Reuben |
@@ -54,10 +55,13 @@ Some of it was seen working on an iPhone. The note says what was seen and what w
 | Native services and permissions | Haptics | Relay's tap when a trusted device's file arrives and when a message arrives in another chat were felt (Device Lab 1.29915595, 2026-11-17 evening, reported by Reuben, #309) |
 | Media, sensors and rendering | Audio session handling | playback heard on an iPhone (Pocket Library read-aloud with a Premium voice, reported by a person, 2026-11-08); recording a voice message in Relay's Chats (Device Lab 1.29915393, 2026-11-17, reported by Reuben). Soundscape's recording and interruptions passed the same day, but Soundscape sets its own session, so they don't count here |
 | Media, sensors and rendering | Record and play audio files | a voice message recorded and sent in Relay's Chats (Device Lab 1.29915393, 2026-11-17, reported by Reuben); playing it back was not reported |
+| Media, sensors and rendering | Spoken conversation: speech recognition, speech synthesis and echo cancellation | Reuben, 2026-11-29, Device Lab 1.29932960: it answers aloud, talking over a reply stops it, a long answer wraps up at a sentence end, it speaks up on its own after a quiet spell, it works with Bonsai 4B, and it cuts in on a long turn (hard to judge at first, because it also answered at short pauses mid-thought; with longer pauses, Device Lab from #525: "Talk is better") |
+| Media, sensors and rendering | Real-time audio processing in Rust | Stretch and Beats played on an iPhone 15 Pro Max, reported by Reuben 2026-11-29; the signal layer and the processing tap not yet run |
 | Media, sensors and rendering | Background audio | Soundscape Listen in Device Lab (playing with the screen locked, lock-screen controls, A/B comparison) reported working by a person, iPhone 15 Pro Max, iOS 26.3.1, 2026-11-16; one app only. Then Device Lab 1.29915393, 2026-11-17, reported by Reuben: the next song started by itself with the screen locked; and Device Lab 1.29915595, 2026-11-17 evening, reported by Reuben: the lock screen showed the title, artwork, play time and a progress bar, and another app's audio switched Soundscape to Play, which then continued (#306). Pocket Library's Read Aloud showed on the lock screen without details (fixed in #313, recheck pending) |
 | Media, sensors and rendering | Location fix | Weather's own provider, 2026-11-06; the service is not yet run on an iPhone |
 | Media, sensors and rendering | Continuous location and tracks | FieldKit in Device Lab 1.29913703 and 1.29913748, 2026-11-16, recorded by Reuben in device-validation.md: a trip recorded and stopped, its 16-point track exported. Recording with the phone locked not yet reported |
 | Media, sensors and rendering | Device status (battery, Low Power Mode, thermal state, storage, memory, model) | Device Lab's This iPhone battery drain (Device Lab 1.29915595, 2026-11-17 evening, reported by Reuben); thermal state reported normal during the AI Lab runs the same day. Low Power Mode, storage and memory not separately reported |
+| Media, sensors and rendering | Maps (MapKit): SwiftUI `Map` in the app, pins grouped so they never overlap | both maps passed on an iPhone 15 Pro Max before the extraction (Radio Map on Device Lab 1.29931554 and VPN server map on VPN app 1.29931726, 28 Nov, reported by Reuben); the extracted crate not yet run on a phone |
 | Media, sensors and rendering | Charts (Swift Charts) | FieldKit in Device Lab 1.29913703 and 1.29913748, 2026-11-16, recorded by Reuben in device-validation.md: the elevation and pace charts "look pretty good" (FK-2); one app |
 | Extensions and restricted frameworks | Apple Foundation Models (on-device text generation) | Chat L1 on iPhone 15 Pro Max, iOS 26.3.1, free team (2026-11-08, ada3d23): streaming (first words 0.6-1.4 s), Stop, interrupted answers and airplane mode passed; characters wrote both sides and then refused (fixed in #104, rechecked on ba45825: in character, no refusals); characters now write requested content in their own voice (#113, rechecked on 90905a0). AI Lab, same phone, 2026-11-17 (combined Device Lab build with #277): all six experiments finished; first text 0.40-1.87 s, about 40-75 tokens a second, the app's memory up by at most 10 MB, thermal state normal throughout; `@Generable` (built with xtool on Linux) and the no-macro schema both returned typed answers (3.70 s and 2.24 s). Stop part-way through Long Answer worked (Reuben, 2026-11-17); the unavailable state was not exercised |
 | Extensions and restricted frameworks | Agent-composed native UI (A2UI 1.0) | A2UI Lab phone check passed, all seven steps (Reuben, 2026-11-22, Device Lab 1.29922371); ForgeUI adapter (A2UI-1b) passed its four-step check (Device Lab 1.29922445). The app surfaces and the Bonsai card (C2 to C4) are not yet run on the iPhone |
@@ -87,7 +91,7 @@ Planned only. An app can still use the Apple framework directly from Swift.
 - **Offline delivery:** Interrupted upload recovery; Edit and delete conflict handling; Incoming alerts while suspended or terminated
 - **Networking:** Multicast discovery
 - **Native services and permissions:** Camera capture; Recurring schedules
-- **Media, sensors and rendering:** Real-time audio processing in Rust; Maps (MapKit); Custom drawing and gestures; Metal rendering
+- **Media, sensors and rendering:** Custom drawing and gestures
 - **Extensions and restricted frameworks:** Widgets; Share extension; Live Activities; ARKit; NFC
 
 ## Modules
@@ -109,6 +113,7 @@ Each module is a reusable part of the framework. **Stable** means its main capab
 | Attachments | Planned | Partial: Relay's Chats (Chat M3, #56) sent a large document on the phone on 2026-11-17 |
 | Documents | Planned | Partial: Pocket Library (#53) |
 | Reader | Experimental | Partial: Pocket Library and Commonplace; device run pending |
+| Map | Experimental | Partial: Soundscape and the VPN app; passed on a phone before the extraction |
 | Audio | Experimental | Partial: compiled and tested in CI (macOS), not yet run on an iPhone |
 | ForgeUI | Experimental | Yes: showcase built with xtool on Linux and run on an iPhone (light and dark, both themes), 2026-11-10 |
 | ForgeAppKit | Experimental | Partial: built with xtool on Linux inside Device Lab (Pocket Library, Commonplace, FieldKit, Relay, Sketchbook, Soundscape); not yet recorded on an iPhone |
