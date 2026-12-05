@@ -75,8 +75,7 @@ reachable for Workshop items only, nothing else.
    the submission is checked against both grants before its input is
    fetched, its input arrives as a BLAKE3-verified blob held for the
    task, never saved to the received folder, and a repeated submission
-   is answered from W2's record. An approved task waits in Queued until
-   PR 4.)
+   is answered from W2's record.)
 9. It runs inside the 5% limit. Both sides see the state with `relay
    work status`: the requester sees Queued, Running, Done; the
    contributor also sees CPU time and memory used so far.
@@ -86,6 +85,36 @@ reachable for Workshop items only, nothing else.
     (this task, now), `relay pool pause` (no new tasks), `relay pool
     withdraw --now | --finish` (W0.5's two choices). The requester sees
     Cancelled (worker) with the reason.
+
+**Built in PR 4 (the worker), before PR 3, by Reuben's order of
+2026-12-05 (correctness tests, then the worker, then enforced limits,
+then the two-computer run):** steps 9 to 11 without the 5% limit and
+without `pause` and `withdraw`, which come with the donation offer.
+
+- While `relay listen` runs, approved tasks run one at a time, oldest
+  first, each in a child process: `relay work-child ROOM`, started with
+  a cleared environment, in a fresh work room (`<data>/work/rooms/<task>`)
+  holding only the input, with nothing on stdin, stdout or stderr. The
+  child never opens Relay's data or keys. The room is deleted afterwards
+  and the input let go.
+- `Started` is in the journal before the child starts. A task found
+  Running when the runner starts (its process ended mid-run) becomes
+  Interrupted, and nothing runs it again by itself.
+- CPU time and the highest memory are read from `/proc/<pid>` about
+  twice a second and saved with the task every second; `relay work
+  status` on the contributor shows them while it runs and after. They
+  are **measured, not enforced** yet: the cgroup scope below is the next
+  PR, with the offer.
+- A run ends Completed (the report, at most 64 KB, travels whole in the
+  `WorkResult` item; the requester checks its BLAKE3 and size before
+  saving it under `<data>/work/results/<task>/`, and makes the task
+  Failed if the check fails), Failed (the child failed, left no report,
+  or its report is over the limit: TooLarge), Failed TimedOut (past the
+  task's `max_seconds`), or Cancelled: by the contributor (`relay work
+  stop`, which kills the child at once), by the requester (`relay work
+  cancel`, noticed within half a second), or because the grants went
+  (checked again every 2 seconds while it runs: Cancelled, revoked).
+- `relay work result TASK` on the requester prints the report.
 
 ## What makes 5% true
 
@@ -143,7 +172,7 @@ CLI; no Swift until the milestone has passed.
 | **1** (= P1 part 2) | Pool records delivered to members through the outbox (`Pool` item); `relay pool invite` / `join` (one-time, 15-minute code bound to the joining device's key); **pool contacts** with the deny-by-default allowlist | #514 | A device that isn't a member, or whose grant expired or was revoked, can't submit and is refused before anything is read; every denied kind has a test; an invitation works once |
 | **2** (= W2 PR5, pool-aware) | `WorkSubmit`, `WorkCancel`, `WorkResult` outbox items; arrival checks the pool grant (request on the sender, donate here) before any input is fetched; approval and the pending list; `relay work submit | pending | approve | decline | status` | #510, PR 1 | A submitted task waits for approval, is declined or approved; duplicates create nothing twice (W2's journal) |
 | **3** (= P2, the smallest part) | One donation offer per device: CPU share, memory, the workload class; `relay pool donate | pause | withdraw --now/--finish`; refusal where limits can't be enforced | PR 2 | An offer is refused without a donate grant; pause stops new tasks, not the running one; both withdraw choices journalled |
-| **4** (= W3 core) | The child-process worker in its scope; `file.inspect`; live CPU and memory figures; outputs back through the outbox; `relay work stop` | PRs 2, 3 | The task runs, its measured CPU share stays within the offer, the result's hashes verify; stop takes effect within a second; a task over `max_seconds` ends TimedOut |
+| **4** (= W3 core; built first, see above) | The child-process worker in its scope; `file.inspect`; live CPU and memory figures; outputs back through the outbox; `relay work stop` | PRs 2, 3 | The task runs, its measured CPU share stays within the offer, the result's hashes verify; stop takes effect within a second; a task over `max_seconds` ends TimedOut |
 | **5** | The two-computer run below, with its results written into this document | PRs 1 to 4 | The run below passes on the two real computers |
 
 W2's remaining work (retry, startup reconciliation, OutcomeUnknown

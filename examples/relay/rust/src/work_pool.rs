@@ -16,8 +16,9 @@
 //! - `WorkResult`, worker to requester: where the task is now (queued,
 //!   declined, cancelled, failed).
 //!
-//! Nothing runs yet: an approved task waits in Queued for the worker,
-//! which comes in PR 4. There is no automatic approval.
+//! An approved task waits in Queued until this device's runner takes it
+//! ([`crate::work_run`], PR 4), which runs it in a child process and
+//! sends a `WorkResult` with its report. There is no automatic approval.
 
 use std::path::Path;
 
@@ -62,6 +63,34 @@ pub(crate) struct WorkerWord {
     pub state: TaskState,
     pub failure: Option<Failure>,
     pub cancelled: Option<CancelCause>,
+    pub outputs: Vec<OutputFile>,
+}
+
+/// A finished task's output, carried whole in its `WorkResult`.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct OutputFile {
+    pub artifact: Artifact,
+    pub bytes: serde_bytes::ByteBuf,
+}
+
+impl OutputFile {
+    pub(crate) fn new(name: &str, kind: &str, bytes: Vec<u8>) -> Self {
+        OutputFile {
+            artifact: Artifact {
+                hash: blake3::hash(&bytes).to_hex().to_string(),
+                name: name.into(),
+                size: bytes.len() as u64,
+                kind: kind.into(),
+            },
+            bytes: serde_bytes::ByteBuf::from(bytes),
+        }
+    }
+
+    /// Whether its bytes are the ones its artifact names.
+    fn checks(&self) -> bool {
+        self.bytes.len() as u64 == self.artifact.size
+            && blake3::hash(&self.bytes).to_hex().as_str() == self.artifact.hash
+    }
 }
 
 /// How the outbox ended a Workshop item.
@@ -98,6 +127,12 @@ pub struct TaskView {
     pub note: Option<String>,
     /// Whether the requester asked for it to stop.
     pub cancel_requested: bool,
+    /// On the worker: what its run used so far, then in all.
+    pub usage: Option<crate::work_task::Usage>,
+    /// What it returned (Completed).
+    pub outputs: Vec<Artifact>,
+    /// On the requester: the folder its outputs were saved in.
+    pub result_folder: Option<String>,
     pub created_ms: i64,
     pub changed_ms: i64,
 }
@@ -184,12 +219,14 @@ pub(crate) fn outgoing(payload: &Payload) -> Option<crate::device::Outgoing> {
             state,
             failure,
             cancelled,
+            outputs,
         } => Some(Outgoing::Pool(DeviceMsg::WorkResult {
             id: id_bytes(id)?,
             attempt: *attempt,
             state: *state,
             failure: failure.clone(),
             cancelled: *cancelled,
+            outputs: outputs.clone(),
         })),
         _ => None,
     }
@@ -287,7 +324,12 @@ fn cancel_requested(c: &Connection, t: &Task) -> Result<bool, RelayError> {
         .any(|e| e.attempt == t.attempt && e.event == Event::CancelRequested))
 }
 
-fn view(c: &Connection, pool: Option<&Pool>, t: &Task) -> Result<TaskView, RelayError> {
+fn view(
+    c: &Connection,
+    pool: Option<&Pool>,
+    t: &Task,
+    results: &Path,
+) -> Result<TaskView, RelayError> {
     let requester = match t.role {
         Role::Requester => &t.origin,
         Role::Worker => &t.peer,
@@ -307,6 +349,10 @@ fn view(c: &Connection, pool: Option<&Pool>, t: &Task) -> Result<TaskView, Relay
         cancelled: t.body.cancelled,
         note: t.body.note.clone(),
         cancel_requested: cancel_requested(c, t)?,
+        usage: t.body.usage,
+        outputs: t.body.outputs.clone(),
+        result_folder: (t.role == Role::Requester && !t.body.outputs.is_empty())
+            .then(|| results.join(&t.id).to_string_lossy().into_owned()),
         created_ms: t.created_ms,
         changed_ms: t.changed_ms,
     })
@@ -501,9 +547,13 @@ impl RelayCore {
         self.work_view(&t)
     }
 
-    fn work_view(&self, t: &Task) -> Result<TaskView, PoolError> {
+    pub(crate) fn work_view(&self, t: &Task) -> Result<TaskView, PoolError> {
         let pool = self.peer_logs.store().read(load)?;
-        Ok(self.peer_logs.store().read(|c| view(c, pool.as_ref(), t))?)
+        let results = self.work_results();
+        Ok(self
+            .peer_logs
+            .store()
+            .read(|c| view(c, pool.as_ref(), t, &results))?)
     }
 
     /// Every task on this device, asked for and taken, oldest first.
@@ -517,8 +567,9 @@ impl RelayCore {
                     .filter(|t| t.state != TaskState::NotKnown),
             );
             all.sort_by_key(|t| t.created_ms);
+            let results = self.work_results();
             all.iter()
-                .map(|t| view(c, pool.as_ref(), t))
+                .map(|t| view(c, pool.as_ref(), t, &results))
                 .collect::<Result<Vec<_>, RelayError>>()
         })?)
     }
@@ -589,7 +640,7 @@ impl RelayCore {
         Ok(*node.id().as_bytes())
     }
 
-    fn worker_task(&self, id: &str) -> Result<Task, PoolError> {
+    pub(crate) fn worker_task(&self, id: &str) -> Result<Task, PoolError> {
         self.peer_logs
             .store()
             .read(|c| find(c, Role::Worker, id))?
@@ -598,7 +649,12 @@ impl RelayCore {
 
     /// Records `event` on the worker's task and queues the requester's
     /// `WorkResult`, in one transaction.
-    async fn worker_says(&self, t: &Task, event: Event, now: i64) -> Result<Task, PoolError> {
+    pub(crate) async fn worker_says(
+        &self,
+        t: &Task,
+        event: Event,
+        now: i64,
+    ) -> Result<Task, PoolError> {
         let (origin, id) = (t.origin.clone(), t.id.clone());
         let to = t.origin.clone();
         let t = self
@@ -614,7 +670,7 @@ impl RelayCore {
         Ok(t)
     }
 
-    async fn let_go_of_inputs(&self, id: &str) {
+    pub(crate) async fn let_go_of_inputs(&self, id: &str) {
         let Ok(node) = self.node().await else {
             return;
         };
@@ -627,7 +683,7 @@ impl RelayCore {
 
 /// Records `event` on a worker's task, and queues its `WorkResult` to the
 /// requester: the caller's transaction holds both.
-fn worker_records(
+pub(crate) fn worker_records(
     r: &mut crate::record::Record,
     c: &Connection,
     origin: &str,
@@ -635,13 +691,37 @@ fn worker_records(
     event: &Event,
     now: i64,
 ) -> Result<Task, RelayError> {
-    let t = work_task::record(c, origin, id, event, now)?;
+    worker_finishes(r, c, origin, id, event, Vec::new(), None, now)
+}
+
+/// [`worker_records`], with the run's outputs (kept in the task as
+/// artifacts, sent whole) and what it used.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn worker_finishes(
+    r: &mut crate::record::Record,
+    c: &Connection,
+    origin: &str,
+    id: &str,
+    event: &Event,
+    outputs: Vec<OutputFile>,
+    usage: Option<crate::work_task::Usage>,
+    now: i64,
+) -> Result<Task, RelayError> {
+    let mut t = work_task::record(c, origin, id, event, now)?;
+    if !outputs.is_empty() || usage.is_some() {
+        t.body.outputs = outputs.iter().map(|o| o.artifact.clone()).collect();
+        if usage.is_some() {
+            t.body.usage = usage;
+        }
+        work_task::put(c, &t)?;
+    }
     let payload = Payload::WorkResult {
         id: t.id.clone(),
         attempt: t.attempt,
         state: t.state,
         failure: t.body.failure.clone(),
         cancelled: t.body.cancelled,
+        outputs,
     };
     r.queue_message(&crate::outbox::new_id(), &t.origin, payload, now);
     if t.state.is_final() {
@@ -817,6 +897,35 @@ impl RelayCore {
     /// an older word than what is known changes nothing.
     pub(crate) fn work_result(&self, from: &str, word: WorkerWord) -> Result<(), RelayError> {
         let now = unix_ms();
+        let mut word = word;
+        // A result's outputs are checked before they are kept: each one's
+        // BLAKE3, and together no more than the capability returns. One
+        // that fails makes the task Failed here, whatever the worker said.
+        let checked = self.peer_logs.store().read(|c| {
+            Ok::<_, RelayError>(
+                find(c, Role::Requester, &word.id)?
+                    .filter(|t| t.id == word.id && t.peer == from && t.attempt == word.attempt),
+            )
+        })?;
+        if let (Some(t), TaskState::Completed) = (&checked, word.state) {
+            let most = crate::workshop::find(&t.capability).map_or(0, |d| d.outputs.max_bytes);
+            let total: u64 = word.outputs.iter().map(|o| o.bytes.len() as u64).sum();
+            let good = !word.outputs.is_empty()
+                && total <= most
+                && word.outputs.iter().all(OutputFile::checks);
+            let saved = good && self.save_outputs(&t.id, &word.outputs).is_ok();
+            if !saved {
+                word.state = TaskState::Failed;
+                word.failure = Some(Failure::WorkerFailed {
+                    detail: if good {
+                        "its result couldn't be saved here".into()
+                    } else {
+                        "its result failed its check".into()
+                    },
+                });
+                word.outputs.clear();
+            }
+        }
         self.peer_logs.store().write(|c| {
             let Some(mut t) = find(c, Role::Requester, &word.id)? else {
                 return Err(RelayError::Declined {
@@ -836,10 +945,30 @@ impl RelayCore {
             if t.state.is_final() {
                 t.body.failure = word.failure;
                 t.body.cancelled = word.cancelled;
+                t.body.outputs = word.outputs.iter().map(|o| o.artifact.clone()).collect();
                 work_task::put(c, &t)?;
             }
             Ok(())
         })
+    }
+
+    /// Where the requester keeps tasks' outputs: one folder per task.
+    pub(crate) fn work_results(&self) -> std::path::PathBuf {
+        self.work_dir.join("results")
+    }
+
+    /// Saves task `id`'s checked outputs in its folder, each whole or not
+    /// at all, under a name made safe.
+    fn save_outputs(&self, id: &str, outputs: &[OutputFile]) -> std::io::Result<()> {
+        let folder = self.work_results().join(id);
+        std::fs::create_dir_all(&folder)?;
+        for o in outputs {
+            let name = crate::device::clean_offered_name(&o.artifact.name, "output");
+            let partial = folder.join(format!(".{name}.partial"));
+            std::fs::write(&partial, &o.bytes)?;
+            std::fs::rename(&partial, folder.join(&name))?;
+        }
+        Ok(())
     }
 }
 

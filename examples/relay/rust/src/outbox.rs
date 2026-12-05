@@ -163,6 +163,8 @@ pub enum Payload {
         failure: Option<crate::work_task::Failure>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cancelled: Option<crate::work_task::CancelCause>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        outputs: Vec<crate::work_pool::OutputFile>,
     },
 }
 
