@@ -104,16 +104,20 @@ private struct MemberPickRow: View {
 }
 
 /// A group's members, and for its admin Add Members, Remove and Rename;
-/// Leave Group for everyone.
+/// Leave Group for everyone, and Delete Conversation once left.
 struct GroupInfoView: View {
     let model: ChatModel
     let conversationId: String
+    /// Called once the conversation is deleted, before this closes.
+    var onDeleted: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var group: RelayGroup?
     @State private var loaded = false
     @State private var adding = false
     @State private var renaming = false
     @State private var confirmingLeave = false
+    @State private var confirmingDelete = false
+    @State private var deleting = false
 
     var body: some View {
         NavigationStack {
@@ -125,10 +129,14 @@ struct GroupInfoView: View {
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
+                            .disabled(deleting)
                             .accessibilityIdentifier("groupInfo.done")
                     }
                 }
                 .task { await reload() }
+                // A delete under way finishes here, so the conversation
+                // behind closes after it.
+                .forgeSwipeGuard(deleting)
                 .sheet(isPresented: $adding) {
                     if let group {
                         AddMembersView(model: model, group: group) { updated in
@@ -153,6 +161,14 @@ struct GroupInfoView: View {
                     } else {
                         Text("You won't get its messages any more. The conversation stays on this device.")
                     }
+                }
+                .confirmationDialog(
+                    "Delete this conversation?", isPresented: $confirmingDelete, titleVisibility: .visible
+                ) {
+                    Button("Delete Conversation", role: .destructive) { delete() }
+                        .accessibilityIdentifier("groupInfo.deleteConfirm")
+                } message: {
+                    Text("Its messages are deleted from this device.")
                 }
         }
     }
@@ -206,6 +222,21 @@ struct GroupInfoView: View {
                         }
                         .accessibilityIdentifier("groupInfo.leave")
                     }
+                } else {
+                    Section {
+                        if deleting {
+                            HStack {
+                                Text("Deleting…").foregroundStyle(.secondary)
+                                Spacer()
+                                ProgressView()
+                            }
+                        } else {
+                            Button("Delete Conversation", systemImage: "trash", role: .destructive) {
+                                confirmingDelete = true
+                            }
+                            .accessibilityIdentifier("groupInfo.delete")
+                        }
+                    }
                 }
             }
         } else if loaded {
@@ -248,6 +279,18 @@ struct GroupInfoView: View {
         Task {
             await model.leaveGroup(group)
             await reload()
+        }
+    }
+
+    private func delete() {
+        guard !deleting else { return }
+        deleting = true
+        Task {
+            defer { deleting = false }
+            if await model.deleteGroup(conversationId) {
+                onDeleted()
+                dismiss()
+            }
         }
     }
 }

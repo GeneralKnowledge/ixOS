@@ -5406,6 +5406,15 @@ public protocol RelayCoreProtocol: AnyObject, Sendable {
      */
     func createGroup(name: String, members: [String]) async throws  -> RelayGroup
     
+    /**
+     * Deletes a group conversation this device has left or was removed
+     * from, as Messages deletes a conversation: the group, its messages,
+     * messages held for it, and the files only it used. Nothing is sent;
+     * a later item for it is dropped, so it doesn't come back. A group
+     * this device is still in is refused: leave it first.
+     */
+    func deleteGroup(id: String) async throws 
+    
     func group(id: String) async throws  -> RelayGroup
     
     /**
@@ -6451,6 +6460,29 @@ open func createGroup(name: String, members: [String])async throws  -> RelayGrou
             completeFunc: ffi_relay_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_relay_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeRelayGroup_lift,
+            errorHandler: FfiConverterTypeRelayError_lift
+        )
+}
+    
+    /**
+     * Deletes a group conversation this device has left or was removed
+     * from, as Messages deletes a conversation: the group, its messages,
+     * messages held for it, and the files only it used. Nothing is sent;
+     * a later item for it is dropped, so it doesn't come back. A group
+     * this device is still in is refused: leave it first.
+     */
+open func deleteGroup(id: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_relay_core_fn_method_relaycore_delete_group(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
+                )
+            },
+            pollFunc: ffi_relay_core_rust_future_poll_void,
+            completeFunc: ffi_relay_core_rust_future_complete_void,
+            freeFunc: ffi_relay_core_rust_future_free_void,
+            liftFunc: { $0 },
             errorHandler: FfiConverterTypeRelayError_lift
         )
 }
@@ -16105,6 +16137,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_core_checksum_method_relaycore_create_group() != 45680) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_relaycore_delete_group() != 37464) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_core_checksum_method_relaycore_group() != 62003) {

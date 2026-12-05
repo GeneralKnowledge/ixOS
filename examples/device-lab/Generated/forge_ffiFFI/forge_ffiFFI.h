@@ -1507,6 +1507,117 @@ void uniffi_forge_ffi_fn_method_transfersink_progress(uint64_t ptr, RustBuffer i
 void uniffi_forge_ffi_fn_method_transfersink_reconcile(uint64_t ptr, RustBuffer tasks, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_VOICECHAT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_VOICECHAT
+uint64_t uniffi_forge_ffi_fn_clone_voicechat(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_VOICECHAT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_VOICECHAT
+void uniffi_forge_ffi_fn_free_voicechat(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_VOICECHAT_NEW
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_VOICECHAT_NEW
+uint64_t uniffi_forge_ffi_fn_constructor_voicechat_new(uint64_t model, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_CLEAR
+void uniffi_forge_ffi_fn_method_voicechat_clear(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_REFRESH_MODEL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_REFRESH_MODEL
+RustBuffer uniffi_forge_ffi_fn_method_voicechat_refresh_model(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_SEND
+uint64_t uniffi_forge_ffi_fn_method_voicechat_send(uint64_t ptr, RustBuffer heard, int8_t cut_in, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_SHOULD_SPEAK_UP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_SHOULD_SPEAK_UP
+int8_t uniffi_forge_ffi_fn_method_voicechat_should_speak_up(uint64_t ptr, uint32_t quiet_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_SNAPSHOT
+RustBuffer uniffi_forge_ffi_fn_method_voicechat_snapshot(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_SPEAK_UP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_SPEAK_UP
+uint64_t uniffi_forge_ffi_fn_method_voicechat_speak_up(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_STOP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_STOP
+void uniffi_forge_ffi_fn_method_voicechat_stop(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_TAKE_SPEECH
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICECHAT_TAKE_SPEECH
+RustBuffer uniffi_forge_ffi_fn_method_voicechat_take_speech(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_VOICEJOB
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_VOICEJOB
+uint64_t uniffi_forge_ffi_fn_clone_voicejob(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_VOICEJOB
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_VOICEJOB
+void uniffi_forge_ffi_fn_free_voicejob(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_VOICEJOB_NEW
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_VOICEJOB_NEW
+uint64_t uniffi_forge_ffi_fn_constructor_voicejob_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_FORGET_UNCONFIRMED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_FORGET_UNCONFIRMED
+void uniffi_forge_ffi_fn_method_voicejob_forget_unconfirmed(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_HEAR
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_HEAR
+RustBuffer uniffi_forge_ffi_fn_method_voicejob_hear(uint64_t ptr, RustBuffer heard, RustBuffer plan, int8_t running, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OBSERVE
+RustBuffer uniffi_forge_ffi_fn_method_voicejob_observe(uint64_t ptr, RustBuffer plan, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OPEN_PROJECT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OPEN_PROJECT
+void uniffi_forge_ffi_fn_method_voicejob_open_project(uint64_t ptr, RustBuffer project, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OWNS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_OWNS
+int8_t uniffi_forge_ffi_fn_method_voicejob_owns(uint64_t ptr, RustBuffer plan, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_PHASE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_PHASE
+RustBuffer uniffi_forge_ffi_fn_method_voicejob_phase(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_RESET
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_RESET
+void uniffi_forge_ffi_fn_method_voicejob_reset(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_STARTED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_VOICEJOB_STARTED
+void uniffi_forge_ffi_fn_method_voicejob_started(uint64_t ptr, RustBuffer project, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_WORKSPACE
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_WORKSPACE
 uint64_t uniffi_forge_ffi_fn_clone_workspace(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1839,6 +1950,26 @@ RustBuffer uniffi_forge_ffi_fn_func_transfer_test_rows(RustCallStatus *_Nonnull 
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_TRANSFER_TEST_START
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_TRANSFER_TEST_START
 RustBuffer uniffi_forge_ffi_fn_func_transfer_test_start(uint32_t megabytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_VOICE_IS_BARGE_IN
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_VOICE_IS_BARGE_IN
+int8_t uniffi_forge_ffi_fn_func_voice_is_barge_in(RustBuffer heard, RustBuffer being_said, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_VOICE_TURN_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_VOICE_TURN_DECISION
+RustBuffer uniffi_forge_ffi_fn_func_voice_turn_decision(RustBuffer heard, uint32_t silence_ms, uint32_t speaking_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_VOICE_HANDOVER
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_VOICE_HANDOVER
+RustBuffer uniffi_forge_ffi_fn_func_voice_handover(RustBuffer heard, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_VOICE_PROJECT_NAME
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_VOICE_PROJECT_NAME
+RustBuffer uniffi_forge_ffi_fn_func_voice_project_name(RustBuffer request, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_WORKSPACE_MOVE_PROJECTS
@@ -2361,6 +2492,30 @@ uint16_t uniffi_forge_ffi_checksum_func_transfer_test_rows(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_TRANSFER_TEST_START
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_TRANSFER_TEST_START
 uint16_t uniffi_forge_ffi_checksum_func_transfer_test_start(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_VOICE_IS_BARGE_IN
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_VOICE_IS_BARGE_IN
+uint16_t uniffi_forge_ffi_checksum_func_voice_is_barge_in(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_VOICE_TURN_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_VOICE_TURN_DECISION
+uint16_t uniffi_forge_ffi_checksum_func_voice_turn_decision(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_VOICE_HANDOVER
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_VOICE_HANDOVER
+uint16_t uniffi_forge_ffi_checksum_func_voice_handover(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_VOICE_PROJECT_NAME
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_VOICE_PROJECT_NAME
+uint16_t uniffi_forge_ffi_checksum_func_voice_project_name(void
     
 );
 #endif
@@ -3012,6 +3167,102 @@ uint16_t uniffi_forge_ffi_checksum_method_transfersink_reconcile(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_CLEAR
+uint16_t uniffi_forge_ffi_checksum_method_voicechat_clear(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_REFRESH_MODEL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_REFRESH_MODEL
+uint16_t uniffi_forge_ffi_checksum_method_voicechat_refresh_model(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_SEND
+uint16_t uniffi_forge_ffi_checksum_method_voicechat_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_SHOULD_SPEAK_UP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_SHOULD_SPEAK_UP
+uint16_t uniffi_forge_ffi_checksum_method_voicechat_should_speak_up(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_SNAPSHOT
+uint16_t uniffi_forge_ffi_checksum_method_voicechat_snapshot(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_SPEAK_UP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_SPEAK_UP
+uint16_t uniffi_forge_ffi_checksum_method_voicechat_speak_up(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_STOP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_STOP
+uint16_t uniffi_forge_ffi_checksum_method_voicechat_stop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_TAKE_SPEECH
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_TAKE_SPEECH
+uint16_t uniffi_forge_ffi_checksum_method_voicechat_take_speech(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_FORGET_UNCONFIRMED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_FORGET_UNCONFIRMED
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_forget_unconfirmed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_HEAR
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_HEAR
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_hear(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OBSERVE
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_observe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OPEN_PROJECT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OPEN_PROJECT
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_open_project(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OWNS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_OWNS
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_owns(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_PHASE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_PHASE
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_phase(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_RESET
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_RESET
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_reset(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_STARTED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICEJOB_STARTED
+uint16_t uniffi_forge_ffi_checksum_method_voicejob_started(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_WORKSPACE_CLEAR_RUNS
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_WORKSPACE_CLEAR_RUNS
 uint16_t uniffi_forge_ffi_checksum_method_workspace_clear_runs(void
@@ -3159,6 +3410,18 @@ uint16_t uniffi_forge_ffi_checksum_constructor_ailab_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_BONSAIHARNESS_NEW
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_BONSAIHARNESS_NEW
 uint16_t uniffi_forge_ffi_checksum_constructor_bonsaiharness_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_VOICECHAT_NEW
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_VOICECHAT_NEW
+uint16_t uniffi_forge_ffi_checksum_constructor_voicechat_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_VOICEJOB_NEW
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_VOICEJOB_NEW
+uint16_t uniffi_forge_ffi_checksum_constructor_voicejob_new(void
     
 );
 #endif
