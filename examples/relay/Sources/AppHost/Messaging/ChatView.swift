@@ -33,6 +33,10 @@ struct ChatView: View {
     @State private var deleting: ChatMessage?
     @State private var searching = false
     @State private var showingGroup = false
+    /// The group was deleted from Group Info: the conversation closes
+    /// once the sheet has.
+    @State private var groupDeleted = false
+    @Environment(\.dismiss) private var dismissConversation
     @State private var jumpTarget: String?
     @State private var highlighted: String?
     /// Whether the end of the transcript is on screen. A new message
@@ -282,8 +286,19 @@ struct ChatView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { moreMenu }
             }
-            .sheet(isPresented: $showingGroup, onDismiss: { Task { await model.refresh() } }) {
-                GroupInfoView(model: model, conversationId: conversationId)
+            .sheet(
+                isPresented: $showingGroup,
+                onDismiss: {
+                    if groupDeleted {
+                        dismissConversation()
+                    } else {
+                        Task { await model.refresh() }
+                    }
+                }
+            ) {
+                GroupInfoView(model: model, conversationId: conversationId) {
+                    groupDeleted = true
+                }
             }
             .sheet(isPresented: $searching) {
                 MessageSearchSheet(model: model, conversationId: conversationId) { found in

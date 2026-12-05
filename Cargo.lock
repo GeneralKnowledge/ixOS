@@ -829,6 +829,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "forge-map"
+version = "0.1.0"
+
+[[package]]
 name = "forge-native"
 version = "0.1.0"
 dependencies = [

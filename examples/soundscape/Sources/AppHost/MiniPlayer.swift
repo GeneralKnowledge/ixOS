@@ -40,6 +40,16 @@ struct MiniPlayer: View {
         }
         .padding(.leading, inline ? 6 : 10)
         .padding(.trailing, inline ? 8 : 14)
+        // The bar's whole height, so the hairline sits at its foot.
+        .frame(maxHeight: .infinity)
+        // How far into the song, as a hairline along the foot (S9).
+        .overlay(alignment: .bottom) {
+            if live.station == nil, player.current != nil, player.duration > 0 {
+                Hairline(fraction: player.time / player.duration)
+                    // Clear of the rounded ends.
+                    .padding(.horizontal, 24)
+            }
+        }
         // A bar of fixed height, like the tab bar under it.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .modifier(ZoomSource(id: Self.zoomID, namespace: zoom))
@@ -52,6 +62,7 @@ struct MiniPlayer: View {
             Button(action: open) {
                 HStack(spacing: 10) {
                     Artwork(title: station.name, url: station.artworkUrl, size: inline ? 28 : 36)
+                        .overlay { if live.isConnecting { LoadingMark() } }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(station.name)
                             .font(.subheadline.weight(.semibold))
@@ -70,18 +81,14 @@ struct MiniPlayer: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Live Radio: \(station.name)")
+            .accessibilityValue(live.isConnecting ? "Connecting" : "")
             .accessibilityHint("Opens the station")
             .accessibilityIdentifier("nowPlaying.open")
-            if live.isConnecting {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel("Connecting")
-            }
             Button { live.toggle() } label: {
                 Image(systemName: live.isPlaying || live.isConnecting ? "stop.fill" : "play.fill")
                     .font(.title3)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: inline ? 36 : 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(live.isPlaying || live.isConnecting ? "Stop" : "Play Live")
@@ -90,7 +97,7 @@ struct MiniPlayer: View {
                 Button { live.stop() } label: {
                     Image(systemName: "xmark")
                         .font(.body.bold())
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: inline ? 36 : 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Stop Live Radio")
@@ -111,24 +118,35 @@ struct MiniPlayer: View {
             }
             .buttonStyle(.plain)
             .disabled(player.current == nil)
+            // Swipe the song sideways to change it, or up to open the player.
+            .skipSwipe(enabled: player.current != nil && !player.isComparing && player.switching == nil,
+                       hasNext: player.hasNext, hasPrevious: player.hasSongBefore,
+                       next: { player.next() },
+                       previous: { player.previous(restartFirst: false) },
+                       up: open)
             .accessibilityLabel(player.current.map { "Now Playing: \($0.song)" } ?? "Not Playing")
+            .accessibilityValue(loading ? (player.switching.map { "Loading \($0.song)" } ?? "Loading") : "")
             .accessibilityHint(player.current == nil ? "" : "Opens the player")
             .accessibilityIdentifier("nowPlaying.open")
-            if player.isBuffering || player.switching != nil {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel(player.switching.map { "Loading \($0.song)" } ?? "Loading")
-            }
-            controls
+            // The buttons as one tight group of full-size targets.
+            HStack(spacing: 0) { controls }
         }
     }
+
+    /// Waiting for sound: buffering, or the next song loading.
+    private var loading: Bool { player.isBuffering || player.switching != nil }
 
     @ViewBuilder private var artwork: some View {
         let side: CGFloat = inline ? 28 : 36
         if let current = player.current {
-            Artwork(title: current.song, url: current.artworkUrl, size: side)
-                .id(current.id)
-                .transition(.opacity)
+            ZStack {
+                Artwork(title: current.song, url: current.artworkUrl, size: side)
+                    .id(current.id)
+                    .transition(.opacity)
+            }
+            .animation(SoundscapeMotion.songChange, value: current.id)
+            // Loading shows on the cover, so nothing in the row moves (S9).
+            .overlay { if loading { LoadingMark() } }
         } else {
             ForgeThumbnail(width: side) {
                 ForgeThumbnailPlaceholder(.empty, systemImage: "music.note")
@@ -149,6 +167,7 @@ struct MiniPlayer: View {
                         .lineLimit(1)
                 }
             }
+            .songChange(current.id)
         } else {
             Text("Not Playing")
                 .font(.subheadline.weight(.semibold))
@@ -179,8 +198,11 @@ struct MiniPlayer: View {
                 Image(systemName: on ? "heart.fill" : "heart")
                     .font(.body)
                     .foregroundStyle(on ? Color.pink : Color.primary)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 36, height: 36)
+                    .heartBounce(on: on)
+                    // Each song starts fresh: changing to a favourite
+                    // doesn't bounce.
+                    .id(trackId)
+                    .frame(width: 44, height: inline ? 36 : 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(on ? "Remove from Favourites" : "Add to Favourites")
@@ -190,7 +212,7 @@ struct MiniPlayer: View {
             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                 .font(.title3)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 36, height: 36)
+                .frame(width: 44, height: inline ? 36 : 44)
                 .contentShape(Rectangle())
         }
         .disabled(player.current == nil)
@@ -201,7 +223,7 @@ struct MiniPlayer: View {
                 Button { player.stop() } label: {
                     Image(systemName: "xmark")
                         .font(.body.bold())
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: inline ? 36 : 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Stop")
@@ -210,7 +232,7 @@ struct MiniPlayer: View {
                 Button { player.next() } label: {
                     Image(systemName: "forward.fill")
                         .font(.title3)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: inline ? 36 : 44)
                         .contentShape(Rectangle())
                 }
                 .disabled(!player.hasNext)
@@ -245,6 +267,39 @@ private struct ZoomSource: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// How far into the song: a hairline, the played part brighter. Not
+/// animated: it moves four times a second, too little to see as steps.
+private struct Hairline: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            Capsule()
+                .fill(.primary.opacity(0.2))
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(.primary.opacity(0.9))
+                        .frame(width: proxy.size.width * min(max(fraction, 0), 1))
+                }
+        }
+        .frame(height: 3)
+        .padding(.bottom, 3)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Waiting for sound, over the small cover: a spinner on a dark disc.
+private struct LoadingMark: View {
+    var body: some View {
+        ProgressView()
+            .controlSize(.mini)
+            .tint(.white)
+            .padding(3)
+            .background(.black.opacity(0.45), in: Circle())
+            .accessibilityHidden(true)
     }
 }
 #endif

@@ -3704,3 +3704,19 @@ fn a_persons_project_named_like_a_new_ladder_task_stays_theirs() {
     assert!(dir.path().join("t12-three-file-project/mine.py").exists());
     assert!(!dir.path().join(LADDER_FOLDER).join("h8-expenses").exists());
 }
+
+#[test]
+fn stop_ends_a_plan_waiting_for_approval() {
+    if !has_python() {
+        return;
+    }
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+    let h = harness(&dir);
+    h.start_ladder_scripted("t6-two-functions".into()).unwrap();
+    assert_eq!(wait(&h).plan.unwrap().status, PlanState::AwaitingApproval);
+    // Nothing runs to see the stop flag, so stop ends the plan itself.
+    h.stop();
+    let plan = h.snapshot().plan.unwrap();
+    assert_eq!(plan.status, PlanState::Stopped, "{plan:?}");
+    assert!(h.files().is_empty());
+}

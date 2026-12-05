@@ -158,6 +158,51 @@ public struct ArtworkPalette: Equatable, Sendable {
         Double(title.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF } % 360) / 360
     }
 
+    /// How `Artwork` composes a title's stand-in (S12): the gradient in
+    /// `standInHue`, so `standIn(title:)` still agrees with it, lit from
+    /// one corner, with two soft shapes over it. Everything comes from the
+    /// title (not Swift's `Hasher`, which changes from launch to launch), so
+    /// a song keeps its look everywhere and every time.
+    public static func standInComposition(_ title: String) -> StandInComposition {
+        // FNV-1a over the title, then SplitMix64 for each choice.
+        var state: UInt64 = 0xCBF2_9CE4_8422_2325
+        for scalar in title.unicodeScalars {
+            state = (state ^ UInt64(scalar.value)) &* 0x0000_0100_0000_01B3
+        }
+        func next() -> Double {
+            state = state &+ 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            z = z ^ (z >> 31)
+            return Double(z >> 11) / Double(UInt64(1) << 53)
+        }
+        let hue = standInHue(title)
+        // A neighbour on the colour wheel, never a clash.
+        let turn = 0.05 + next() * 0.07
+        let accentHue = (hue + (next() < 0.5 ? -turn : turn) + 1).truncatingRemainder(dividingBy: 1)
+        let corner = min(Int(next() * 4), 3)
+        let lightX = corner % 2 == 0 ? 0.0 : 1.0
+        let lightY = corner < 2 ? 0.0 : 1.0
+        // The large shape rises from the side away from the light; the
+        // small one sits near the light. Both keep their centres inside
+        // the middle of the square, so a circle (an artist) shows them.
+        let large = StandInComposition.Shape(
+            x: 0.2 + next() * 0.6,
+            y: abs(lightY - (0.75 + next() * 0.15)),
+            diameter: 0.75 + next() * 0.3,
+            accent: true
+        )
+        let small = StandInComposition.Shape(
+            x: abs(lightX - (0.25 + next() * 0.15)),
+            y: abs(lightY - (0.2 + next() * 0.15)),
+            diameter: 0.35 + next() * 0.2,
+            accent: false
+        )
+        return StandInComposition(hue: hue, accentHue: accentHue, lightX: lightX, lightY: lightY,
+                                  shapes: [large, small])
+    }
+
     /// The palette of an image, from its pixels as RGBA bytes (any small
     /// size; 24 by 24 is plenty). Nil when there are no opaque pixels.
     ///
@@ -256,4 +301,29 @@ public struct ArtworkPalette: Equatable, Sendable {
             artworkRegions: regions
         )
     }
+}
+
+/// A title's stand-in artwork as `Artwork` draws it (S12), from
+/// `ArtworkPalette.standInComposition`. Positions and sizes are fractions
+/// of the artwork's side, so one composition draws at 28 pt or 400 pt.
+public struct StandInComposition: Equatable, Sendable {
+    /// A soft round shape, fading to nothing at its edge.
+    public struct Shape: Equatable, Sendable {
+        /// Its centre, 0 to 1 across and down.
+        public let x: Double
+        public let y: Double
+        public let diameter: Double
+        /// In the second hue; otherwise a lighter tone of the first.
+        public let accent: Bool
+    }
+
+    /// The gradient's hue, `ArtworkPalette.standInHue`, 0 to 1.
+    public let hue: Double
+    /// A neighbouring hue for the larger shape, 0 to 1.
+    public let accentHue: Double
+    /// The corner the gradient's light starts from (0 or 1 each way); it
+    /// darkens towards the opposite one.
+    public let lightX: Double
+    public let lightY: Double
+    public let shapes: [Shape]
 }

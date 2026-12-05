@@ -189,6 +189,24 @@ member's mailbox expires after 7. Such a copy counts as not delivered.
 - **The group's screen** (tap its title): members and whether each is
   reachable; Add Members, Remove and Rename for the admin; Leave Group for
   everyone.
+- **Deleting a group conversation.** A group this device has left, or was
+  removed from, stays in Chats read-only. Like a conversation in Messages,
+  it can be deleted: swipe its row in Chats, or Delete Conversation in
+  Group Info, both shown only once the group is left, each after a
+  confirmation. Deleting removes, from this device only, the group's
+  record, its conversation and messages, the messages held for it, and the
+  files only it used: the photos and files it received, those held for it
+  (when saving them made the file), and its copies of what this device
+  sent. A file another conversation's attachment, a held message or the
+  history still uses stays, and so does a file sent from elsewhere on the
+  device. Nothing is sent, and no other group, conversation or file is
+  touched. A group this device is still in
+  is refused: "Leave the group first". The device keeps a small list of
+  the groups it deleted (the last 256 ids, never sent): a later item for
+  one, a rename the admin sent before hearing of the leave and that waited
+  in a mailbox, say, is taken (so the sender stops) and dropped, so the
+  group doesn't come back. A photo or file for it isn't fetched at all
+  (answered Done), and one already saved when its group was deleted goes.
 - Each message shows its sender's name. Under your own: "Delivered to 3 of
   4" until all have it.
 - **What changed shows in the conversation**, as a small centred line, as
@@ -215,6 +233,7 @@ member's mailbox expires after 7. Such a copy counts as not delivered.
   conversation (see Photos and files below).
 - On the command line: `relay group create NAME DEVICE...`,
   `relay group add|remove GROUP DEVICE`, `relay group leave GROUP`,
+  `relay group delete GROUP` (a group left),
   `relay group send GROUP TEXT`, `relay group send-file GROUP PATH`,
   `relay groups`.
 
