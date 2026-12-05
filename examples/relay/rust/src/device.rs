@@ -202,6 +202,11 @@ pub(crate) enum DeviceMsg {
         failure: Option<crate::work_task::Failure>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cancelled: Option<crate::work_task::CancelCause>,
+        /// A finished task's outputs, small enough to travel in the item
+        /// itself (`file.inspect`'s report is at most 64 KB); the
+        /// requester checks each one's BLAKE3 before keeping it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        outputs: Vec<crate::work_pool::OutputFile>,
     },
 }
 
@@ -876,6 +881,7 @@ impl DeviceHandler {
                     state,
                     failure,
                     cancelled,
+                    outputs,
                 } => {
                     let word = crate::work_pool::WorkerWord {
                         id: crate::hex::hex(&id),
@@ -883,6 +889,7 @@ impl DeviceHandler {
                         state,
                         failure,
                         cancelled,
+                        outputs,
                     };
                     match host.work_result(&from, word) {
                         Ok(()) => DeviceMsg::Done,

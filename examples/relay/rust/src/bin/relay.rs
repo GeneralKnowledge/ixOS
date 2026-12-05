@@ -43,7 +43,11 @@
 //! relay work approve|decline TASK    say yes or no to one (each task; there
 //!                                    is no automatic approval)
 //! relay work cancel TASK             ask the worker to stop your task
-//! relay work status                  every task, asked for and taken
+//! relay work stop TASK               stop a task you took, now, even while
+//!                                    it runs (first milestone PR 4)
+//! relay work status                  every task, asked for and taken, with
+//!                                    what a running one has used
+//! relay work result TASK             the report a finished task returned
 //! relay site [FOLDER | 127.0.0.1:PORT | --stop]
 //!                                    share a folder, or a server on this
 //!                                    machine's localhost, as this device's
@@ -111,7 +115,7 @@ send GROUP TEXT | send-file GROUP PATH | messages GROUP) | status [<device>] | r
 trust <device> | asks <device> on|off | introduces <device> on|off | \
 sees-devices <device> on|off | grant <device> sites on|off | mine <device> on|off | grant <device> work:<capability> on|off|auto | \
 work capabilities [<device>] | work enable|disable <capability> | \
-work submit <device> <capability> FILE | work pending | work approve|decline|cancel TASK | work status | \
+work submit <device> <capability> FILE | work pending | work approve|decline|cancel|stop|result TASK | work status | \
 pool (create | show | admit <device> NAME request|donate|both | grant <device> <capability> request|donate [CLASS] | \
 suspend <device> | reinstate <device> | revoke <device> | backup FILE | restore FILE | \
 invite NAME request|donate|both | join <authority-device> CODE [--to host:port] | sync) | \
@@ -123,7 +127,19 @@ ask <device> [--to host:port] [--model M] [--system TEXT] [--max-tokens N] PROMP
 receive-code <code> <host:port> <endpoint-id> | send-code FILE|FOLDER";
 
 fn main() {
-    if let Err(problem) = run(std::env::args().skip(1).collect()) {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // A Workshop task's child process (src/work_run.rs): it does its one
+    // task in its work room and never opens Relay's data or keys.
+    if let [command, room] = args.as_slice() {
+        if command == "work-child" {
+            if let Err(problem) = relay_core::inspect::child(std::path::Path::new(room)) {
+                eprintln!("relay: {problem}");
+                std::process::exit(2);
+            }
+            return;
+        }
+    }
+    if let Err(problem) = run(args) {
         eprintln!("relay: {problem}");
         std::process::exit(1);
     }
@@ -277,7 +293,7 @@ fn work_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                     d.limits.max_seconds,
                 );
             }
-            out += "Tasks are approved or declined but not run yet in this build (milestone PR 4 runs them).\n";
+            out += "Approved tasks run one at a time while `relay listen` runs, each in a child process.\n";
         }
         [what, who] if what == "capabilities" => {
             let device = find_device(core, who)
@@ -351,7 +367,8 @@ fn work_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
         [what, task] if what == "approve" => {
             let t = block_on(core.work_approve(task)).map_err(|e| e.to_string())?;
             out += &format!(
-                "Approved {}: queued. Nothing runs tasks in this build yet (milestone PR 4).\n",
+                "Approved {}: queued. It runs while `relay listen` runs; `relay work stop {}` stops it.\n",
+                short_id(&t.id),
                 short_id(&t.id)
             );
         }
@@ -366,6 +383,32 @@ fn work_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
                 t.peer_name,
                 short_id(&t.id)
             );
+        }
+        [what, task] if what == "stop" => {
+            let t = core.work_stop(task).map_err(|e| e.to_string())?;
+            out += &format!("{}\n", task_line(&t));
+        }
+        [what, task] if what == "result" => {
+            let t = core
+                .work_status()
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .find(|t| {
+                    t.role == relay_core::work_task::Role::Requester
+                        && t.id.starts_with(task.as_str())
+                })
+                .ok_or_else(|| format!("no task {task} asked for here"))?;
+            let folder = t
+                .result_folder
+                .ok_or_else(|| format!("task {} has no result yet", short_id(&t.id)))?;
+            for o in &t.outputs {
+                let path = std::path::Path::new(&folder).join(&o.name);
+                out += &format!("{} ({} bytes, BLAKE3 checked):\n", path.display(), o.size);
+                if o.kind == "report" {
+                    out += &std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                    out += "\n";
+                }
+            }
         }
         [what] if what == "status" => {
             let all = core.work_status().map_err(|e| e.to_string())?;
@@ -453,8 +496,21 @@ fn task_line(t: &relay_core::TaskView) -> String {
     } else {
         ""
     };
+    let used = match (&t.usage, t.role) {
+        (Some(u), Role::Worker) => format!(
+            "; used {:.1} s CPU in {:.1} s, at most {} MB memory",
+            u.cpu_ms as f64 / 1000.0,
+            u.wall_ms as f64 / 1000.0,
+            u.peak_memory_kb / 1024
+        ),
+        _ => String::new(),
+    };
+    let result = match (&t.result_folder, t.state) {
+        (Some(_), TaskState::Completed) => format!("; `relay work result {}`", short_id(&t.id)),
+        _ => String::new(),
+    };
     format!(
-        "{}  {} {side} {whom}  {}{stopping}",
+        "{}  {} {side} {whom}  {}{stopping}{used}{result}",
         short_id(&t.id),
         t.capability,
         state
@@ -1231,6 +1287,23 @@ fn listen(core: &Arc<RelayCore>, args: &[String]) -> Result<(), String> {
              (word codes too) use this listener."
         ),
         Err(err) => println!("Waiting. Ctrl-C to stop. (Other terminals can't use it: {err}.)"),
+    }
+    // Approved Workshop tasks run here, one at a time, each in a child
+    // process: this same program as `relay work-child`.
+    match std::env::current_exe() {
+        Ok(me) => {
+            core.set_work_program(me, vec!["work-child".into()]);
+            let runner = Arc::clone(core);
+            std::thread::spawn(move || loop {
+                match runner.work_tick() {
+                    Ok(true) => continue,
+                    Ok(false) => {}
+                    Err(err) => eprintln!("relay: Workshop: {err}"),
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            });
+        }
+        Err(err) => eprintln!("relay: Workshop tasks won't run here: {err}"),
     }
     let mut seen = core.transfers().first().map(|t| t.id).unwrap_or(0);
     let mut cursors = HashMap::new();

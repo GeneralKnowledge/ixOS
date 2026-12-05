@@ -62,7 +62,9 @@ pub mod work;
 mod work_pool;
 #[allow(dead_code)]
 pub mod work_task;
-pub use work_pool::TaskView;
+pub use work_pool::{OutputFile, TaskView};
+pub mod inspect;
+mod work_run;
 pub mod workshop;
 
 use std::collections::{HashMap, VecDeque};
@@ -226,6 +228,10 @@ pub struct RelayCore {
     /// The last Workshop catalog each trusted device gave this one (W1):
     /// in memory only, and believed only while its lease holds.
     work_catalogs: Mutex<HashMap<String, workshop::WorkCatalog>>,
+    /// Workshop tasks' work rooms and the requester's results (PR 4).
+    work_dir: PathBuf,
+    /// Runs this device's approved Workshop tasks (`work_run`).
+    work_runner: work_run::Runner,
     me: Weak<RelayCore>,
 }
 
@@ -394,6 +400,8 @@ impl RelayCore {
         // Sends kept their own store before one store served both.
         let _ = std::fs::remove_dir_all(code_dir.join("send-store"));
         let key_dir = directory.path().to_path_buf();
+        let work_dir = std::path::absolute(directory.path().join("work"))
+            .unwrap_or_else(|_| directory.path().join("work"));
         // What couldn't be read is said, not only logged.
         if let Some(notice) = store::notice(&found) {
             opening(&mut record, &mut |r, _| {
@@ -489,6 +497,8 @@ impl RelayCore {
             site: Mutex::new(None),
             site_connections: Mutex::new(HashMap::new()),
             work_catalogs: Mutex::new(HashMap::new()),
+            work_dir,
+            work_runner: work_run::Runner::default(),
             me: me.clone(),
         });
         Ok(core)

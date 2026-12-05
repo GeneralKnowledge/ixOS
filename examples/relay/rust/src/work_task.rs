@@ -271,6 +271,20 @@ pub struct TaskBody {
     /// worker's words (short, made safe to show). Never task content.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// On the worker: what its run has used so far, then in all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+}
+
+/// What a run used, measured on the worker (first milestone PR 4): CPU
+/// time, its highest memory and its time running. Measured on the child
+/// process itself; once runs have their own cgroup scope (enforced
+/// limits), from the scope's `cpu.stat` and `memory.peak`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub cpu_ms: u64,
+    pub peak_memory_kb: u64,
+    pub wall_ms: u64,
 }
 
 /// What happened to a task: one row of its journal. **No content:** no
