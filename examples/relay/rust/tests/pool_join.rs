@@ -172,3 +172,41 @@ fn a_device_in_no_pool_answers_no_join() {
     assert!(block_on(worker.pool_join(&id(&laptop), "a-b-c-d", vec![address(&laptop)])).is_err());
     assert_eq!(worker.pool_show(&keys(dir.path(), "worker")).unwrap(), None);
 }
+
+#[test]
+fn an_invitation_survives_the_authority_restarting() {
+    let dir = tempfile::tempdir().unwrap();
+    let laptop = device(dir.path(), "laptop");
+    let worker = device(dir.path(), "worker");
+    let laptop_keys = keys(dir.path(), "laptop");
+    let network = laptop.pool_create(&laptop_keys).unwrap();
+    let invite = block_on(laptop.pool_invite(&laptop_keys, "Worker", DONATE)).unwrap();
+    let laptop_id = id(&laptop);
+    // Relay on the laptop stops and starts again before the code is used.
+    let laptop = restart(dir.path(), laptop, "laptop");
+    assert_eq!(id(&laptop), laptop_id, "the same device");
+    let joined =
+        block_on(worker.pool_join(&laptop_id, &invite.code, vec![address(&laptop)])).unwrap();
+    assert_eq!(joined, network);
+    let held = laptop.pool_show(&laptop_keys).unwrap().unwrap();
+    assert!(held.members.iter().any(|m| m.member == id(&worker)));
+    // Used up across the restart too.
+    let laptop = restart(dir.path(), laptop, "laptop");
+    let stranger = device(dir.path(), "stranger");
+    assert!(
+        block_on(stranger.pool_join(&laptop_id, &invite.code, vec![address(&laptop)])).is_err()
+    );
+}
+
+/// Stops `core` and opens its device again from the same folder.
+fn restart(dir: &Path, core: Arc<RelayCore>, name: &str) -> Arc<RelayCore> {
+    core.shutdown();
+    let closing = Arc::downgrade(&core);
+    drop(core);
+    eventually("the old core to close", || closing.strong_count() == 0);
+    let core = device(dir, name);
+    eventually("the endpoint to start again", || {
+        block_on(core.device_service()).is_ok()
+    });
+    core
+}

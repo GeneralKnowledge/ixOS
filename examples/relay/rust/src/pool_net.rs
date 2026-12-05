@@ -513,4 +513,208 @@ mod tests {
             Err(PoolError::NoInvitation)
         );
     }
+
+    fn laptop(dir: &std::path::Path) -> (std::sync::Arc<crate::RelayCore>, std::path::PathBuf) {
+        let core = crate::RelayCore::with_default_servers(
+            dir.join("laptop").to_string_lossy().into_owned(),
+            "laptop".into(),
+            crate::RelayServers::default(),
+        )
+        .unwrap();
+        let keys = dir.join("keys");
+        core.set_pool_keys(&keys);
+        core.pool_create(&keys).unwrap();
+        (core, keys)
+    }
+
+    const DONATE: Roles = Roles {
+        request: false,
+        donate: true,
+    };
+
+    /// What a joining device sends for `code`.
+    fn join_of(code: &str, joiner: &str) -> ([u8; 16], [u8; 32]) {
+        let code = normal_code(code);
+        let me = pool::device_bytes(joiner).unwrap();
+        (invite_id(&code), proof(&code, &me))
+    }
+
+    fn members(core: &crate::RelayCore) -> usize {
+        core.peer_logs
+            .store()
+            .read(load)
+            .unwrap()
+            .unwrap()
+            .memberships
+            .len()
+    }
+
+    #[test]
+    fn two_devices_racing_with_one_code_admit_one_and_a_replay_admits_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, keys) = laptop(dir.path());
+        let code = crate::code::TOKIO
+            .block_on(core.pool_invite(&keys, "Worker", DONATE))
+            .unwrap()
+            .code;
+        let (first, second) = (other(1), other(2));
+        let racers: Vec<_> = [first.clone(), second.clone()]
+            .into_iter()
+            .map(|who| {
+                let (core, code) = (std::sync::Arc::clone(&core), code.clone());
+                std::thread::spawn(move || {
+                    let (invite, proof) = join_of(&code, &who);
+                    (who.clone(), core.pool_answer_join(&who, invite, proof))
+                })
+            })
+            .collect();
+        let results: Vec<_> = racers.into_iter().map(|t| t.join().unwrap()).collect();
+        let winners: Vec<_> = results.iter().filter(|(_, r)| r.is_ok()).collect();
+        assert_eq!(winners.len(), 1, "exactly one device gets in");
+        assert!(results
+            .iter()
+            .filter(|(_, r)| r.is_err())
+            .all(|(_, r)| r == &Err(PoolError::NoInvitation)));
+        assert_eq!(members(&core), 1);
+        // The same answer again, by the device that got in: refused.
+        let winner = &winners[0].0;
+        let (invite, proof) = join_of(&code, winner);
+        assert_eq!(
+            core.pool_answer_join(winner, invite, proof),
+            Err(PoolError::NoInvitation)
+        );
+        assert_eq!(members(&core), 1);
+        // And a proof made for one device doesn't work for another.
+        let late = crate::code::TOKIO
+            .block_on(core.pool_invite(&keys, "Other", DONATE))
+            .unwrap()
+            .code;
+        let (invite, proof) = join_of(&late, &first);
+        assert_eq!(
+            core.pool_answer_join(&other(3), invite, proof),
+            Err(PoolError::NoInvitation)
+        );
+        assert_eq!(members(&core), 1);
+    }
+
+    #[test]
+    fn an_invitation_that_expires_during_a_join_admits_nobody() {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, keys) = laptop(dir.path());
+        let code = crate::code::TOKIO
+            .block_on(core.pool_invite(&keys, "Worker", DONATE))
+            .unwrap()
+            .code;
+        // The device has the code and is on its way; the 15 minutes end
+        // before its join is answered.
+        let joiner = other(1);
+        let (invite, proof) = join_of(&code, &joiner);
+        core.pool_write(|c| {
+            let mut list = invites(c)?;
+            for i in &mut list {
+                i.expires_ms = unix_ms() - 1;
+            }
+            set_invites(c, &list)
+        })
+        .unwrap();
+        assert_eq!(
+            core.pool_answer_join(&joiner, invite, proof),
+            Err(PoolError::NoInvitation)
+        );
+        assert_eq!(members(&core), 0);
+        assert!(!core.is_pool_contact(&joiner));
+    }
+
+    #[test]
+    fn a_grant_that_expires_or_a_revocation_ends_the_contact() {
+        let dir = tempfile::tempdir().unwrap();
+        let (core, keys) = laptop(dir.path());
+        let (phone, tablet) = (other(1), other(2));
+        core.pool_admit(&keys, &phone, "Phone", DONATE).unwrap();
+        core.pool_admit(&keys, &tablet, "Tablet", DONATE).unwrap();
+        // A grant that ends in a second and a half (signed as if issued
+        // just under seven days ago).
+        let soon = unix_ms() - pool::GRANT_LIFETIME_MS + 1500;
+        core.pool_write(|c| {
+            let (mut pool, authority) = core.pool_authority(c, &keys)?;
+            let scope = pool::Scope {
+                side: Side::Donate,
+                workload: "files".into(),
+                max_input_bytes: None,
+                max_seconds: None,
+                resources: Vec::new(),
+            };
+            let member = pool::device_bytes(&phone)?;
+            pool.accept_grant(
+                &authority.grant(member, "file.inspect", scope, soon)?,
+                unix_ms(),
+            )?;
+            save(c, &pool)
+        })
+        .unwrap();
+        core.pool_grant(&keys, &tablet, "file.inspect", Side::Donate, "files")
+            .unwrap();
+        assert!(core.is_pool_contact(&phone));
+        assert!(core.is_pool_contact(&tablet));
+        std::thread::sleep(std::time::Duration::from_millis(2000));
+        assert!(!core.is_pool_contact(&phone), "its only grant expired");
+        core.pool_set_standing(&keys, &tablet, Status::Revoked)
+            .unwrap();
+        assert!(!core.is_pool_contact(&tablet), "revoked");
+        // Revoked for good: a fresh grant is refused, and reinstating
+        // can't undo it.
+        assert!(core
+            .pool_grant(&keys, &tablet, "file.inspect", Side::Donate, "files")
+            .is_err());
+        assert!(!core.is_pool_contact(&tablet));
+    }
+
+    /// A pool contact reaches pool items on `relay/device/1` and nothing
+    /// else, on any route this device serves: not the site
+    /// (`relay/web/1`), not the Workshop catalog (`forge-relay/work/1`),
+    /// not files, notes, messages, asks, the device list or groups. Each
+    /// route asks these same checks of the core, so they are tested here
+    /// against the real one, with a site shared and a capability offered.
+    #[test]
+    fn a_pool_contact_reaches_no_other_route() {
+        use crate::device::DeviceInbound;
+        let dir = tempfile::tempdir().unwrap();
+        let (core, keys) = laptop(dir.path());
+        let phone = other(1);
+        core.pool_admit(&keys, &phone, "Phone", DONATE).unwrap();
+        core.pool_grant(&keys, &phone, "file.inspect", Side::Donate, "files")
+            .unwrap();
+        let site = dir.path().join("site");
+        std::fs::create_dir_all(&site).unwrap();
+        crate::code::TOKIO
+            .block_on(core.share_site(crate::SiteSource::Folder {
+                path: site.to_string_lossy().into_owned(),
+            }))
+            .unwrap();
+        crate::code::TOKIO
+            .block_on(core.set_work_offered("file.inspect".into(), true))
+            .unwrap();
+        let host = crate::CoreDevices {
+            core: std::sync::Arc::downgrade(&core),
+        };
+        assert_eq!(host.rights(&phone), Some(crate::device::Rights::POOL_ONLY));
+        assert!(host.site().is_some(), "a site is shared");
+        assert!(
+            !host.granted(&phone, crate::Capability::Sites),
+            "relay/web/1"
+        );
+        assert!(host.work_offers(&phone).is_empty(), "forge-relay/work/1");
+        assert!(!host.still_takes_from(&phone), "files and notes");
+        assert!(!host.still_may_ask(&phone), "asks");
+        assert!(!host.still_sees_devices(&phone), "the device list");
+        assert!(!host.still_takes_group_file(&phone, "00"), "group files");
+        assert!(core.devices().is_empty(), "not a device of this one");
+        // Blobs (iroh-blobs) are served only for what a send to that
+        // device offers: nothing is offered to a pool contact here.
+        let node = crate::code::TOKIO.block_on(core.node()).unwrap();
+        let id: iroh::EndpointId = phone.parse().unwrap();
+        assert!(crate::node::lock(&node.device_allowed)
+            .get(&id)
+            .is_none_or(|h| h.is_empty()));
+    }
 }
