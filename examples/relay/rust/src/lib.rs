@@ -53,6 +53,9 @@ mod trust;
 mod trust_props;
 mod web;
 pub mod work;
+// The task record and journal; the outbox items that use it come next (W2).
+#[allow(dead_code)]
+mod work_task;
 pub mod workshop;
 
 use std::collections::{HashMap, VecDeque};

@@ -107,6 +107,35 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (conversation, message)
     );
 ",
+    "
+    -- Workshop tasks (docs/relay-workshop.md, Storage): the requester's
+    -- and the worker's, told apart by `role`.
+    CREATE TABLE work_tasks (
+        origin TEXT NOT NULL,
+        id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        peer TEXT NOT NULL,
+        capability TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        attempt INTEGER NOT NULL,
+        state TEXT NOT NULL,
+        created_ms INTEGER NOT NULL,
+        changed_ms INTEGER NOT NULL,
+        body TEXT NOT NULL,
+        PRIMARY KEY (origin, id)
+    );
+    CREATE INDEX work_tasks_by_state ON work_tasks (role, state, changed_ms);
+    -- Each task's journal: what happened, never what it held.
+    CREATE TABLE work_events (
+        origin TEXT NOT NULL,
+        id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        at_ms INTEGER NOT NULL,
+        attempt INTEGER NOT NULL,
+        event TEXT NOT NULL,
+        PRIMARY KEY (origin, id, seq)
+    );
+",
 ];
 
 /// The record's lists, by table: each row's key, and its value.
@@ -132,13 +161,13 @@ impl From<rusqlite::Error> for RelayError {
     }
 }
 
-fn json<T: Serialize>(value: &T) -> Result<String, RelayError> {
+pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, RelayError> {
     serde_json::to_string(value).map_err(|e| RelayError::Storage {
         reason: e.to_string(),
     })
 }
 
-fn parse<T: DeserializeOwned>(text: &str) -> Result<T, RelayError> {
+pub(crate) fn parse<T: DeserializeOwned>(text: &str) -> Result<T, RelayError> {
     serde_json::from_str(text).map_err(|e| RelayError::Corrupt {
         reason: e.to_string(),
     })
