@@ -140,13 +140,15 @@ struct Descriptor {
     outputs: OutputSpec,   // which artifacts come back, max bytes in total
     limits: Limits,        // max run time, and memory and CPU where enforced
     cancel: CancelKind,    // Immediate (stops within a second) or AtStep
-    approval: Approval,    // EachTask or Automatic, for this asker
     worker: String,        // the implementation and its version, "relay-core 0.1 / builtin"
 }
 ```
 
-The failure modes are a closed list shared by every capability (see
-"Failures"), so they aren't repeated per descriptor.
+The catalog entry that carries a descriptor to an asker also says how that
+asker's tasks are approved (each task, or automatic), since that depends
+on the asker, not the capability. The failure modes are a closed list
+shared by every capability (see "Failures"), so they aren't repeated per
+descriptor. As built in W1: `workshop.rs`.
 
 **Versioning.** A contract that changes incompatibly takes the next
 version, and a worker offers each version it can run. A task names a

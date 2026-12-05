@@ -24,6 +24,17 @@
 //! relay receive <code>               receive what someone sends with a code
 //! relay grant <device> sites on|off  whether a trusted device may open
 //!                                    the site this one shares (N5)
+//! relay mine <device> on|off         whether a trusted device is one of
+//!                                    yours, which Workshop grants need
+//! relay grant <device> work:<capability> on|off|auto
+//!                                    whether one of your own trusted devices
+//!                                    may use a Workshop capability here:
+//!                                    on asks you for each task, auto doesn't
+//! relay work capabilities            the Workshop capabilities this device
+//!                                    has, and which it offers (W1)
+//! relay work enable|disable <capability>
+//!                                    offer one to the devices granted it,
+//!                                    or stop
 //! relay site [FOLDER | 127.0.0.1:PORT | --stop]
 //!                                    share a folder, or a server on this
 //!                                    machine's localhost, as this device's
@@ -86,7 +97,8 @@ messages <device> | groups | group create NAME <device>... | \
 group (add GROUP <device>... | remove GROUP <device> | rename GROUP NAME | leave GROUP | delete GROUP | \
 send GROUP TEXT | send-file GROUP PATH | messages GROUP) | status [<device>] | revoke <device> | forget <device> | \
 trust <device> | asks <device> on|off | introduces <device> on|off | \
-sees-devices <device> on|off | grant <device> sites on|off | \
+sees-devices <device> on|off | grant <device> sites on|off | mine <device> on|off | grant <device> work:<capability> on|off|auto | \
+work capabilities | work enable|disable <capability> | \
 site [FOLDER | 127.0.0.1:PORT | --stop] | web <device> [--port N] | listen [--site FOLDER|127.0.0.1:PORT] | person <device> (NAME | --mine) | sync <device> [--accept] | policy [codes-only | ask | automatic] | \
 connections [everywhere | private | this-network] | servers [--own] [--relay URL] [--lookup URL] [--mailbox ID] [--none] | \
 history | name [NEW] | \
@@ -188,6 +200,59 @@ fn run(args: Vec<String>) -> Result<(), String> {
     result
 }
 
+/// What a device may do with a Workshop capability here, in words.
+fn work_words(capability: &str, level: relay_core::WorkLevel) -> String {
+    match level {
+        relay_core::WorkLevel::Off => format!("may not use {capability}"),
+        relay_core::WorkLevel::EachTask => format!("may use {capability}, asking you each time"),
+        relay_core::WorkLevel::Automatic => format!("may use {capability} without asking"),
+    }
+}
+
+/// `relay work ...`: Workshop (W1, docs/relay-workshop.md).
+fn work_command(core: &RelayCore, rest: &[String]) -> Result<String, String> {
+    let mut out = String::new();
+    match rest {
+        [what] if what == "capabilities" => {
+            for c in core.work_capabilities() {
+                let d = &c.descriptor;
+                let state = if c.offered {
+                    "offered to the devices granted it"
+                } else {
+                    "not offered"
+                };
+                out += &format!("{} v{}  {}  {state}\n", d.name, d.version, d.summary);
+                out += &format!(
+                    "  takes {}{} file{} (at most {} MB each), returns {} (at most {} KB), runs at most {} s\n",
+                    d.inputs.min,
+                    if d.inputs.max > d.inputs.min {
+                        format!(" to {}", d.inputs.max)
+                    } else {
+                        String::new()
+                    },
+                    if d.inputs.max == 1 { "" } else { "s" },
+                    d.inputs.max_bytes / (1024 * 1024),
+                    d.outputs.describes,
+                    d.outputs.max_bytes / 1024,
+                    d.limits.max_seconds,
+                );
+            }
+            out += "Tasks aren't run yet in this build: Workshop W1 only says what is offered.\n";
+        }
+        [on_off, capability] if on_off == "enable" || on_off == "disable" => {
+            let on = on_off == "enable";
+            block_on(core.set_work_offered(capability.clone(), on)).map_err(|e| e.to_string())?;
+            out += &if on {
+                format!("Offering {capability} to the devices granted it (`relay grant <device> work:{capability} on`).\n")
+            } else {
+                format!("No longer offering {capability}.\n")
+            };
+        }
+        _ => return Err(USAGE.into()),
+    }
+    Ok(out)
+}
+
 /// "nearby", "reachable, seen 2 min ago" or "offline, seen 3 h ago".
 fn where_now(d: &relay_core::Device) -> String {
     let word = match d.presence {
@@ -278,6 +343,7 @@ fn shared(core: &RelayCore, command: &str, rest: &[String]) -> Option<Result<Str
                 };
                 let whose = match &d.person {
                     Some(person) => format!(" ({person}'s)"),
+                    None if d.trusted && core.is_mine(&d.endpoint_id) => " (yours)".to_string(),
                     None => String::new(),
                 };
                 let sites = if d.grants.contains(&relay_core::Capability::Sites) {
@@ -285,8 +351,13 @@ fn shared(core: &RelayCore, command: &str, rest: &[String]) -> Option<Result<Str
                 } else {
                     ""
                 };
+                let work: String = core
+                    .work_grants(&d.endpoint_id)
+                    .into_iter()
+                    .map(|(name, level)| format!(", {}", work_words(&name, level)))
+                    .collect();
                 out += &format!(
-                    "{}{whose}  {state}{takes}{asks}{introduces}{sees}{sites}  {}  {}\n",
+                    "{}{whose}  {state}{takes}{asks}{introduces}{sees}{sites}{work}  {}  {}\n",
                     d.name,
                     where_now(&d),
                     d.endpoint_id
@@ -393,6 +464,53 @@ fn shared(core: &RelayCore, command: &str, rest: &[String]) -> Option<Result<Str
             Ok(())
         })(),
         // N5: a capability granted to a trusted device. Off when trusted.
+        "grant" if rest.get(1).is_some_and(|w| w.starts_with("work:")) => (|| {
+            let [who, what, level] = rest else {
+                return Err(USAGE.to_string());
+            };
+            let capability = what.trim_start_matches("work:");
+            let level = match level.as_str() {
+                "on" => relay_core::WorkLevel::EachTask,
+                "auto" => relay_core::WorkLevel::Automatic,
+                "off" => relay_core::WorkLevel::Off,
+                _ => return Err(USAGE.to_string()),
+            };
+            let device = find_device(core, who)
+                .ok_or_else(|| format!("no device {who}; `relay devices` lists them"))?;
+            block_on(core.set_work_grant(
+                device.endpoint_id.clone(),
+                capability.to_string(),
+                level,
+            ))
+            .map_err(|e| e.to_string())?;
+            out += &format!("{}: {}.\n", device.name, work_words(capability, level));
+            Ok(())
+        })(),
+        // W1: whether a trusted device is one of yours. Workshop grants
+        // need it, since being trusted doesn't say whose a device is.
+        "mine" => (|| {
+            let [who, on] = rest else {
+                return Err(USAGE.to_string());
+            };
+            let mine = match on.as_str() {
+                "on" => true,
+                "off" => false,
+                _ => return Err(USAGE.to_string()),
+            };
+            let device = find_device(core, who)
+                .ok_or_else(|| format!("no device {who}; `relay devices` lists them"))?;
+            block_on(core.set_mine(device.endpoint_id.clone(), mine)).map_err(|e| e.to_string())?;
+            out += &if mine {
+                format!("{} is one of your devices.\n", device.name)
+            } else {
+                format!(
+                    "{} isn't marked as yours now, and may not use Workshop here.\n",
+                    device.name
+                )
+            };
+            Ok(())
+        })(),
+        "work" => work_command(core, rest).map(|text| out += &text),
         "grant" => (|| {
             let (who, capability, on) = match rest {
                 [who, what, on] if on == "on" => (who, what, true),

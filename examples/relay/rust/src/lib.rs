@@ -52,6 +52,7 @@ mod trust;
 #[cfg(test)]
 mod trust_props;
 mod web;
+pub mod workshop;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -64,7 +65,7 @@ use forge_runtime::{lock, now_ms};
 use forge_services::ai::{AiError, ChatRequest, LanguageModel, ModelInfo, TextOut};
 use forge_storage::FileStore;
 
-pub use capability::Capability;
+pub use capability::{Capability, WorkLevel};
 use code::CodeProgress;
 pub use code::{CodeReceipt, CODE_SERVICE_TYPE};
 use code_send::CodeSendShared;
@@ -1579,6 +1580,108 @@ impl RelayCore {
                 core.cancel_delivery(id).await;
             }
         });
+    }
+}
+
+/// Workshop, W1 (docs/relay-workshop.md): what this device offers and who
+/// may use it. For the command line until the app has it (W3).
+impl RelayCore {
+    /// Every built-in capability, and whether this device offers it.
+    pub fn work_capabilities(&self) -> Vec<workshop::LocalCapability> {
+        workshop::local(&self.record.get())
+    }
+
+    /// Offers a built-in capability to the devices granted it, or stops.
+    pub async fn set_work_offered(
+        &self,
+        capability: String,
+        on: bool,
+    ) -> Result<(), workshop::WorkError> {
+        workshop::find(&capability).ok_or_else(|| workshop::WorkError::UnknownCapability {
+            name: capability.clone(),
+        })?;
+        self.rt
+            .command("work offer", move |state| {
+                state.change(|r| {
+                    workshop::set_offered(r, &capability, on).map_err(|e| RelayError::File {
+                        reason: e.to_string(),
+                    })
+                })
+            })
+            .await?;
+        Ok(())
+    }
+
+    /// Says whether a trusted device is one of the person's own. Workshop
+    /// grants need it; unmarking takes them away.
+    pub async fn set_mine(
+        &self,
+        endpoint_id: String,
+        mine: bool,
+    ) -> Result<(), workshop::WorkError> {
+        // Checked here for a clear answer, and again in the change.
+        let mut devices = self.record.get().devices.clone();
+        devices.set_mine(&endpoint_id, mine)?;
+        self.rt
+            .command("mine", move |state| {
+                state.change(|r| {
+                    r.devices
+                        .set_mine(&endpoint_id, mine)
+                        .map_err(|_| RelayError::UnknownPeer {
+                            id: endpoint_id.clone(),
+                        })
+                })
+            })
+            .await?;
+        Ok(())
+    }
+
+    /// Lets one of the person's own trusted devices use a built-in
+    /// capability here at `level`, or takes it away with `Off`.
+    pub async fn set_work_grant(
+        &self,
+        endpoint_id: String,
+        capability: String,
+        level: WorkLevel,
+    ) -> Result<(), workshop::WorkError> {
+        workshop::find(&capability).ok_or_else(|| workshop::WorkError::UnknownCapability {
+            name: capability.clone(),
+        })?;
+        // Checked here for a clear answer, and again in the change.
+        let mut devices = self.record.get().devices.clone();
+        devices.set_work_grant(&endpoint_id, &capability, level)?;
+        self.rt
+            .command("work grant", move |state| {
+                state.change(|r| {
+                    r.devices
+                        .set_work_grant(&endpoint_id, &capability, level)
+                        .map_err(|_| RelayError::UnknownPeer {
+                            id: endpoint_id.clone(),
+                        })
+                })
+            })
+            .await?;
+        Ok(())
+    }
+
+    /// Whether the person marked the device as one of their own.
+    pub fn is_mine(&self, endpoint_id: &str) -> bool {
+        self.record
+            .get()
+            .devices
+            .get(endpoint_id)
+            .is_some_and(|d| d.mine)
+    }
+
+    /// The built-in capabilities a device may use here, and how.
+    pub fn work_grants(&self, endpoint_id: &str) -> Vec<(String, WorkLevel)> {
+        let record = self.record.get();
+        workshop::built_in()
+            .into_iter()
+            .map(|d| (record.devices.work_level(endpoint_id, &d.name), d.name))
+            .filter(|(level, _)| level.allows())
+            .map(|(level, name)| (name, level))
+            .collect()
     }
 }
 
