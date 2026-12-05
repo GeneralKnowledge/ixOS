@@ -309,7 +309,7 @@ impl RelayCore {
             })
             .ok_or(PoolError::Malformed)?;
         let now = unix_ms();
-        self.pool_write(|c| {
+        let pool = self.pool_write(|c| {
             if load(c)?.is_some() {
                 return Err(PoolError::AlreadyInPool);
             }
@@ -320,8 +320,10 @@ impl RelayCore {
                 return Err(PoolError::Malformed);
             }
             save(c, &pool)?;
-            set_meta(c, AUTHORITY_DEVICE_KEY, authority_device)
+            set_meta(c, AUTHORITY_DEVICE_KEY, authority_device)?;
+            Ok(pool)
         })?;
+        self.keep_policy(&pool)?;
         Ok(network.to_string())
     }
 
@@ -335,11 +337,31 @@ impl RelayCore {
         let _ = from;
         let records = decode_all(&records);
         let now = unix_ms();
-        self.pool_write(|c| {
+        let keys = self.pool_keys();
+        let pool = self.pool_write(|c| {
             let mut pool = load(c)?.ok_or(PoolError::NoNetwork)?;
+            if let Some(keys) = &keys {
+                pool::apply_mark(keys, &mut pool, now)?;
+            }
             take(&mut pool, &records, now);
-            save(c, &pool)
-        })
+            save(c, &pool)?;
+            Ok(pool)
+        })?;
+        self.keep_policy(&pool)
+    }
+
+    fn pool_keys(&self) -> Option<std::path::PathBuf> {
+        crate::node::lock(&self.pool_keys).clone()
+    }
+
+    /// A member keeps the newest policy it has taken beside its key
+    /// folder too, so an older copy of its database can't bring back a
+    /// member the authority revoked (`pool::save_mark`).
+    fn keep_policy(&self, pool: &Pool) -> Result<(), PoolError> {
+        match self.pool_keys() {
+            Some(keys) => pool::save_mark(&keys, pool),
+            None => Ok(()),
+        }
     }
 
     /// Whether `from`, not paired here, may reach this device for pool

@@ -163,6 +163,11 @@ fn open() -> Result<Arc<RelayCore>, RelayError> {
     let core = RelayCore::new(data_dir().to_string_lossy().into_owned(), host)?;
     // A pool authority answers joins while it listens.
     core.set_pool_keys(&authority_dir());
+    // A database put back from an older copy takes the newest pool policy
+    // kept beside the key folder, so no revocation is undone.
+    if let Err(err) = core.pool_catch_up(&authority_dir()) {
+        eprintln!("relay: compute pool: {err}");
+    }
     Ok(core)
 }
 
