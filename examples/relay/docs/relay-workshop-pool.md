@@ -57,6 +57,11 @@ case of an administered network.
 | **P5** | The private invited network: a few invited contributors, admission and revocation, a basic operator view | A contributor who isn't the owner's own device takes part safely |
 | Later | Automatic scheduling across contributors, broader workloads, pseudonymous participation | Each its own decision |
 
+**First milestone (Reuben, 2026-11-29 16:12):** before the rest of
+P2 to P5, one computer donates 5% of its CPU to another for one task:
+[relay-workshop-first-milestone.md](relay-workshop-first-milestone.md),
+which orders the next PRs.
+
 P1 to P4 are proved **between the owner's own devices first**, as W1
 to W3 are: the laptop is the authority and a donor, the phone requests.
 Invited contributors come only at P5, and **P5 starts only once P1 to P4
