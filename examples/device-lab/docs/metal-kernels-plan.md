@@ -31,6 +31,8 @@ doesn't touch those.
   weight keeps its exact value and only the summation order changes. So greedy text should
   match Q2_0 exactly or split only at near-ties, which is the rule for becoming the default.
   `scripts/check-ternary-gguf.py` checks those two facts on the real file (section 5, step 0).
+  **Confirmed 2026-12-08 on the laptop:** the 4B (1.201 to 0.939 GB) and, from the 1060 lab's
+  family test, the 9B (2.557 to 1.997 GB) and 27B (7.626 to 5.947 GB) convert exactly, every tensor.
 
 ## 2. What the code says
 

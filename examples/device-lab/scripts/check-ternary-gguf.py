@@ -90,19 +90,25 @@ def main(path):
             if ttype != Q2_0:
                 total_after += nbytes
                 continue
-            f.seek(data_start + offset)
-            raw = np.frombuffer(f.read(nbytes), dtype=np.uint8).reshape(-1, 18)
-            d = raw[:, :2].copy().view(np.uint16).ravel()
-            qs = raw[:, 2:]
-            codes = np.stack([(qs >> s) & 3 for s in (0, 2, 4, 6)], axis=-1)
-            hist = np.bincount(codes.ravel(), minlength=4)
-            code_hist += hist
+            # Read a few rows at a time (about 16 MB), so even the 27B's output head stays small in RAM.
             row = dims[0]
             pairs_ok = row % 128 == 0
+            row_bytes = row // 64 * 18
+            n_rows = nbytes // row_bytes
+            step = max(1, (16 << 20) // row_bytes)
+            hist = np.zeros(4, dtype=np.int64)
             unequal = 0
-            if pairs_ok:
-                dd = d.reshape(-1, row // 64)
-                unequal = int(np.count_nonzero(dd[:, 0::2] != dd[:, 1::2]))
+            f.seek(data_start + offset)
+            for start in range(0, n_rows, step):
+                count = min(step, n_rows - start)
+                raw = np.frombuffer(f.read(count * row_bytes), dtype=np.uint8).reshape(-1, 18)
+                qs = raw[:, 2:]
+                for s in (0, 2, 4, 6):
+                    hist += np.bincount(((qs >> s) & 3).ravel(), minlength=4)
+                if pairs_ok:
+                    dd = raw[:, :2].copy().view(np.uint16).reshape(count, row // 64)
+                    unequal += int(np.count_nonzero(dd[:, 0::2] != dd[:, 1::2]))
+            code_hist += hist
             total_after += n // 128 * 28 if pairs_ok else nbytes
             if hist[3] or unequal or not pairs_ok:
                 failures.append((name, dims, int(hist[3]), unequal, pairs_ok))
