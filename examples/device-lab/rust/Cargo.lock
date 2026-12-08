@@ -973,6 +973,7 @@ dependencies = [
  "checklist-core",
  "commonplace-core",
  "fieldkit-core",
+ "forge-net",
  "forge-runtime",
  "forge-services",
  "forge-storage",

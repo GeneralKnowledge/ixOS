@@ -18,9 +18,12 @@ crate-type = ["staticlib", "cdylib", "lib"]
 # Forge's runtime crates, from the Forge checkout this app was created with.
 forge-runtime = { path = "../../../crates/forge-runtime" }
 # Native services, with the optional connectivity, device status, motion,
-# location, Bluetooth, background transfer and on-device model (AI Lab)
-# services selected in src/lib.rs. See docs/native-services.md.
-forge-services = { path = "../../../crates/forge-services", features = ["transfers", "ai"] }
+# location, Bluetooth, background transfer, on-device model (AI Lab) and
+# URLSession HTTP services selected in src/lib.rs. See docs/native-services.md.
+forge-services = { path = "../../../crates/forge-services", features = ["transfers", "ai", "http"] }
+# AI Lab's laptop model (src/laptop_model.rs): ureq until the host installs
+# the `http` service, and in tests.
+forge-net = { path = "../../../crates/forge-net", features = ["ureq"] }
 # The folder background downloads are delivered into.
 forge-storage = { path = "../../../crates/forge-storage", features = ["backup"] }
 thiserror = "2"
