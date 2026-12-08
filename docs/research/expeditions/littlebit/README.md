@@ -102,7 +102,7 @@ Each step needs Reuben's go-ahead in this thread. Never touch his running GPU/Py
          docs/research/expeditions/littlebit/run.sh cpu /path/Ternary-Bonsai-2-27B-PTQ1_0.gguf
 
    This prints the model's PTQ1_0 tensor shapes and its projected size at each BPW. It
-   picks a middle layer's largest matrix (`--tensor` overrides). It writes
+   picks a middle layer's matrix of the most common layer shape (`--tensor` overrides). It writes
    `~/littlebit-runs/<date>/prepare.jsonl` and the `.lbf` factor files. Set
    `LB_FIT_STEPS=100` for the layer-wise fit. On a large FFN matrix each step takes several
    seconds of CPU.
@@ -158,4 +158,13 @@ against fp64 references, so a wrong kernel shows up as an error, not as a fast n
 
 ## Results
 
-None yet.
+### Laptop setup (found 2026-12-08)
+
+- PTQ1_0 fork: PrismML-Eng/llama.cpp at `d7b28968`, checkout `~/1060/backends/src/prism-llama.cpp`, CUDA build in `~/1060/backends/builds/prism-d7b289683`. Pass that folder as `LLAMA_LIB` for the GPU stage, with `LLAMA` set to the checkout. A second copy, `prism-k1`, has uncommitted Pascal MMVQ changes.
+- Model: `~/1060/models/Ternary-Bonsai-2-27B-PTQ1_0.gguf`, 5.95 GB. It has 851 tensors, of which 402 are PTQ1_0 (5.88 GB).
+- Layer shapes (out × in, count): ffn_gate 17408×5120 ×128, ffn_down 5120×17408 ×64, ssm_out 5120×6144 ×64, attn_qkv 10240×5120 ×48, attn_gate 6144×5120 ×48, attn_q 12288×5120 ×16, attn_k 1024×5120 ×32. token_embd is 248320×5120 ×2 and is PTQ1_0 too.
+- Projected size, all PTQ1_0 tensors as LittleBit (`lbprep.py list`): 0.30 BPW 1.00 GB (model 1.06 GB), 0.55 BPW 1.84 GB (model 1.90 GB), 0.70 BPW 2.35 GB (model 2.40 GB). PTQ1_0 today is 5.94 GB. These are weights only: no KV cache, recurrent state or activations.
+
+### Early signal, `blk.32.ffn_gate.weight` (interim, one variant)
+
+At 0.3 BPW (rank 1168), with initialisation only and no fit, the weight error is 0.902 and the output error 0.901. **An exact rank-1168 SVD with no binarisation already leaves 0.734.** This Bonsai ternary matrix is far from low-rank, so most of the error at this rank comes from the rank, not from the signs. Initialisation took 884 s on 2 CPU threads. The full table follows when the run finishes.

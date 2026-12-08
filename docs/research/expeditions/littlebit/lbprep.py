@@ -411,9 +411,15 @@ def pick_tensor(g: Gguf, args) -> dict:
     ptq = [t for t in g.tensors if t["type"] == args.ptq_type_id]
     if not ptq:
         raise SystemExit("no PTQ1_0 tensors; pass --ptq-type-id if your fork uses another id")
-    biggest = max(ptq1_0_shape(t)[0] * ptq1_0_shape(t)[1] for t in ptq)
-    big = [t for t in ptq if ptq1_0_shape(t)[0] * ptq1_0_shape(t)[1] == biggest]
-    return big[len(big) // 2]  # a middle layer's largest matrix
+    # Layer matrices only (token_embd is huge and looked up, not multiplied).
+    blk = [t for t in ptq if t["name"].startswith("blk.")] or ptq
+    counts: dict[tuple, int] = {}
+    for t in blk:
+        counts[ptq1_0_shape(t)] = counts.get(ptq1_0_shape(t), 0) + 1
+    # The most common layer shape (largest on ties), from a middle layer.
+    shape = max(counts, key=lambda k: (counts[k], k[0] * k[1]))
+    same = [t for t in blk if ptq1_0_shape(t) == shape]
+    return same[len(same) // 2]
 
 
 def cmd_prepare(args) -> None:
@@ -552,7 +558,7 @@ def main() -> None:
     src.add_argument("--model")
     src.add_argument("--synthetic", type=int, nargs=2, metavar=("OUT", "IN"),
                      help="random ternary matrix instead of a GGUF tensor (for testing)")
-    p.add_argument("--tensor", help="tensor name (default: a middle layer's largest PTQ1_0 matrix)")
+    p.add_argument("--tensor", help="tensor name (default: a middle layer's matrix of the most common layer shape)")
     p.add_argument("--ptq-type-id", type=int, default=PTQ1_0_WIRE_ID)
     p.add_argument("--bpw", type=float, nargs="+", default=bpw_default)
     p.add_argument("--residual", choices=["no", "yes", "both"], default="no")

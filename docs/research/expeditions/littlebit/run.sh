@@ -11,7 +11,8 @@
 #         any other process is using the GPU (LB_ALLOW_SHARED_GPU=1 overrides).
 #
 # Environment: LLAMA = the llama.cpp fork's checkout with a CUDA build in
-# $LLAMA/build (default ~/llama.cpp); LB_OUT = results folder (default
+# $LLAMA/build (default ~/llama.cpp); LLAMA_LIB = folder with libggml*.so
+# (default $LLAMA/build/bin); LB_OUT = results folder (default
 # ~/littlebit-runs/<date>); LB_FIT_STEPS = layer-wise fit steps (default 0);
 # LB_ARCH = nvcc arch (default sm_61, GTX 1060).
 set -euo pipefail
@@ -21,6 +22,7 @@ stage="${1:-}"
 model="${2:-}"
 tensor="${3:-}"  # cpu stage only; gpu uses the tensor prepare chose
 LLAMA="${LLAMA:-$HOME/llama.cpp}"
+LLAMA_LIB="${LLAMA_LIB:-$LLAMA/build/bin}"
 LB_OUT="${LB_OUT:-$HOME/littlebit-runs/$(date +%Y%m%d)}"
 LB_THREADS="${LB_THREADS:-2}"
 LB_FIT_STEPS="${LB_FIT_STEPS:-0}"
@@ -57,7 +59,7 @@ gpu)
     command -v nvcc >/dev/null || { echo "nvcc not found (CUDA toolkit)" >&2; exit 1; }
     nvcc -O3 -std=c++17 -arch="$LB_ARCH" -o "$LB_OUT/littlebit_bench" "$here/littlebit_bench.cu" -lcublas
     g++ -O2 -std=c++17 "$here/ptq1_0_bench.cpp" -I"$LLAMA/ggml/include" \
-        -L"$LLAMA/build/bin" -lggml -lggml-base -Wl,-rpath,"$LLAMA/build/bin" -o "$LB_OUT/ptq1_0_bench"
+        -L"$LLAMA_LIB" -lggml -lggml-base -Wl,-rpath,"$LLAMA_LIB" -o "$LB_OUT/ptq1_0_bench"
     [[ -f "$LB_OUT/prepare.jsonl" ]] || { echo "run the cpu stage first" >&2; exit 2; }
     tensor="$(python3 -I -c 'import json,sys; print(json.loads(open(sys.argv[1]).readline())["tensor"])' "$LB_OUT/prepare.jsonl")"
     : > "$LB_OUT/gpu.jsonl"
