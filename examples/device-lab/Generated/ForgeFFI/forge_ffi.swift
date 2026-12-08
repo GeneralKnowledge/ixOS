@@ -9697,6 +9697,15 @@ public struct AiRun: Equatable, Hashable {
      */
     public var tokensPerSecond: Double?
     /**
+     * Estimated tokens in the instructions and prompt.
+     */
+    public var promptTokens: UInt64
+    /**
+     * Estimated prompt tokens read per second (prompt tokens over the time
+     * to first text), for prompts long enough to time (500+ tokens).
+     */
+    public var promptTokensPerSecond: Double?
+    /**
      * The app's memory footprint before and after.
      */
     public var memoryBeforeBytes: UInt64?
@@ -9726,6 +9735,13 @@ public struct AiRun: Equatable, Hashable {
          * Estimated tokens per second after the first text.
          */tokensPerSecond: Double?, 
         /**
+         * Estimated tokens in the instructions and prompt.
+         */promptTokens: UInt64, 
+        /**
+         * Estimated prompt tokens read per second (prompt tokens over the time
+         * to first text), for prompts long enough to time (500+ tokens).
+         */promptTokensPerSecond: Double?, 
+        /**
          * The app's memory footprint before and after.
          */memoryBeforeBytes: UInt64?, memoryAfterBytes: UInt64?, thermalBefore: ThermalState?, thermalAfter: ThermalState?) {
         self.id = id
@@ -9741,6 +9757,8 @@ public struct AiRun: Equatable, Hashable {
         self.pieces = pieces
         self.answerTokens = answerTokens
         self.tokensPerSecond = tokensPerSecond
+        self.promptTokens = promptTokens
+        self.promptTokensPerSecond = promptTokensPerSecond
         self.memoryBeforeBytes = memoryBeforeBytes
         self.memoryAfterBytes = memoryAfterBytes
         self.thermalBefore = thermalBefore
@@ -9776,6 +9794,8 @@ public struct FfiConverterTypeAiRun: FfiConverterRustBuffer {
                 pieces: FfiConverterUInt64.read(from: &buf), 
                 answerTokens: FfiConverterUInt64.read(from: &buf), 
                 tokensPerSecond: FfiConverterOptionDouble.read(from: &buf), 
+                promptTokens: FfiConverterUInt64.read(from: &buf), 
+                promptTokensPerSecond: FfiConverterOptionDouble.read(from: &buf), 
                 memoryBeforeBytes: FfiConverterOptionUInt64.read(from: &buf), 
                 memoryAfterBytes: FfiConverterOptionUInt64.read(from: &buf), 
                 thermalBefore: FfiConverterOptionTypeThermalState.read(from: &buf), 
@@ -9797,6 +9817,8 @@ public struct FfiConverterTypeAiRun: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.pieces, into: &buf)
         FfiConverterUInt64.write(value.answerTokens, into: &buf)
         FfiConverterOptionDouble.write(value.tokensPerSecond, into: &buf)
+        FfiConverterUInt64.write(value.promptTokens, into: &buf)
+        FfiConverterOptionDouble.write(value.promptTokensPerSecond, into: &buf)
         FfiConverterOptionUInt64.write(value.memoryBeforeBytes, into: &buf)
         FfiConverterOptionUInt64.write(value.memoryAfterBytes, into: &buf)
         FfiConverterOptionTypeThermalState.write(value.thermalBefore, into: &buf)
@@ -15604,6 +15626,13 @@ public enum AiExperimentKind: Equatable, Hashable {
      */
     case longAnswer
     /**
+     * A long prompt (about 1,900 tokens) and a short answer: how fast the
+     * model reads, which the first-text time is almost all of. Each run
+     * starts its prompt differently so a model's prompt cache can't skip
+     * the reading.
+     */
+    case longPrompt
+    /**
      * The user's own prompt.
      */
     case custom
@@ -15640,7 +15669,9 @@ public struct FfiConverterTypeAiExperimentKind: FfiConverterRustBuffer {
         
         case 6: return .longAnswer
         
-        case 7: return .custom
+        case 7: return .longPrompt
+        
+        case 8: return .custom
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -15674,8 +15705,12 @@ public struct FfiConverterTypeAiExperimentKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(6))
         
         
-        case .custom:
+        case .longPrompt:
             writeInt(&buf, Int32(7))
+        
+        
+        case .custom:
+            writeInt(&buf, Int32(8))
         
         }
     }

@@ -384,6 +384,10 @@ final class LlamaRuntime: @unchecked Sendable {
         if temperature <= 0.01 {
             llama_sampler_chain_add(chain, llama_sampler_init_greedy())
         } else {
+            // Top-k first, as llama.cpp's own tools do: top-p alone sorts
+            // all ~248K vocabulary entries for every token, CPU time the
+            // phone spends between GPU passes.
+            llama_sampler_chain_add(chain, llama_sampler_init_top_k(40))
             llama_sampler_chain_add(chain, llama_sampler_init_top_p(0.95, 1))
             llama_sampler_chain_add(chain, llama_sampler_init_temp(temperature))
             llama_sampler_chain_add(chain, llama_sampler_init_dist(UInt32.random(in: 0...UInt32.max)))
