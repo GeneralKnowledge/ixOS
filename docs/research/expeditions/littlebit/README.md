@@ -165,6 +165,24 @@ against fp64 references, so a wrong kernel shows up as an error, not as a fast n
 - Layer shapes (out × in, count): ffn_gate 17408×5120 ×128, ffn_down 5120×17408 ×64, ssm_out 5120×6144 ×64, attn_qkv 10240×5120 ×48, attn_gate 6144×5120 ×48, attn_q 12288×5120 ×16, attn_k 1024×5120 ×32. token_embd is 248320×5120 ×2 and is PTQ1_0 too.
 - Projected size, all PTQ1_0 tensors as LittleBit (`lbprep.py list`): 0.30 BPW 1.00 GB (model 1.06 GB), 0.55 BPW 1.84 GB (model 1.90 GB), 0.70 BPW 2.35 GB (model 2.40 GB). PTQ1_0 today is 5.94 GB. These are weights only: no KV cache, recurrent state or activations.
 
-### Early signal, `blk.32.ffn_gate.weight` (interim, one variant)
+### Representation error, `blk.32.ffn_gate.weight` (17408 × 5120, laptop CPU, 2026-12-08)
 
-At 0.3 BPW (rank 1168), with initialisation only and no fit, the weight error is 0.902 and the output error 0.901. **An exact rank-1168 SVD with no binarisation already leaves 0.734.** This Bonsai ternary matrix is far from low-rank, so most of the error at this rank comes from the rank, not from the signs. Initialisation took 884 s on 2 CPU threads. The full table follows when the run finishes.
+Initialisation only, no fit (`LB_FIT_STEPS=0`), on 2 niced threads. 32.7% of the weights are zero. Every row is from `prepare.log`. The run was stopped during the sixth variant, before it wrote `prepare.jsonl`; later runs write that file as each variant finishes.
+
+| Variant | BPW | Rank | Init time | Weight rel. error | Rank-s SVD alone | Output rel. error |
+|---|---|---|---|---|---|---|
+| PTQ1_0 (the model's own weights) | 1.75 | | | 0 | | 0 |
+| LittleBit | 0.30 | 1168 | 613 s | 0.902 | 0.734 | 0.901 |
+| LittleBit-2 (ITQ) | 0.30 | 1168 | 3470 s | 0.874 | 0.734 | 0.874 |
+| LittleBit | 0.55 | 2152 | 1333 s | 0.852 | 0.565 | 0.852 |
+| LittleBit-2 (ITQ) | 0.55 | 2152 | 9959 s | 0.795 | 0.565 | 0.794 |
+| LittleBit | 0.70 | 2744 | 1909 s | 0.828 | 0.469 | 0.829 |
+| LittleBit-2 (ITQ) | 0.70 | 2744 | stopped | | | |
+
+What this shows:
+
+- This ternary layer is far from low-rank. Even an exact rank-2744 SVD, before any binarising, leaves 47% error.
+- Binarising the factors adds a lot on top: 0.47 becomes 0.83 at 0.7 BPW.
+- ITQ removes 0.03 to 0.06 of the error, but takes 3 to 7 times as long on CPU.
+
+Without quantisation-aware training, converting Bonsai to LittleBit leaves 80 to 90% error per layer. That is unusable. Any path forward depends on training, as the paper's results do.
