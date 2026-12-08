@@ -453,12 +453,22 @@ def cmd_prepare(args) -> None:
         "weight_bytes": ptq_bytes, "weight_rel_err": 0.0, "out_rel_err": 0.0,
         "note": "the model's own ternary weights: no representation error",
     }]
+    jsonl = open(os.path.join(args.out, "prepare.jsonl"), "w")
+
+    def flush(rows):  # one line per result as soon as it exists, so a long run can be read early
+        for r in rows:
+            jsonl.write(json.dumps(r) + "\n")
+            print(json.dumps(r))
+        jsonl.flush()
+
+    flush(results)
     variants = []
     for bpw in args.bpw:
         for residual in ([False, True] if args.residual == "both" else [args.residual == "yes"]):
             for itq in ([0, args.itq_iters] if args.itq == "both" else
                         [args.itq_iters if args.itq == "yes" else 0]):
                 variants.append((bpw, residual, itq))
+    n_done = len(results)
     for bpw, residual, itq in variants:
         s = littlebit_rank(inp, out, bpw, residual)
         bits = littlebit_bits(inp, out, s, residual)
@@ -497,10 +507,9 @@ def cmd_prepare(args) -> None:
         fname = f"lb-{bpw:.2f}{'-itq' if itq else ''}{'-res' if residual else ''}.lbf"
         write_lbf(os.path.join(args.out, fname), inp, out, pairs)
         results[-1]["file"] = fname  # the factors on disk are the last (fitted, if any) ones
-    with open(os.path.join(args.out, "prepare.jsonl"), "w") as f:
-        for r in results:
-            f.write(json.dumps(r) + "\n")
-            print(json.dumps(r))
+        flush(results[n_done:])
+        n_done = len(results)
+    jsonl.close()
 
 
 def cmd_report(args) -> None:
