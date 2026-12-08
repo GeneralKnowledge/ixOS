@@ -82,9 +82,10 @@ final class LlamaLabModel {
         self.defaults = defaults
         laptopAddress = defaults.string(forKey: Self.laptopAddressKey) ?? ""
         laptopModelName = defaults.string(forKey: Self.laptopModelKey) ?? ""
-        mtpDrafts = defaults.integer(forKey: LlamaRuntime.mtpDraftsKey)
-        LlamaRuntime.shared.setMtpDrafts(mtpDrafts)
+        let drafts = defaults.integer(forKey: LlamaRuntime.mtpDraftsKey)
+        mtpDrafts = drafts
         backends = LlamaProbe.describe()
+        LlamaRuntime.shared.setMtpDrafts(drafts)
         refresh()
     }
 

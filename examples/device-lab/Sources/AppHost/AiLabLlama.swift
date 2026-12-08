@@ -186,10 +186,15 @@ final class LlamaRuntime: @unchecked Sendable {
     /// MTP drafting (LlamaMtp.swift), when it is switched on and the model
     /// file has the predictor layer.
     private var mtp: LlamaMtp?
-    /// Drafts per pass asked for (0 = off), and what the loaded model was
-    /// loaded with; a change reloads it.
-    private var mtpDrafts = 0
+    /// What the loaded model was loaded with (drafts per pass); a different
+    /// setting reloads it at the next answer.
     private var loadedDrafts = 0
+    /// The drafts setting and the last drafting figures, behind their own
+    /// lock: `lock` is held for a whole answer, and the screen reads these
+    /// every two seconds.
+    private let settingsLock = NSLock()
+    private var requestedDrafts = 0
+    private var publishedStats: (drafts: Int, drafted: Int, accepted: Int)?
     /// How many of the last prompt's tokens came from the cache.
     private(set) var lastReusedTokens = 0
     /// How long the last load took, for the screen.
@@ -204,31 +209,34 @@ final class LlamaRuntime: @unchecked Sendable {
     /// The UserDefaults key of the drafts setting (0, 1 or 2).
     static let mtpDraftsKey = "llamaLab.mtpDrafts"
 
-    /// Drafts per pass for the next answer: 0 switches MTP off. Takes
-    /// effect at the next load (a change unloads the model).
+    /// Drafts per pass for the next answer: 0 switches MTP off. A change
+    /// reloads the model at the next answer.
     func setMtpDrafts(_ drafts: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        let drafts = max(0, min(2, drafts))
-        guard drafts != mtpDrafts else { return }
-        mtpDrafts = drafts
-        if loadedDrafts != drafts { freeLocked() }
+        settingsLock.lock()
+        defer { settingsLock.unlock() }
+        requestedDrafts = max(0, min(2, drafts))
     }
 
     /// Drafts per pass asked for (0 = off).
     var draftsSetting: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return mtpDrafts
+        settingsLock.lock()
+        defer { settingsLock.unlock() }
+        return requestedDrafts
     }
 
-    /// What drafting did since the model loaded: nil when it isn't on
-    /// (switched off, or the file has no MTP layer).
+    /// What drafting did since the model loaded, as of the last answer: nil
+    /// when it isn't on (switched off, or the file has no MTP layer).
     func mtpStats() -> (drafts: Int, drafted: Int, accepted: Int)? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let mtp else { return nil }
-        return (mtp.drafts, mtp.drafted, mtp.accepted)
+        settingsLock.lock()
+        defer { settingsLock.unlock() }
+        return publishedStats
+    }
+
+    private func publishStatsLocked() {
+        let stats = mtp.map { (drafts: $0.drafts, drafted: $0.drafted, accepted: $0.accepted) }
+        settingsLock.lock()
+        publishedStats = stats
+        settingsLock.unlock()
     }
 
     /// Frees the model if `path` (or any model, with nil) is loaded.
@@ -410,6 +418,7 @@ final class LlamaRuntime: @unchecked Sendable {
         }
         defer {
             if !pending.isEmpty { _ = sink.push(text: String(decoding: pending, as: UTF8.self)) }
+            publishStatsLocked()
         }
 
         var next = llama_sampler_sample(sampler, context, -1)
@@ -464,7 +473,8 @@ final class LlamaRuntime: @unchecked Sendable {
     // MARK: Loading
 
     private func loadLocked(_ path: String) throws -> (OpaquePointer, OpaquePointer) {
-        if path == self.path, let model, let context { return (model, context) }
+        let drafts = draftsSetting
+        if path == self.path, drafts == loadedDrafts, let model, let context { return (model, context) }
         freeLocked()
 
         // The file is memory-mapped; refuse early rather than be killed by
@@ -481,7 +491,7 @@ final class LlamaRuntime: @unchecked Sendable {
         var modelParams = llama_model_default_params()
         modelParams.n_gpu_layers = 999  // everything on the GPU (Metal)
         // The predictor layer (~0.26 GB for the 9B) loads only for drafting.
-        modelParams.load_mtp = mtpDrafts > 0
+        modelParams.load_mtp = drafts > 0
         guard let model = llama_model_load_from_file(path, modelParams) else {
             throw AiModelError.Engine(reason: "llama.cpp could not load the model file.")
         }
@@ -491,10 +501,10 @@ final class LlamaRuntime: @unchecked Sendable {
         let cores = Int32(max(1, ProcessInfo.processInfo.activeProcessorCount - 2))
         contextParams.n_threads = cores
         contextParams.n_threads_batch = cores
-        // Drafting checks up to `mtpDrafts` guesses a pass and drops the
+        // Drafting checks up to `drafts` guesses a pass and drops the
         // rejected ones; Qwen3.5's linear-attention state can only go back
         // that far with a snapshot per position.
-        contextParams.n_rs_seq = UInt32(mtpDrafts)
+        contextParams.n_rs_seq = UInt32(drafts)
         guard let context = llama_init_from_model(model, contextParams) else {
             llama_model_free(model)
             throw AiModelError.Engine(reason: "llama.cpp could not create a context (memory?).")
@@ -502,10 +512,11 @@ final class LlamaRuntime: @unchecked Sendable {
         self.path = path
         self.model = model
         self.context = context
-        loadedDrafts = mtpDrafts
+        loadedDrafts = drafts
         mtp = LlamaMtp(
-            model: model, target: context, drafts: mtpDrafts, contextTokens: LlamaCppModel.contextTokens,
+            model: model, target: context, drafts: drafts, contextTokens: LlamaCppModel.contextTokens,
             batchSize: Self.batchSize)
+        publishStatsLocked()
         lastLoadSeconds = Date().timeIntervalSince(started)
         return (model, context)
     }
@@ -566,6 +577,7 @@ final class LlamaRuntime: @unchecked Sendable {
         cached.removeAll()
         checkpoint = nil
         mtp = nil  // frees the draft context before the model
+        publishStatsLocked()
         if let context { llama_free(context) }
         if let model { llama_model_free(model) }
         context = nil
