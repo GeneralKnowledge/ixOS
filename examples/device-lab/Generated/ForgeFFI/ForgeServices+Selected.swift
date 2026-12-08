@@ -6,6 +6,7 @@ public let forgeSelectedServices: [(name: String, install: @Sendable () throws -
     ("Bluetooth", ForgeServices.installBluetooth),
     ("Connectivity", ForgeServices.installConnectivity),
     ("DeviceStatus", ForgeServices.installDeviceStatus),
+    ("Http", ForgeServices.installHttp),
     ("Location", ForgeServices.installLocation),
     ("Motion", ForgeServices.installMotion),
     ("Transfers", ForgeServices.installTransfers),

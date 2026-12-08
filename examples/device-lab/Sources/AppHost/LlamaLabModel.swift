@@ -17,7 +17,22 @@ final class LlamaLabModel {
         case failed(String)
     }
 
-    let files = LlamaModelFile.catalogue
+    /// The catalogue, plus the 9B with MTP from the laptop once its address
+    /// is known.
+    var files: [LlamaModelFile] {
+        let host = laptopAddressValid ? (ServersModel.url(laptopAddress)?.host ?? "") : ""
+        return LlamaModelFile.catalogue + [LlamaModelFile.bonsai9BMTP(host: host)].compactMap { $0 }
+    }
+    /// MTP drafts per pass (0 = off); kept between launches.
+    var mtpDrafts: Int {
+        didSet {
+            defaults.set(mtpDrafts, forKey: LlamaRuntime.mtpDraftsKey)
+            LlamaRuntime.shared.setMtpDrafts(mtpDrafts)
+            refresh()
+        }
+    }
+    /// What drafting did since the model loaded, for the screen.
+    private(set) var mtpStats: (drafts: Int, drafted: Int, accepted: Int)?
     /// The backends llama.cpp found ("MTL0, BLAS, CPU" on an iPhone).
     let backends: String
     private(set) var states: [String: FileState] = [:]
@@ -31,9 +46,86 @@ final class LlamaLabModel {
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
     @ObservationIgnored private var labs: [String: AiLabModel] = [:]
 
-    init() {
+    // MARK: Laptop model
+
+    /// What the laptop server check found.
+    enum LaptopCheck: Equatable {
+        case notChecked
+        case checking
+        case models([String])
+        case failed(String)
+    }
+
+    /// The model server on the laptop, as typed ("100.x.y.z:8099"). Kept
+    /// between launches.
+    var laptopAddress: String {
+        didSet {
+            defaults.set(laptopAddress, forKey: Self.laptopAddressKey)
+            if laptopAddress != oldValue { laptopLab = nil; laptopCheck = .notChecked }
+        }
+    }
+    /// The model to ask; empty asks the server's default.
+    var laptopModelName: String {
+        didSet {
+            defaults.set(laptopModelName, forKey: Self.laptopModelKey)
+            if laptopModelName != oldValue { laptopLab = nil }
+        }
+    }
+    private(set) var laptopCheck: LaptopCheck = .notChecked
+    @ObservationIgnored private var laptopLab: AiLabModel?
+    @ObservationIgnored private let defaults: UserDefaults
+
+    static let laptopAddressKey = "llamaLab.laptopAddress"
+    static let laptopModelKey = "llamaLab.laptopModel"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        laptopAddress = defaults.string(forKey: Self.laptopAddressKey) ?? ""
+        laptopModelName = defaults.string(forKey: Self.laptopModelKey) ?? ""
+        let drafts = defaults.integer(forKey: LlamaRuntime.mtpDraftsKey)
+        mtpDrafts = drafts
         backends = LlamaProbe.describe()
+        LlamaRuntime.shared.setMtpDrafts(drafts)
         refresh()
+    }
+
+    /// Whether the address can be used at all (the server isn't asked).
+    var laptopAddressValid: Bool { laptopServerBaseUrl(address: laptopAddress) != nil }
+
+    /// Asks the server which models it offers, off the main thread.
+    func checkLaptop() async {
+        let address = laptopAddress
+        laptopCheck = .checking
+        let result = await Task.detached { () -> LaptopCheck in
+            do {
+                return .models(try laptopServerModels(address: address))
+            } catch LaptopModelError.BadAddress {
+                return .failed("Type the server's address, such as 100.101.102.103:8099.")
+            } catch LaptopModelError.Unreachable(let reason) {
+                return .failed(reason)
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        }.value
+        guard address == laptopAddress else { return }
+        laptopCheck = result
+        if case .models(let models) = result, laptopModelName.isEmpty, models.count == 1 {
+            laptopModelName = models[0]
+        }
+    }
+
+    /// AI Lab on the laptop's model (made again when the address or model
+    /// changes); nil for an unusable address.
+    func laptopAiLab() -> AiLabModel? {
+        if let laptopLab { return laptopLab }
+        let name = laptopModelName.trimmingCharacters(in: .whitespaces)
+        guard
+            let lab = try? AiLab.laptop(
+                address: laptopAddress, model: name.isEmpty ? nil : name, contextTokens: nil)
+        else { return nil }
+        let model = AiLabModel(lab: lab, structured: nil)
+        laptopLab = model
+        return model
     }
 
     func state(_ file: LlamaModelFile) -> FileState { states[file.id] ?? .missing }
@@ -51,6 +143,7 @@ final class LlamaLabModel {
         freeBytes = Self.freeSpace()
         availableMemory = LlamaRuntime.availableMemory()
         lastLoadSeconds = LlamaRuntime.shared.lastLoadSeconds
+        mtpStats = LlamaRuntime.shared.mtpStats()
     }
 
     /// AI Lab running this model (made once per model).

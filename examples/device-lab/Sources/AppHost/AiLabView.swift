@@ -148,6 +148,9 @@ private struct RunView: View {
             if let speed = run.tokensPerSecond {
                 parts.append("\(Format.number(speed, digits: 1)) tok/s")
             }
+            if let reading = run.promptTokensPerSecond {
+                parts.append("read ≈\(run.promptTokens) tokens at \(Format.number(reading, digits: 0)) tok/s")
+            }
             parts.append(run.pieces == 1 ? "1 piece" : "\(run.pieces) pieces")
         }
         return parts.joined(separator: " · ")
@@ -187,6 +190,7 @@ extension AiExperimentKind {
         case .structured: "structured"
         case .structuredSchema: "structuredSchema"
         case .longAnswer: "longAnswer"
+        case .longPrompt: "longPrompt"
         case .custom: "custom"
         }
     }
@@ -199,6 +203,7 @@ extension AiExperimentKind {
         case .structured: "Structured Output"
         case .structuredSchema: "Structured, No Macro"
         case .longAnswer: "Long Answer"
+        case .longPrompt: "Read a Long Prompt"
         case .custom: "Your Prompt"
         }
     }

@@ -12,6 +12,7 @@ struct LlamaLabView: View {
             ForEach(model.files) { file in
                 fileSection(file)
             }
+            laptopSection
             Section {
                 LabeledContent("llama.cpp", value: model.backends)
                     .accessibilityIdentifier("llamaLab.backends")
@@ -24,10 +25,29 @@ struct LlamaLabView: View {
                 if let load = model.lastLoadSeconds {
                     LabeledContent("Last model load", value: "\(Format.number(load, digits: 1)) s")
                 }
+                Picker("MTP drafting", selection: $model.mtpDrafts) {
+                    Text("Off").tag(0)
+                    Text("1 draft").tag(1)
+                    Text("2 drafts").tag(2)
+                }
+                .accessibilityIdentifier("llamaLab.mtpDrafts")
+                if let stats = model.mtpStats {
+                    LabeledContent(
+                        "Drafts accepted",
+                        value: stats.drafted == 0
+                            ? "none yet"
+                            : "\(stats.accepted) of \(stats.drafted) (\(Format.percent(Double(stats.accepted) / Double(stats.drafted))))"
+                    )
+                    .accessibilityIdentifier("llamaLab.mtpAccepted")
+                } else if model.mtpDrafts > 0, model.lastLoadSeconds != nil {
+                    Text("The loaded model has no MTP layer, so it answers without drafts. Use the 9B with MTP.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             } header: {
                 Text("This iPhone")
             } footer: {
-                Text("The first answer after opening a model includes loading it, so its first-text time is longer. Keep Device Lab open while a model downloads.")
+                Text("The first answer after opening a model includes loading it, so its first-text time is longer. Keep Device Lab open while a model downloads. MTP drafting lets the model's predictor layer guess ahead; greedy answers stay the same, only the speed changes. Changing it reloads the model.")
             }
         }
         .groupedList()
@@ -38,6 +58,54 @@ struct LlamaLabView: View {
                 model.refresh()
                 try? await Task.sleep(for: .seconds(2))
             }
+        }
+    }
+
+    /// A model served by the laptop (the 1060 lab's Bonsai server, or any
+    /// OpenAI-style server), in the same AI Lab, for a side-by-side run.
+    @ViewBuilder private var laptopSection: some View {
+        Section {
+            TextField("Address, such as 100.101.102.103:8099", text: $model.laptopAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .accessibilityLabel("Laptop server address")
+                .accessibilityIdentifier("llamaLab.laptop.address")
+            TextField("Model (blank: the server's own)", text: $model.laptopModelName)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityLabel("Model on the laptop server")
+                .accessibilityIdentifier("llamaLab.laptop.model")
+            ForgeButton("Check Server", systemImage: "antenna.radiowaves.left.and.right") {
+                await model.checkLaptop()
+            }
+            .disabled(!model.laptopAddressValid)
+            .accessibilityIdentifier("llamaLab.laptop.check")
+            switch model.laptopCheck {
+            case .notChecked:
+                EmptyView()
+            case .checking:
+                ProgressView("Asking the server")
+            case .models(let names):
+                Text(names.isEmpty ? "The server answered but lists no models." : "Models: \(names.joined(separator: ", "))")
+                    .font(.footnote)
+                    .accessibilityIdentifier("llamaLab.laptop.models")
+            case .failed(let reason):
+                Text(reason).font(.footnote).forgeForeground(.danger)
+                    .accessibilityIdentifier("llamaLab.laptop.error")
+            }
+            if model.laptopAddressValid, let lab = model.laptopAiLab() {
+                NavigationLink {
+                    AiLabView(model: lab)
+                } label: {
+                    Label("Open in AI Lab", systemImage: "sparkles")
+                }
+                .accessibilityIdentifier("llamaLab.laptop.open")
+            }
+        } header: {
+            Text("Model on the Laptop")
+        } footer: {
+            Text("Runs on the laptop's GPU, so it answers only while the laptop and its server are on. Addresses starting 100. are on Tailscale: turn Tailscale on for this phone too. Thinking is off, as for Bonsai on the phone.")
         }
     }
 
