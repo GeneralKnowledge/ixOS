@@ -50,6 +50,24 @@ struct LlamaModelFile: Identifiable, Hashable, Sendable {
 
     static let catalogue: [LlamaModelFile] = [.bonsai4B, .bonsai9B]
 
+    /// The 9B with its MTP predictor layer added (the 1060 lab's
+    /// experiments/ixos-mtp/graft_mtp.py: the Q2_0 file above plus PrismML's
+    /// Q8_0 MTP layer), served by the laptop's file server at `host`
+    /// (`python3 -m http.server 8000` in ~/1060/models). PrismML publishes
+    /// the MTP layer only in its own PQ2_0 format, which this llama.cpp
+    /// can't read.
+    static func bonsai9BMTP(host: String) -> LlamaModelFile? {
+        guard !host.isEmpty, let url = URL(string: "http://\(host):8000/Ternary-Bonsai-2-9B-Q2_0-MTP.gguf")
+        else { return nil }
+        return LlamaModelFile(
+            id: "bonsai-2-9b-q2_0-mtp",
+            name: "Ternary-Bonsai-2 9B with MTP",
+            fileName: "Ternary-Bonsai-2-9B-Q2_0-MTP.gguf",
+            url: url,
+            bytes: 2_830_000_000,
+            note: "2.8 GB, from the laptop (\(host):8000). The 9B plus its predictor layer, for MTP drafting below.")
+    }
+
     /// Application Support/Models/llama, kept out of iCloud backups.
     static var folder: URL {
         get throws {
@@ -87,8 +105,11 @@ final class LlamaCppModel: AiModel, @unchecked Sendable {
 
     func describe() -> AiModelInfo {
         let ready = file.isDownloaded
+        // Runs with and without drafting are told apart in AI Lab's records.
+        let drafts = LlamaRuntime.shared.draftsSetting
         return AiModelInfo(
-            id: file.id, name: "\(file.name) (llama.cpp)", available: ready,
+            id: drafts > 0 ? "\(file.id)+mtp\(drafts)" : file.id,
+            name: "\(file.name) (llama.cpp\(drafts > 0 ? ", MTP \(drafts)" : ""))", available: ready,
             unavailableReason: ready ? nil : "Download the model first.",
             contextTokens: Self.contextTokens)
     }
@@ -161,7 +182,14 @@ final class LlamaRuntime: @unchecked Sendable {
     /// prompt continues it exactly. A harness turn continues the previous
     /// turn's prompt (that prompt, the answer, the result), so restoring
     /// this saved state reads only the newest step.
-    private var checkpoint: (tokens: [llama_token], state: [UInt8])?
+    private var checkpoint: (tokens: [llama_token], state: [UInt8], mtp: (state: [UInt8], pending: [Float])?)?
+    /// MTP drafting (LlamaMtp.swift), when it is switched on and the model
+    /// file has the predictor layer.
+    private var mtp: LlamaMtp?
+    /// Drafts per pass asked for (0 = off), and what the loaded model was
+    /// loaded with; a change reloads it.
+    private var mtpDrafts = 0
+    private var loadedDrafts = 0
     /// How many of the last prompt's tokens came from the cache.
     private(set) var lastReusedTokens = 0
     /// How long the last load took, for the screen.
@@ -171,6 +199,36 @@ final class LlamaRuntime: @unchecked Sendable {
 
     private init() {
         llama_backend_init()
+    }
+
+    /// The UserDefaults key of the drafts setting (0, 1 or 2).
+    static let mtpDraftsKey = "llamaLab.mtpDrafts"
+
+    /// Drafts per pass for the next answer: 0 switches MTP off. Takes
+    /// effect at the next load (a change unloads the model).
+    func setMtpDrafts(_ drafts: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        let drafts = max(0, min(2, drafts))
+        guard drafts != mtpDrafts else { return }
+        mtpDrafts = drafts
+        if loadedDrafts != drafts { freeLocked() }
+    }
+
+    /// Drafts per pass asked for (0 = off).
+    var draftsSetting: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return mtpDrafts
+    }
+
+    /// What drafting did since the model loaded: nil when it isn't on
+    /// (switched off, or the file has no MTP layer).
+    func mtpStats() -> (drafts: Int, drafted: Int, accepted: Int)? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let mtp else { return nil }
+        return (mtp.drafts, mtp.drafted, mtp.accepted)
     }
 
     /// Frees the model if `path` (or any model, with nil) is loaded.
@@ -209,14 +267,22 @@ final class LlamaRuntime: @unchecked Sendable {
         let memory = llama_get_memory(context)
         var start = min(Self.commonPrefix(cached, tokens), tokens.count - 1)
         let saved = checkpoint.map { $0.tokens.count < tokens.count && tokens.starts(with: $0.tokens) } ?? false
-        if start > 0, start >= (saved ? checkpoint!.tokens.count : 0),
+        // With drafting, the draft cache needs the target's state at the
+        // position before the first new token, which is only kept for the
+        // end of the cache: reuse only a prompt that continues it whole.
+        let mtpReuse = mtp == nil || start == cached.count
+        if start > 0, mtpReuse, start >= (saved ? checkpoint!.tokens.count : 0),
             llama_memory_seq_rm(memory, 0, llama_pos(start), -1)
         {
             // Plain attention: cut the live cache back to the shared start.
-        } else if saved, let checkpoint, restoreLocked(context, checkpoint.state) {
+            if let mtp { _ = llama_memory_seq_rm(llama_get_memory(mtp.context), 0, llama_pos(start), -1) }
+        } else if saved, let checkpoint, restoreLocked(context, checkpoint.state),
+            restoreDraftLocked(checkpoint.mtp)
+        {
             start = checkpoint.tokens.count
         } else {
             llama_memory_clear(memory, true)
+            mtp?.clear()
             start = 0
         }
         cached = Array(tokens[0..<start])
@@ -226,12 +292,10 @@ final class LlamaRuntime: @unchecked Sendable {
         while start < tokens.count {
             if sink.isStopped() || Task.isCancelled { return }
             let end = min(start + Self.batchSize, tokens.count)
-            let status = tokens[start..<end].withUnsafeMutableBufferPointer { buffer in
-                llama_decode(context, llama_batch_get_one(buffer.baseAddress, Int32(buffer.count)))
-            }
+            let status = decodeLocked(context, tokens[start..<end], at: start, logits: .last)
             guard status == 0 else {
                 forgetCacheLocked(context)
-                throw AiModelError.Engine(reason: "llama_decode failed reading the prompt (\(status)).")
+                throw AiModelError.Engine(reason: "llama.cpp failed reading the prompt (\(status)).")
             }
             cached += tokens[start..<end]
             start = end
@@ -252,11 +316,17 @@ final class LlamaRuntime: @unchecked Sendable {
         }
         defer { if let constraint { llama_sampler_free(constraint) } }
 
+        if grammar == nil, let mtp {
+            try answerWithDrafts(
+                context: context, vocab: vocab, mtp: mtp, sampler: sampler, maxTokens: maxTokens, sink: sink)
+            return
+        }
+
         // One push per token, so AI Lab's pieces per second is tokens per
         // second. Bytes wait until they form whole UTF-8 characters.
         var pending: [UInt8] = []
         for _ in 0..<maxTokens {
-            var token =
+            let token =
                 if let constraint {
                     Self.constrainedGreedy(context: context, vocab: vocab, grammar: constraint)
                 } else {
@@ -273,17 +343,121 @@ final class LlamaRuntime: @unchecked Sendable {
                 if !sink.push(text: text) { return }
             }
             if Task.isCancelled { return }
-            let status = withUnsafeMutablePointer(to: &token) { pointer in
-                llama_decode(context, llama_batch_get_one(pointer, 1))
-            }
+            let status = decodeLocked(context, [token][...], at: cached.count, logits: .last)
             guard status == 0 else {
                 forgetCacheLocked(context)
-                throw AiModelError.Engine(reason: "llama_decode failed while answering (\(status)).")
+                throw AiModelError.Engine(reason: "llama.cpp failed while answering (\(status)).")
             }
             cached.append(token)
         }
         if !pending.isEmpty {
             _ = sink.push(text: String(decoding: pending, as: UTF8.self))
+        }
+    }
+
+    // MARK: Reading tokens
+
+    enum Logits { case last, all }
+
+    /// The target reads `tokens` at positions `start...`, with logits for the
+    /// last token or all of them; with drafting on, the draft context then
+    /// reads them too, so its cache always follows the target's.
+    private func decodeLocked(
+        _ context: OpaquePointer, _ tokens: ArraySlice<llama_token>, at start: Int, logits: Logits
+    ) -> Int32 {
+        guard let batch = llama_batch_ext_init(context) else { return -1 }
+        defer { llama_batch_ext_free(batch) }
+        for (k, token) in tokens.enumerated() {
+            let index = llama_batch_ext_add_token(batch, 0, token)
+            guard index >= 0 else { return -1 }
+            var position = llama_pos(start + k)
+            _ = llama_batch_ext_set_pos(batch, index, &position)
+            _ = llama_batch_ext_set_output_logits(batch, index, logits == .all || k == tokens.count - 1)
+        }
+        let status = llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch)
+        guard status == 0 else { return status }
+        if let mtp, !mtp.catchUp(target: context, tokens: tokens, start: start) {
+            // The draft cache no longer follows: answer without drafts.
+            self.mtp = nil
+        }
+        return 0
+    }
+
+    /// The answer with MTP drafts: each pass the target reads the token it
+    /// chose plus the draft layer's guesses, keeps the guesses it would have
+    /// chosen itself (sampled the same way, so the text is unchanged) and
+    /// one token of its own, and drops the rest from both caches.
+    private func answerWithDrafts(
+        context: OpaquePointer, vocab: OpaquePointer, mtp: LlamaMtp,
+        sampler: UnsafeMutablePointer<llama_sampler>, maxTokens: Int, sink: TextSink
+    ) throws {
+        let vocabSize = Int(llama_vocab_n_tokens(vocab))
+        var pending: [UInt8] = []
+        var produced = 0
+        /// Pushes a token's text; false when the answer must end.
+        func emit(_ token: llama_token) -> Bool {
+            produced += 1
+            pending += Self.piece(token, vocab: vocab)
+            if let text = String(bytes: pending, encoding: .utf8) {
+                pending.removeAll()
+                if !text.isEmpty, !sink.push(text: text) { return false }
+            } else if pending.count > 16 {
+                let text = String(decoding: pending, as: UTF8.self)
+                pending.removeAll()
+                if !sink.push(text: text) { return false }
+            }
+            return true
+        }
+        defer {
+            if !pending.isEmpty { _ = sink.push(text: String(decoding: pending, as: UTF8.self)) }
+        }
+
+        var next = llama_sampler_sample(sampler, context, -1)
+        while produced < maxTokens {
+            if llama_vocab_is_eog(vocab, next) { return }
+            if !emit(next) || Task.isCancelled || sink.isStopped() { return }
+            let position = cached.count
+            let room = min(mtp.drafts, maxTokens - produced, Int(llama_n_ctx(context)) - position - 2)
+            let guesses = room > 0 ? Array(mtp.draft(after: next, at: position, vocab: vocabSize).prefix(room)) : []
+            let pass = [next] + guesses
+            let status = decodeLocked(context, pass[...], at: position, logits: .all)
+            guard status == 0 else {
+                forgetCacheLocked(context)
+                throw AiModelError.Engine(reason: "llama.cpp failed while answering (\(status)).")
+            }
+            // The target's own choice after each token of the pass; a guess
+            // counts only while it matches.
+            var kept = 0
+            var choice = llama_sampler_sample(sampler, context, 0)
+            while kept < guesses.count, choice == guesses[kept] {
+                kept += 1
+                choice = llama_sampler_sample(sampler, context, Int32(kept))
+            }
+            cached += pass[0...kept]
+            if kept < guesses.count {
+                _ = llama_memory_seq_rm(llama_get_memory(context), 0, llama_pos(position + 1 + kept), -1)
+            }
+            if self.mtp != nil { mtp.accept(kept, guessed: guesses.count, firstPosition: position) }
+            for index in 0..<kept {
+                if produced >= maxTokens { return }
+                if llama_vocab_is_eog(vocab, guesses[index]) { return }
+                if !emit(guesses[index]) { return }
+            }
+            next = choice
+            if self.mtp == nil {
+                // Drafting broke off: finish one token at a time.
+                while produced < maxTokens {
+                    if llama_vocab_is_eog(vocab, next) || !emit(next) || Task.isCancelled { return }
+                    let status = decodeLocked(context, [next][...], at: cached.count, logits: .last)
+                    guard status == 0 else {
+                        forgetCacheLocked(context)
+                        throw AiModelError.Engine(reason: "llama.cpp failed while answering (\(status)).")
+                    }
+                    cached.append(next)
+                    next = llama_sampler_sample(sampler, context, -1)
+                }
+                return
+            }
         }
     }
 
@@ -306,6 +480,8 @@ final class LlamaRuntime: @unchecked Sendable {
         let started = Date()
         var modelParams = llama_model_default_params()
         modelParams.n_gpu_layers = 999  // everything on the GPU (Metal)
+        // The predictor layer (~0.26 GB for the 9B) loads only for drafting.
+        modelParams.load_mtp = mtpDrafts > 0
         guard let model = llama_model_load_from_file(path, modelParams) else {
             throw AiModelError.Engine(reason: "llama.cpp could not load the model file.")
         }
@@ -315,6 +491,10 @@ final class LlamaRuntime: @unchecked Sendable {
         let cores = Int32(max(1, ProcessInfo.processInfo.activeProcessorCount - 2))
         contextParams.n_threads = cores
         contextParams.n_threads_batch = cores
+        // Drafting checks up to `mtpDrafts` guesses a pass and drops the
+        // rejected ones; Qwen3.5's linear-attention state can only go back
+        // that far with a snapshot per position.
+        contextParams.n_rs_seq = UInt32(mtpDrafts)
         guard let context = llama_init_from_model(model, contextParams) else {
             llama_model_free(model)
             throw AiModelError.Engine(reason: "llama.cpp could not create a context (memory?).")
@@ -322,6 +502,10 @@ final class LlamaRuntime: @unchecked Sendable {
         self.path = path
         self.model = model
         self.context = context
+        loadedDrafts = mtpDrafts
+        mtp = LlamaMtp(
+            model: model, target: context, drafts: mtpDrafts, contextTokens: LlamaCppModel.contextTokens,
+            batchSize: Self.batchSize)
         lastLoadSeconds = Date().timeIntervalSince(started)
         return (model, context)
     }
@@ -330,6 +514,7 @@ final class LlamaRuntime: @unchecked Sendable {
     /// next prompt from nothing.
     private func forgetCacheLocked(_ context: OpaquePointer) {
         llama_memory_clear(llama_get_memory(context), true)
+        mtp?.clear()
         cached.removeAll()
     }
 
@@ -342,7 +527,9 @@ final class LlamaRuntime: @unchecked Sendable {
             llama_state_seq_get_data(context, buffer.baseAddress, size, 0)
         }
         guard written == size else { return }
-        checkpoint = (tokens, state)
+        let draft = mtp?.save()
+        if mtp != nil, draft == nil { return }
+        checkpoint = (tokens, state, draft)
     }
 
     /// Puts a saved state back as sequence 0; false (and an empty context)
@@ -359,6 +546,14 @@ final class LlamaRuntime: @unchecked Sendable {
         return true
     }
 
+    /// Puts the draft cache saved with a checkpoint back; true without
+    /// drafting, false when drafting is on and nothing (usable) was saved.
+    private func restoreDraftLocked(_ saved: (state: [UInt8], pending: [Float])?) -> Bool {
+        guard let mtp else { return true }
+        guard let saved else { return false }
+        return mtp.restore(saved)
+    }
+
     /// How many tokens `a` and `b` share at the start.
     static func commonPrefix(_ a: [llama_token], _ b: [llama_token]) -> Int {
         var count = 0
@@ -370,6 +565,7 @@ final class LlamaRuntime: @unchecked Sendable {
     private func freeLocked() {
         cached.removeAll()
         checkpoint = nil
+        mtp = nil  // frees the draft context before the model
         if let context { llama_free(context) }
         if let model { llama_model_free(model) }
         context = nil

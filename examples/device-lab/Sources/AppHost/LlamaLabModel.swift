@@ -17,7 +17,22 @@ final class LlamaLabModel {
         case failed(String)
     }
 
-    let files = LlamaModelFile.catalogue
+    /// The catalogue, plus the 9B with MTP from the laptop once its address
+    /// is known.
+    var files: [LlamaModelFile] {
+        let host = laptopAddressValid ? (ServersModel.url(laptopAddress)?.host ?? "") : ""
+        return LlamaModelFile.catalogue + [LlamaModelFile.bonsai9BMTP(host: host)].compactMap { $0 }
+    }
+    /// MTP drafts per pass (0 = off); kept between launches.
+    var mtpDrafts: Int {
+        didSet {
+            defaults.set(mtpDrafts, forKey: LlamaRuntime.mtpDraftsKey)
+            LlamaRuntime.shared.setMtpDrafts(mtpDrafts)
+            refresh()
+        }
+    }
+    /// What drafting did since the model loaded, for the screen.
+    private(set) var mtpStats: (drafts: Int, drafted: Int, accepted: Int)?
     /// The backends llama.cpp found ("MTL0, BLAS, CPU" on an iPhone).
     let backends: String
     private(set) var states: [String: FileState] = [:]
@@ -67,6 +82,8 @@ final class LlamaLabModel {
         self.defaults = defaults
         laptopAddress = defaults.string(forKey: Self.laptopAddressKey) ?? ""
         laptopModelName = defaults.string(forKey: Self.laptopModelKey) ?? ""
+        mtpDrafts = defaults.integer(forKey: LlamaRuntime.mtpDraftsKey)
+        LlamaRuntime.shared.setMtpDrafts(mtpDrafts)
         backends = LlamaProbe.describe()
         refresh()
     }
@@ -125,6 +142,7 @@ final class LlamaLabModel {
         freeBytes = Self.freeSpace()
         availableMemory = LlamaRuntime.availableMemory()
         lastLoadSeconds = LlamaRuntime.shared.lastLoadSeconds
+        mtpStats = LlamaRuntime.shared.mtpStats()
     }
 
     /// AI Lab running this model (made once per model).

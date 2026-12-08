@@ -25,10 +25,29 @@ struct LlamaLabView: View {
                 if let load = model.lastLoadSeconds {
                     LabeledContent("Last model load", value: "\(Format.number(load, digits: 1)) s")
                 }
+                Picker("MTP drafting", selection: $model.mtpDrafts) {
+                    Text("Off").tag(0)
+                    Text("1 draft").tag(1)
+                    Text("2 drafts").tag(2)
+                }
+                .accessibilityIdentifier("llamaLab.mtpDrafts")
+                if let stats = model.mtpStats {
+                    LabeledContent(
+                        "Drafts accepted",
+                        value: stats.drafted == 0
+                            ? "none yet"
+                            : "\(stats.accepted) of \(stats.drafted) (\(Format.percent(Double(stats.accepted) / Double(stats.drafted))))"
+                    )
+                    .accessibilityIdentifier("llamaLab.mtpAccepted")
+                } else if model.mtpDrafts > 0, model.lastLoadSeconds != nil {
+                    Text("The loaded model has no MTP layer, so it answers without drafts. Use the 9B with MTP.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             } header: {
                 Text("This iPhone")
             } footer: {
-                Text("The first answer after opening a model includes loading it, so its first-text time is longer. Keep Device Lab open while a model downloads.")
+                Text("The first answer after opening a model includes loading it, so its first-text time is longer. Keep Device Lab open while a model downloads. MTP drafting lets the model's predictor layer guess ahead; greedy answers stay the same, only the speed changes. Changing it reloads the model.")
             }
         }
         .groupedList()
