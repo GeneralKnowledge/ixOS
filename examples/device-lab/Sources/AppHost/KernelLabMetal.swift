@@ -73,6 +73,7 @@
             let copies: Int
         }
 
+        // swift-only: benchmark settings of this Swift-only lab; Rust has no part in it.
         private static let maxColumns = 5
         /// Bytes each format's weights should cover, at least, per shape.
         private static let coldBytes = 160 << 20

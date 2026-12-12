@@ -1,3 +1,4 @@
+import ForgeUI
 import SwiftUI
 
 #if canImport(UIKit)
@@ -12,10 +13,8 @@ struct KernelLabView: View {
     var body: some View {
         List {
             Section {
-                Button {
-                    Task { await model.run() }
-                } label: {
-                    Label(model.running ? "Running…" : "Run", systemImage: "gauge.with.dots.needle.67percent")
+                ForgeButton("Run", systemImage: "gauge.with.dots.needle.67percent") {
+                    await model.run()
                 }
                 .disabled(!model.canRun)
                 .accessibilityIdentifier("kernelLab.run")
@@ -26,7 +25,7 @@ struct KernelLabView: View {
                 if let error = model.error {
                     Text(error)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .forgeForeground(.danger)
                         .accessibilityIdentifier("kernelLab.error")
                 }
             } footer: {
