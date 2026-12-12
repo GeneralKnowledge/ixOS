@@ -18,6 +18,8 @@
 //!   is a page with a narrowed tool list, never a bridge to the phone.
 //! - [`listening`]: the listening loop as a pure state machine: modes, when
 //!   to answer, when to take the floor, barge-in, held remarks.
+//! - [`models`]: choosing a model by what it can do (availability, tool
+//!   calls, context, where it runs), not only by whether it is listed.
 //! - [`activity`]: where a piece of work may run given what iOS allows now
 //!   (foreground, a recording session, a continued-processing task the person
 //!   started, opportunistic background time, or the laptop).
@@ -28,4 +30,5 @@ pub mod activity;
 pub mod authority;
 pub mod bridge;
 pub mod listening;
+pub mod models;
 pub mod tools;

@@ -46,7 +46,7 @@ Rust entity runtime (in Relay's crate, from entity-core)
 Models: ForgeAppleModel │ Bonsai (llama.cpp Metal) │ laptop 9B over the tailnet (OpenAI API)
 ```
 
-Rust owns state and rules; Swift presents them and owns the platform (repo rule 2). The entity's decisions are Rust functions with time as an input, so all of them are tested on Linux (27 tests in `entity/entity-core`).
+Rust owns state and rules; Swift presents them and owns the platform (repo rule 2). The entity's decisions are Rust functions with time as an input, so all of them are tested on Linux (31 tests in `entity/entity-core`). Those tests prove the rules only. They say nothing about the iOS lifecycle, microphone interruption, the WebView bridge or background tasks, which only a run on a real iPhone can show (section 10).
 
 ## 3. The tool bridge
 
@@ -102,7 +102,7 @@ A workspace is a `WKWebView` the entity creates, showing HTML it wrote. The page
 - When a call needs approval, the confirmation is a **native sheet**, never inside the page, so a page can't draw a fake "Allow" button.
 - Pages get `ForgeWebPolicy`'s defaults: local HTML, no remote content, no navigation away; network only through tools.
 
-The bridge executes nothing itself; it hands a checked call to the same harness every other call goes through, with the same audit log.
+**The bridge is a security boundary** (E1 onward criterion). A WebView never gains a native capability because it can run JavaScript: every request is validated on the Rust/native side against that workspace's granted tool list and its attenuated grants, whatever the page claims. The bridge executes nothing itself; it hands a checked call to the same harness every other call goes through, with the same audit log.
 
 ### Authority (`authority.rs`)
 
@@ -128,7 +128,7 @@ A pure state machine fed by Swift: finished utterances (text, a speaker guess wi
 
 **Taking the floor**: only after 1.5 s of silence from everyone, never while someone is speaking, with a 2-minute cooldown between unprompted remarks (task reports are exempt). Remarks are held, ranked by salience, bounded (8), and expire. This is what lets it "decide not to interrupt, research it later, and bring it up naturally": the observer turns a noticed topic into an activity; when its result arrives it is offered as a remark; the loop picks the moment.
 
-**Barge-in**: the moment someone starts speaking while the entity is talking, it stops. On iOS this needs echo cancellation so the entity doesn't hear itself: `AVAudioSession` in `.playAndRecord` with `.voiceChat` mode (voice processing), which Talk doesn't use today.
+**Barge-in cancels work, not just audio** (E1 criterion). The entity's turn exists from the moment an answer or remark is decided, before the first token. If anyone starts speaking during it, the loop emits `Interrupted { turn }` and the host does three things at once: stops playback, cancels that turn's generation (Forge AI's Stop, which really stops the model, or cancels the HTTP stream to the laptop) so no compute goes on words nobody will hear, and records in the conversation that the turn was cut off and what had been said, so the next prompt knows. On iOS this needs echo cancellation so the entity doesn't hear itself: `AVAudioSession` in `.playAndRecord` with `.voiceChat` mode (voice processing), which Talk doesn't use today.
 
 **Separate decisions**: hearing → observe (cheap, every utterance) → maybe a remark candidate (the observer, a model call in the background) → maybe say it (the loop, no model). Generation happens only after the social decision says yes.
 
@@ -160,6 +160,8 @@ The entity keeps the three-way choice, so responsiveness, battery and quality ca
 | `ForgeAppleModel` | Phone (iOS 26, Apple Intelligence) | Fast short answers, guided generation for structured observer output |
 | Bonsai 4B / 9B via llama.cpp Metal | Phone (Device Lab) | Private, offline; 9B 18.7 tok/s today, ~24 est. with the ternary Metal kernels (draft PR #541) |
 | Laptop 9B (`bonsai_serve`, OpenAI API) over the tailnet | GTX 1060 laptop | Best quality on our hardware (~60–90 tok/s with MTP); background research, memory consolidation |
+
+**Selection is capability-aware** (E1 criterion, `models.rs`). Being selectable doesn't mean a model can do everything. Each engine reports a profile at run time: whether it can run now (and why not, in words the person can act on), its tool-calling support (none, grammar, native), its context size, whether it streams, and where it runs (phone or laptop). Each use states its needs. The picker shows every model with the gaps that rule it out for this use, and the runtime never sends a job to a model that can't do it: a tool-using task skips a text-only model even if the person prefers it.
 
 Relay already takes any `AiModel`; the change is to stop hard-coding `ForgeAppleModel()` in `RelayRoot` and let Device Lab inject the one chosen. Per-activity routing is natural: the listening loop's answers want the lowest latency, the observer wants cheap background calls, research wants the strongest model.
 
@@ -194,11 +196,33 @@ Each step ends on the phone with a person's check, because device results can't 
 | Step | What | Proves |
 |---|---|---|
 | E0 (this branch) | `entity-core`: authority, contracts, bridge, listening loop, placement; this design | The rules, on Linux |
-| E1 | Companion screen in Relay's Assistant tab, foreground only: Talk's audio upgraded to voice processing and barge-in, the listening loop wired, live summary, modes; engine choice (Apple / Bonsai / laptop) | Natural interruption, it stays quiet when it should, latency per engine |
+| E1 | One complete foreground experience (below) | The companion works on a real iPhone, foreground only |
 | E2 | Observer and held remarks; typed memory in `assistant.db` with refs; "something it remembered" | It notes, waits and brings things up |
 | E3 | Tool harness with native tools (notes, files, notifications, web fetch), approvals in native sheets, audit log; Python via Python Lab | It acts when asked, asks before changing what others see |
 | E4 | Web workspaces with the bridge; JS runtime; WASM spike | It builds a small interactive workspace safely |
 | E5 | `BGContinuedProcessingTask` in forge-services' `background` service (a framework capability: ledger record in the same PR); laptop hand-off over Relay | A person-started task survives leaving the app and reports back |
+
+### E1, deliberately narrow (agreed 2026-12-12)
+
+Scope: open the companion screen inside Relay; choose an available model; start a foreground listening session; have a normal conversation including an interruption; the entity decides not to speak when it has nothing worthwhile to add; stop the session and verify that listening really stops. **Not in E1**: autonomous background activity, Discord, self-created tools, workspaces, research.
+
+Implementation criteria:
+
+1. Interruption cancels work, not just audio: playback stops at once, the turn's generation is cancelled where the engine allows, and the interruption is recorded in conversation state (`Interrupted { turn }`).
+2. Model selection is capability-aware: availability, tool calling, context and location are shown and enforced (`models.rs`).
+3. The workspace bridge stays a security boundary (no workspaces in E1, but nothing in E1 may weaken `bridge.rs`'s rules).
+
+Phone checks (a person on the iPhone, Device Lab hosting Relay), each with what it proves:
+
+| Check | Proves |
+|---|---|
+| Choose each listed model; a missing one says why | Availability and gaps come from the engines, not a static list |
+| Talk over the entity mid-answer with Apple, Bonsai and laptop engines | Playback stops within a few hundred ms; the log shows generation cancelled (Bonsai tokens stop, laptop stream closed); the next answer knows it was cut off |
+| Ten minutes of ordinary conversation in Hanging Out with nothing addressed to it | It stays silent unless a remark passes the bar; count unprompted remarks |
+| Address it by name in each mode | Answers in all four modes |
+| End the session; lock the phone; reopen | The microphone indicator goes off at once and nothing is transcribed after End |
+
+E1 needs a phone build; it starts only on Reuben's explicit go, and it doesn't take a slot from the laptop's current test queue.
 
 The first milestone Reuben described (a listening session with multiple speakers, a live summary, occasional spoken observations, interruption, memory, a tool, a workspace, a background task) is E1 through E5 together.
 

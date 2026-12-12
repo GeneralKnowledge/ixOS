@@ -65,6 +65,13 @@ pub struct Remark {
     pub expires_ms: i64,
 }
 
+/// The entity's turn in flight: being generated, spoken, or both.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Turn {
+    Answer,
+    Remark { id: String },
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
     Heard(Heard),
@@ -88,9 +95,13 @@ pub enum Input {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    /// Stop talking now; someone else started. The caller may offer what
-    /// was left unsaid again as a remark if it still matters.
-    StopSpeaking,
+    /// Someone spoke over the entity's turn. The host must do all three, at
+    /// once: stop playback, cancel the turn's generation (the model's Stop,
+    /// so no compute is spent on words nobody will hear), and record in the
+    /// conversation that this turn was cut off, so the next prompt knows it
+    /// was interrupted and what it had said. What was left unsaid may come
+    /// back as a remark only if it still matters.
+    Interrupted { turn: Turn },
     /// Answer `heard` (the caller builds the prompt and streams speech).
     Answer { heard: Heard },
     /// Say a held remark now.
@@ -139,7 +150,9 @@ pub struct ListeningLoop {
     policy: Policy,
     mode: Mode,
     open: bool,
-    speaking: bool,
+    /// The entity's turn in flight, from the moment it is decided (before
+    /// the first token) until its speech ends.
+    turn: Option<Turn>,
     /// When anyone (a person or the entity) last stopped speaking.
     quiet_since_ms: Option<i64>,
     someone_speaking: bool,
@@ -154,7 +167,7 @@ impl ListeningLoop {
             policy,
             mode,
             open: true,
-            speaking: false,
+            turn: None,
             quiet_since_ms: None,
             someone_speaking: false,
             last_unprompted_ms: None,
@@ -186,13 +199,12 @@ impl ListeningLoop {
             Input::SpeechStarted { .. } => {
                 self.someone_speaking = true;
                 self.quiet_since_ms = None;
-                if self.speaking {
-                    self.speaking = false;
-                    out.push(Action::StopSpeaking);
+                if let Some(turn) = self.turn.take() {
+                    out.push(Action::Interrupted { turn });
                 }
             }
             Input::OwnSpeechEnded { at_ms } => {
-                self.speaking = false;
+                self.turn = None;
                 self.quiet_since_ms = Some(at_ms);
             }
             Input::Heard(heard) => {
@@ -206,7 +218,7 @@ impl ListeningLoop {
                     out.push(self.summary());
                 }
                 if heard.addressed {
-                    self.speaking = true;
+                    self.turn = Some(Turn::Answer);
                     out.push(Action::Answer { heard });
                 }
             }
@@ -235,7 +247,9 @@ impl ListeningLoop {
                     out.push(self.summary());
                 }
                 if let Some(remark) = self.next_remark(now_ms, pause) {
-                    self.speaking = true;
+                    self.turn = Some(Turn::Remark {
+                        id: remark.id.clone(),
+                    });
                     self.last_unprompted_ms = Some(now_ms);
                     out.push(Action::Say { remark });
                 }
@@ -253,7 +267,10 @@ impl ListeningLoop {
     /// The held remark to say now, if the mode, the pause and the cooldown
     /// all allow one.
     fn next_remark(&mut self, now_ms: i64, pause: Option<i64>) -> Option<Remark> {
-        if self.speaking || self.someone_speaking || pause.is_none_or(|p| p < self.policy.gap_ms) {
+        if self.turn.is_some()
+            || self.someone_speaking
+            || pause.is_none_or(|p| p < self.policy.gap_ms)
+        {
             return None;
         }
         let index = self.held.iter().position(|remark| match self.mode {
@@ -379,14 +396,51 @@ mod tests {
     }
 
     #[test]
-    fn barge_in_stops_speech_at_once() {
+    fn barge_in_interrupts_the_whole_turn_even_before_it_speaks() {
         let mut entity = ListeningLoop::new(Mode::HangingOut, Policy::default());
+        // Answer decided; the model is still on its first tokens.
         entity.handle(heard("hey, what's that?", 0, true));
         assert_eq!(
             entity.handle(Input::SpeechStarted { at_ms: 300 }),
-            vec![Action::StopSpeaking]
+            vec![Action::Interrupted { turn: Turn::Answer }]
         );
         assert_eq!(entity.handle(Input::SpeechStarted { at_ms: 400 }), vec![]);
+        // A remark is interrupted the same way, and names itself.
+        entity.handle(remark("r", 0.9, false));
+        entity.handle(heard("anyway", 1_000, false));
+        assert_eq!(
+            says(&entity.handle(Input::Tick { now_ms: 3_000 })),
+            Some("r".into())
+        );
+        assert_eq!(
+            entity.handle(Input::SpeechStarted { at_ms: 3_200 }),
+            vec![Action::Interrupted {
+                turn: Turn::Remark { id: "r".into() }
+            }]
+        );
+    }
+
+    #[test]
+    fn after_its_turn_ends_speech_is_not_an_interruption() {
+        let mut entity = ListeningLoop::new(Mode::HangingOut, Policy::default());
+        entity.handle(heard("hi there", 0, true));
+        entity.handle(Input::OwnSpeechEnded { at_ms: 2_000 });
+        assert_eq!(entity.handle(Input::SpeechStarted { at_ms: 2_500 }), vec![]);
+    }
+
+    #[test]
+    fn with_nothing_worth_saying_it_stays_silent() {
+        let mut entity = ListeningLoop::new(Mode::HangingOut, Policy::default());
+        entity.handle(remark("meh", 0.4, false));
+        for i in 0..20 {
+            entity.handle(heard("chatter", i * 3_000, false));
+            assert_eq!(
+                says(&entity.handle(Input::Tick {
+                    now_ms: i * 3_000 + 2_000
+                })),
+                None
+            );
+        }
     }
 
     #[test]
