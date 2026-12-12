@@ -31,6 +31,14 @@ final class LlamaLabModel {
             refresh()
         }
     }
+    /// The K/V cache format (lossy apart from 16-bit); kept between launches.
+    var kvCache: LlamaKvCache {
+        didSet {
+            defaults.set(kvCache.rawValue, forKey: LlamaRuntime.kvCacheKey)
+            LlamaRuntime.shared.setKvCache(kvCache)
+            refresh()
+        }
+    }
     /// What drafting did since the model loaded, for the screen.
     private(set) var mtpStats: (drafts: Int, drafted: Int, accepted: Int)?
     /// The backends llama.cpp found ("MTL0, BLAS, CPU" on an iPhone).
@@ -84,6 +92,9 @@ final class LlamaLabModel {
         laptopModelName = defaults.string(forKey: Self.laptopModelKey) ?? ""
         let drafts = defaults.integer(forKey: LlamaRuntime.mtpDraftsKey)
         mtpDrafts = drafts
+        let cache = LlamaKvCache(rawValue: defaults.integer(forKey: LlamaRuntime.kvCacheKey)) ?? .f16
+        kvCache = cache
+        LlamaRuntime.shared.setKvCache(cache)
         backends = LlamaProbe.describe()
         LlamaRuntime.shared.setMtpDrafts(drafts)
         refresh()

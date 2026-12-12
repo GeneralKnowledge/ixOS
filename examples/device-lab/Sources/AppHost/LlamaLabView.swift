@@ -31,6 +31,12 @@ struct LlamaLabView: View {
                     Text("2 drafts").tag(2)
                 }
                 .accessibilityIdentifier("llamaLab.mtpDrafts")
+                Picker("K/V cache", selection: $model.kvCache) {
+                    ForEach(LlamaKvCache.allCases, id: \.self) { cache in
+                        Text(cache.label).tag(cache)
+                    }
+                }
+                .accessibilityIdentifier("llamaLab.kvCache")
                 if let stats = model.mtpStats {
                     LabeledContent(
                         "Drafts accepted",
@@ -47,7 +53,7 @@ struct LlamaLabView: View {
             } header: {
                 Text("This iPhone")
             } footer: {
-                Text("The first answer after opening a model includes loading it, so its first-text time is longer. Keep Device Lab open while a model downloads. MTP drafting lets the model's predictor layer guess ahead; greedy answers stay the same, only the speed changes. Changing it reloads the model.")
+                Text("The first answer after opening a model includes loading it, so its first-text time is longer. Keep Device Lab open while a model downloads. MTP drafting lets the model's predictor layer guess ahead; greedy answers stay the same, only the speed changes. A smaller K/V cache saves memory for long prompts but can change answers slightly; compare it with 16-bit using the same experiment. Changing either reloads the model.")
             }
         }
         .groupedList()

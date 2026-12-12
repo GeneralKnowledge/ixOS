@@ -36,7 +36,10 @@ final class LlamaMtp {
     private(set) var accepted = 0
 
     /// nil when the model has no MTP layer or llama.cpp refuses the context.
-    init?(model: OpaquePointer, target: OpaquePointer, drafts: Int, contextTokens: UInt32, batchSize: Int) {
+    init?(
+        model: OpaquePointer, target: OpaquePointer, drafts: Int, contextTokens: UInt32, batchSize: Int,
+        cache: LlamaKvCache = .f16
+    ) {
         guard drafts > 0, llama_model_n_layer_nextn(model) > 0 else { return nil }
         var params = llama_context_default_params()
         params.n_ctx = contextTokens
@@ -44,6 +47,8 @@ final class LlamaMtp {
         params.n_ubatch = UInt32(batchSize)
         params.ctx_type = LLAMA_CONTEXT_TYPE_MTP
         params.n_rs_seq = 0
+        // The draft cache uses the target's K/V format (the same reload covers both).
+        cache.apply(to: &params)
         let cores = Int32(max(1, ProcessInfo.processInfo.activeProcessorCount - 2))
         params.n_threads = cores
         params.n_threads_batch = cores
