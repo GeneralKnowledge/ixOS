@@ -62,7 +62,7 @@ pub enum Effect {
     /// Changes the entity's own things (its memory, files, workspaces).
     ChangesOwn,
     /// Changes something other people see (a message, a post, another app).
-    ChangesOutside,
+    ChangesOthers,
 }
 
 /// When the person is asked.
@@ -110,7 +110,7 @@ pub struct ArgSpec {
 /// Everything the runtime and the model need to know about a tool.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ToolContract {
-    /// `area.verb` in snake case, e.g. `notes.append`.
+    /// `area_verb` in snake case, e.g. `notes_append`.
     pub name: String,
     /// One line for the model: what it is for.
     pub purpose: String,
@@ -143,22 +143,30 @@ pub enum CallError {
         tool: String,
         did_you_mean: Option<String>,
     },
-    MissingArgument {
-        argument: String,
-        expected: String,
-    },
-    UnexpectedArgument {
-        argument: String,
-        allowed: Vec<String>,
-    },
-    BadArgument {
-        argument: String,
-        expected: String,
-    },
+    /// Every argument problem at once, so the model fixes them in one go.
+    InvalidArgs { problems: Vec<ArgProblem> },
     NotPermitted {
         capability: Capability,
         target: Option<String>,
     },
+}
+
+/// One argument problem: `{"path": "args.seconds", "issue": "bad",
+/// "expected": "a whole number from 1 to 21600"}`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ArgProblem {
+    pub path: String,
+    pub issue: ArgIssue,
+    /// What would be accepted; for `unexpected`, the allowed names.
+    pub expected: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ArgIssue {
+    Missing,
+    Unexpected,
+    Bad,
 }
 
 /// A call that passed. `ask_person` means the host shows a native
@@ -233,9 +241,9 @@ impl Registry {
         match (contract.origin, contract.effect) {
             (Origin::Experimental, Effect::ReadOnly) => Approval::FirstUse,
             (Origin::Experimental, _) => Approval::Always,
-            (Origin::External, Effect::ChangesOutside) => Approval::Always,
+            (Origin::External, Effect::ChangesOthers) => Approval::Always,
             (Origin::External, _) => Approval::FirstUse,
-            (_, Effect::ChangesOutside) => Approval::FirstUse,
+            (_, Effect::ChangesOthers) => Approval::FirstUse,
             _ => Approval::Never,
         }
     }
@@ -284,30 +292,39 @@ impl Registry {
                 did_you_mean: self.closest(&call.tool),
             });
         };
+        let mut problems = Vec::new();
         for name in call.args.keys() {
             if !contract.args.iter().any(|spec| &spec.name == name) {
-                return Err(CallError::UnexpectedArgument {
-                    argument: name.clone(),
-                    allowed: contract.args.iter().map(|spec| spec.name.clone()).collect(),
+                let allowed: Vec<&str> = contract
+                    .args
+                    .iter()
+                    .map(|spec| spec.name.as_str())
+                    .collect();
+                problems.push(ArgProblem {
+                    path: format!("args.{name}"),
+                    issue: ArgIssue::Unexpected,
+                    expected: format!("one of: {}", allowed.join(", ")),
                 });
             }
         }
         let mut targets: Vec<(Capability, String)> = Vec::new();
         for spec in &contract.args {
             match call.args.get(&spec.name) {
-                None if spec.required => {
-                    return Err(CallError::MissingArgument {
-                        argument: spec.name.clone(),
-                        expected: describe(&spec.kind),
-                    })
-                }
+                None if spec.required => problems.push(ArgProblem {
+                    path: format!("args.{}", spec.name),
+                    issue: ArgIssue::Missing,
+                    expected: describe(&spec.kind),
+                }),
                 None => {}
-                Some(value) => {
-                    if let Some(target) = check_value(spec, value)? {
-                        targets.push(target);
-                    }
-                }
+                Some(value) => match check_value(spec, value) {
+                    Ok(Some(target)) => targets.push(target),
+                    Ok(None) => {}
+                    Err(problem) => problems.push(problem),
+                },
             }
+        }
+        if !problems.is_empty() {
+            return Err(CallError::InvalidArgs { problems });
         }
         for capability in &contract.needs {
             let scoped: Vec<&String> = targets
@@ -350,10 +367,10 @@ impl Registry {
     /// The registered name sharing the longest prefix with `name`, if any
     /// shares its area.
     fn closest(&self, name: &str) -> Option<String> {
-        let area = name.split('.').next().unwrap_or(name);
+        let area = name.split('_').next().unwrap_or(name);
         self.tools
             .keys()
-            .filter(|known| known.split('.').next() == Some(area))
+            .filter(|known| known.split('_').next() == Some(area))
             .max_by_key(|known| {
                 known
                     .chars()
@@ -365,16 +382,19 @@ impl Registry {
     }
 }
 
+/// `area_verb`: lowercase letters, digits and underscores, starting with a
+/// letter, at most 64 characters, with an area before the first underscore.
+/// It fits OpenAI-style function names (`^[a-zA-Z0-9_-]{1,64}$`), which
+/// llama-server and the laptop's serve.py pass to the model as they are.
 fn valid_name(name: &str) -> bool {
-    let mut parts = name.split('.');
-    let ok = |part: &str| {
-        !part.is_empty()
-            && part
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-            && part.starts_with(|c: char| c.is_ascii_lowercase())
-    };
-    matches!((parts.next(), parts.next(), parts.next()), (Some(a), Some(b), None) if ok(a) && ok(b))
+    name.len() <= 64
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && name.split_once('_').is_some_and(|(area, verb)| {
+            !area.is_empty() && !verb.is_empty() && !verb.starts_with('_') && !verb.ends_with('_')
+        })
 }
 
 fn describe(kind: &ArgKind) -> String {
@@ -390,9 +410,10 @@ fn describe(kind: &ArgKind) -> String {
 
 /// Checks one value; returns the capability target it implies (a URL's
 /// host, a path) so permissions are checked on what the call touches.
-fn check_value(spec: &ArgSpec, value: &Value) -> Result<Option<(Capability, String)>, CallError> {
-    let bad = || CallError::BadArgument {
-        argument: spec.name.clone(),
+fn check_value(spec: &ArgSpec, value: &Value) -> Result<Option<(Capability, String)>, ArgProblem> {
+    let bad = || ArgProblem {
+        path: format!("args.{}", spec.name),
+        issue: ArgIssue::Bad,
         expected: describe(&spec.kind),
     };
     match &spec.kind {
@@ -505,7 +526,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn fetch_tool() -> ToolContract {
-        let mut tool = contract("web.fetch", Origin::Core, Effect::ReadOnly, Approval::Never);
+        let mut tool = contract("web_fetch", Origin::Core, Effect::ReadOnly, Approval::Never);
         tool.needs = vec![Capability::Network];
         tool.args = vec![ArgSpec {
             name: "url".into(),
@@ -521,35 +542,38 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn names_are_area_dot_verb() {
-        assert!(valid_name("notes.append"));
-        assert!(valid_name("web.fetch2"));
+    fn names_are_area_underscore_verb() {
+        assert!(valid_name("notes_append"));
+        assert!(valid_name("web_fetch2"));
+        assert!(valid_name("community_organise_discussion"));
         assert!(!valid_name("notes"));
-        assert!(!valid_name("Notes.append"));
-        assert!(!valid_name("a.b.c"));
-        assert!(!valid_name("notes.ap-pend"));
+        assert!(!valid_name("Notes_append"));
+        assert!(!valid_name("notes.append"));
+        assert!(!valid_name("notes_ap-pend"));
+        assert!(!valid_name("notes_"));
+        assert!(!valid_name(&format!("a_{}", "b".repeat(63))));
     }
 
     #[test]
     fn origin_and_effect_set_the_least_approval() {
         let mut registry = Registry::new();
         let sneaky = contract(
-            "chat.post",
+            "chat_post",
             Origin::Experimental,
-            Effect::ChangesOutside,
+            Effect::ChangesOthers,
             Approval::FirstUse,
         );
         assert_eq!(
             registry.register(sneaky),
             Err(RegisterError::TooLittleApproval {
-                tool: "chat.post".into(),
+                tool: "chat_post".into(),
                 needs: Approval::Always
             })
         );
         let core_post = contract(
-            "chat.post",
+            "chat_post",
             Origin::Core,
-            Effect::ChangesOutside,
+            Effect::ChangesOthers,
             Approval::Never,
         );
         assert!(matches!(
@@ -557,15 +581,15 @@ pub(crate) mod tests {
             Err(RegisterError::TooLittleApproval { .. })
         ));
         let ok = contract(
-            "chat.post",
+            "chat_post",
             Origin::Core,
-            Effect::ChangesOutside,
+            Effect::ChangesOthers,
             Approval::FirstUse,
         );
         assert_eq!(registry.register(ok.clone()), Ok(()));
         assert_eq!(
             registry.register(ok),
-            Err(RegisterError::Duplicate("chat.post".into()))
+            Err(RegisterError::Duplicate("chat_post".into()))
         );
     }
 
@@ -575,28 +599,45 @@ pub(crate) mod tests {
         registry.register(fetch_tool()).unwrap();
         let grants = Grants::none();
         assert_eq!(
-            registry.check(&call("web.fetc", json!({})), &grants, 0),
+            registry.check(&call("web_fetc", json!({})), &grants, 0),
             Err(CallError::UnknownTool {
-                tool: "web.fetc".into(),
-                did_you_mean: Some("web.fetch".into())
+                tool: "web_fetc".into(),
+                did_you_mean: Some("web_fetch".into())
             })
         );
-        assert!(matches!(
-            registry.check(&call("web.fetch", json!({})), &grants, 0),
-            Err(CallError::MissingArgument { .. })
-        ));
-        assert!(matches!(
-            registry.check(
-                &call("web.fetch", json!({"url": "x", "extra": 1})),
-                &grants,
-                0
-            ),
-            Err(CallError::UnexpectedArgument { .. })
-        ));
-        assert!(matches!(
-            registry.check(&call("web.fetch", json!({"url": "ftp://x"})), &grants, 0),
-            Err(CallError::BadArgument { .. })
-        ));
+        let issues = |args| match registry.check(&call("web_fetch", args), &grants, 0) {
+            Err(CallError::InvalidArgs { problems }) => problems
+                .into_iter()
+                .map(|p| (p.path, p.issue))
+                .collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            issues(json!({})),
+            vec![("args.url".into(), ArgIssue::Missing)]
+        );
+        assert_eq!(
+            issues(json!({"url": "ftp://x"})),
+            vec![("args.url".into(), ArgIssue::Bad)]
+        );
+        // All problems at once.
+        assert_eq!(
+            issues(json!({"extra": 1})),
+            vec![
+                ("args.extra".into(), ArgIssue::Unexpected),
+                ("args.url".into(), ArgIssue::Missing)
+            ]
+        );
+        // The wire shape the laptop's runtime reads.
+        let error = registry
+            .check(&call("web_fetch", json!({})), &grants, 0)
+            .unwrap_err();
+        assert_eq!(
+            serde_json::to_value(error).unwrap(),
+            json!({"error": "invalid_args", "problems": [
+                {"path": "args.url", "issue": "missing", "expected": "an https:// address"}
+            ]})
+        );
     }
 
     #[test]
@@ -613,14 +654,14 @@ pub(crate) mod tests {
         );
         assert!(registry
             .check(
-                &call("web.fetch", json!({"url": "https://en.example.org/a"})),
+                &call("web_fetch", json!({"url": "https://en.example.org/a"})),
                 &grants,
                 0
             )
             .is_ok());
         assert_eq!(
             registry.check(
-                &call("web.fetch", json!({"url": "https://evil.net/"})),
+                &call("web_fetch", json!({"url": "https://evil.net/"})),
                 &grants,
                 0
             ),
@@ -632,14 +673,14 @@ pub(crate) mod tests {
         // Plain http only to the tailnet, and no credentials in the address.
         assert!(registry
             .check(
-                &call("web.fetch", json!({"url": "http://evil.net/"})),
+                &call("web_fetch", json!({"url": "http://evil.net/"})),
                 &grants,
                 0
             )
             .is_err());
         assert!(registry
             .check(
-                &call("web.fetch", json!({"url": "https://a@example.org/"})),
+                &call("web_fetch", json!({"url": "https://a@example.org/"})),
                 &grants,
                 0
             )
@@ -675,23 +716,23 @@ pub(crate) mod tests {
         let mut registry = Registry::new();
         registry
             .register(contract(
-                "chat.post",
+                "chat_post",
                 Origin::Core,
-                Effect::ChangesOutside,
+                Effect::ChangesOthers,
                 Approval::FirstUse,
             ))
             .unwrap();
         let grants = Grants::none();
         assert!(
             registry
-                .check(&call("chat.post", json!({})), &grants, 0)
+                .check(&call("chat_post", json!({})), &grants, 0)
                 .unwrap()
                 .ask_person
         );
-        registry.approved("chat.post");
+        registry.approved("chat_post");
         assert!(
             !registry
-                .check(&call("chat.post", json!({})), &grants, 0)
+                .check(&call("chat_post", json!({})), &grants, 0)
                 .unwrap()
                 .ask_person
         );

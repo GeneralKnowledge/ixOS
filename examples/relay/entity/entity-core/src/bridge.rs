@@ -238,9 +238,9 @@ mod tests {
         registry.register(fetch_tool()).unwrap();
         registry
             .register(contract(
-                "chat.post",
+                "chat_post",
                 Origin::Core,
-                Effect::ChangesOutside,
+                Effect::ChangesOthers,
                 Approval::FirstUse,
             ))
             .unwrap();
@@ -261,7 +261,7 @@ mod tests {
         let mut bridge = Bridge::new();
         bridge.open(
             "board",
-            &["web.fetch", "missing.tool"],
+            &["web_fetch", "missing_tool"],
             &[(Capability::Network, Some(vec!["api.example.org".into()]))],
             &grants,
             &registry,
@@ -269,7 +269,7 @@ mod tests {
         );
         let (reply, forward) = bridge.handle(
             "board",
-            r#"{"op":"call","v":1,"id":"1","tool":"web.fetch","args":{"url":"https://api.example.org/x"}}"#,
+            r#"{"op":"call","v":1,"id":"1","tool":"web_fetch","args":{"url":"https://api.example.org/x"}}"#,
             &registry,
             0,
         );
@@ -284,7 +284,7 @@ mod tests {
         // The entity may fetch example.org itself; this page may not.
         let (reply, _) = bridge.handle(
             "board",
-            r#"{"op":"call","v":1,"id":"2","tool":"web.fetch","args":{"url":"https://example.org/"}}"#,
+            r#"{"op":"call","v":1,"id":"2","tool":"web_fetch","args":{"url":"https://example.org/"}}"#,
             &registry,
             0,
         );
@@ -297,7 +297,7 @@ mod tests {
         ));
         let (reply, _) = bridge.handle(
             "board",
-            r#"{"op":"call","v":1,"id":"3","tool":"chat.post"}"#,
+            r#"{"op":"call","v":1,"id":"3","tool":"chat_post"}"#,
             &registry,
             0,
         );
@@ -314,7 +314,7 @@ mod tests {
     fn malformed_unknown_and_oversized_messages_are_refused() {
         let (registry, grants) = setup();
         let mut bridge = Bridge::new();
-        bridge.open("w", &["web.fetch"], &[], &grants, &registry, 0);
+        bridge.open("w", &["web_fetch"], &[], &grants, &registry, 0);
         let refused = |reply: &PageReply| matches!(reply, PageReply::Refused { .. });
         assert!(refused(&bridge.handle("other", "{}", &registry, 0).0));
         assert!(refused(&bridge.handle("w", "not json", &registry, 0).0));
@@ -362,13 +362,13 @@ mod tests {
         let mut bridge = Bridge::new();
         bridge.open(
             "w",
-            &["web.fetch"],
+            &["web_fetch"],
             &[(Capability::Network, Some(vec!["example.org".into()]))],
             &grants,
             &registry,
             0,
         );
-        let message = r#"{"op":"call","v":1,"id":"1","tool":"web.fetch","args":{"url":"https://example.org/"}}"#;
+        let message = r#"{"op":"call","v":1,"id":"1","tool":"web_fetch","args":{"url":"https://example.org/"}}"#;
         for _ in 0..20 {
             assert!(matches!(
                 bridge.handle("w", message, &registry, 1).0,

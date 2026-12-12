@@ -62,7 +62,7 @@ The fields are the ones the "Make Bonsai a reliable tool user" track asked for, 
 
 | Field | Meaning |
 |---|---|
-| `name` | `area.verb`, e.g. `notes.append` |
+| `name` | `area_verb`, e.g. `notes_append`: fits OpenAI-style function names (`^[a-zA-Z0-9_-]{1,64}$`), which llama-server and the laptop's `serve.py` pass to the model as they are |
 | `purpose`, `output`, per-argument `description` | One line each, for the model |
 | `args` | Typed: text (max length), integer (range), boolean, choice, path (inside its folder), URL (https, or http to a tailnet address) |
 | `needs` | Capabilities (`authority.rs`), checked against what the call actually touches (a URL's host, not just "network") |
@@ -73,7 +73,7 @@ The fields are the ones the "Make Bonsai a reliable tool user" track asked for, 
 
 The **least approval** is set by origin and effect and enforced at registration: anything that changes what other people see is asked at least once; an experimental tool that changes anything is asked every time; an external tool that changes the outside is asked every time. A tool the entity writes can never register itself with less.
 
-**The model proposes, the runtime executes.** `Registry::check` returns either a checked call (with whether to ask the person) or a structured error the model can act on: unknown tool with a close name, missing or unexpected argument with what was expected, not permitted with the capability and target. This is the recovery loop the tool-use track wants to measure.
+**The model proposes, the runtime executes.** `Registry::check` returns either a checked call (with whether to ask the person) or a structured error the model can act on: unknown tool with a close name (`did_you_mean`), `invalid_args` listing every argument problem at once (`{"path": "args.url", "issue": "missing" | "unexpected" | "bad", "expected": ...}`), not permitted with the capability and target. The tool-use thread's runtime (1060 branch `claude/project-thread-7nxflw`, `experiments/tooluse/runtime.py`) emits the same contract fields, least-approval rule and error names. This is the recovery loop the tool-use track wants to measure.
 
 ### Runtimes
 
