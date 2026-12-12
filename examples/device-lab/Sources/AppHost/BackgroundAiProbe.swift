@@ -245,7 +245,7 @@ private final class ProbeAudio: @unchecked Sendable {
 
 private enum ProbeRunner {
     static let prompt = "In one sentence, why is the sky blue?"
-    static let maxTokens = 32
+    static let maxTokens = 32  // swift-only: the probe's own answer length
 
     static func run(_ engine: ProbeEngine, laptop: String) async -> ProbeResult {
         let started = Date()

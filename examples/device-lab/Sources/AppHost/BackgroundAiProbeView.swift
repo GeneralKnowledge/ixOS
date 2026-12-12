@@ -1,3 +1,4 @@
+import ForgeUI
 import SwiftUI
 
 /// The Background AI probe's screen: choose engines, start, lock the phone,
@@ -37,7 +38,7 @@ struct BackgroundAiProbeView: View {
                         .accessibilityIdentifier("probe.start")
                 }
                 if let error = model.error {
-                    Text(error).foregroundStyle(.red)
+                    Text(error).forgeForeground(.danger)
                 }
             } footer: {
                 Text(
@@ -77,7 +78,11 @@ private struct RecordRow: View {
             HStack {
                 Text(record.engine?.label ?? "Note").font(.headline)
                 Spacer()
-                Text(outcome).foregroundStyle(color)
+                if let tone {
+                    Text(outcome).forgeForeground(tone)
+                } else {
+                    Text(outcome).foregroundStyle(.secondary)
+                }
             }
             Text(
                 "\(record.at.formatted(date: .omitted, time: .standard)) · \(record.background ? "background" : "foreground") · thermal \(record.thermal)"
@@ -104,11 +109,11 @@ private struct RecordRow: View {
         }
     }
 
-    private var color: Color {
+    private var tone: ForgeTone? {
         switch record.outcome {
-        case .answered: .green
-        case .failed, .killed: .red
-        default: .secondary
+        case .answered: .success
+        case .failed, .killed: .danger
+        default: nil
         }
     }
 }
