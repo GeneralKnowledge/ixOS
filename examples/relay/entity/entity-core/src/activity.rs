@@ -6,11 +6,12 @@
 //! wants to do; this decides *where and when it can honestly happen*:
 //!
 //! - In the foreground everything may run on the phone.
-//! - Behind the lock screen, only a listening session the person started
-//!   keeps going (the audio background mode, with the system's microphone
-//!   indicator showing), and then only the light parts: recognising speech,
-//!   noting, answering when addressed. No research, no unprompted remarks
-//!   beyond what the mode allows.
+//! - Behind the lock screen, a listening session the person started keeps
+//!   going (the audio background mode, with the system's microphone
+//!   indicator showing): it hears, notes, answers and takes part as its mode
+//!   allows. iOS revokes the GPU from background apps, so on-phone models
+//!   switch to the CPU or the laptop (`models.rs`); heavy work goes to the
+//!   laptop or waits.
 //! - Long work the person started may continue with
 //!   `BGContinuedProcessingTask` (iOS 26): it must be started from the
 //!   foreground, shows its progress in a Live Activity the person can
@@ -119,10 +120,12 @@ pub fn place(work: &Work, now: &Conditions) -> Placement {
             ActivityClass::DirectInteraction | ActivityClass::Understanding,
             AppState::ListeningInBackground,
         ) => Placement::PhoneNow,
-        (ActivityClass::Participation, AppState::Foreground) => Placement::PhoneNow,
-        (ActivityClass::Participation, AppState::ListeningInBackground) => Placement::NotNow {
-            reason: "it doesn't start conversations from behind the lock screen".into(),
-        },
+        // A listening session the person started is genuine audio work, so
+        // the entity keeps taking part behind the lock screen. Its phone
+        // model must not use the GPU there (see `models.rs`).
+        (ActivityClass::Participation, AppState::Foreground | AppState::ListeningInBackground) => {
+            Placement::PhoneNow
+        }
         (
             ActivityClass::DirectInteraction
             | ActivityClass::Understanding
@@ -189,9 +192,18 @@ mod tests {
             Placement::NotNow { .. }
         ));
         let join = work(ActivityClass::Participation, 5, false);
-        assert!(matches!(
+        assert_eq!(
             place(&join, &conditions(AppState::ListeningInBackground)),
+            Placement::PhoneNow
+        );
+        assert!(matches!(
+            place(&join, &conditions(AppState::Background)),
             Placement::NotNow { .. }
+        ));
+        let research = work(ActivityClass::Research, 10, false);
+        assert!(matches!(
+            place(&research, &conditions(AppState::ListeningInBackground)),
+            Placement::Later { .. }
         ));
     }
 

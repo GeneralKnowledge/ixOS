@@ -45,6 +45,11 @@ pub struct ModelProfile {
     pub tool_calling: ToolCalling,
     pub context_tokens: u32,
     pub streams: bool,
+    /// Runs on the phone's GPU (llama.cpp Metal). iOS revokes GPU access
+    /// from background apps (llama.cpp aborts on the revoked command
+    /// buffer), so such a model must be stopped before the app leaves the
+    /// screen and can't serve background use.
+    pub phone_gpu: bool,
 }
 
 /// What a use requires of a model.
@@ -56,17 +61,26 @@ pub struct Needs {
     pub on_phone: bool,
     /// Spoken answers need streaming to start speaking early.
     pub streaming: bool,
+    /// The app is off screen (a background listening session).
+    pub in_background: bool,
 }
 
 /// Why a model can't serve a use.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "gap", rename_all = "snake_case")]
 pub enum Gap {
-    Unavailable { reason: String },
+    Unavailable {
+        reason: String,
+    },
     NoToolCalling,
-    ContextTooSmall { has: u32, needs: u32 },
+    ContextTooSmall {
+        has: u32,
+        needs: u32,
+    },
     NotOnPhone,
     NoStreaming,
+    /// Uses the phone's GPU, which iOS revokes in the background.
+    NoGpuInBackground,
 }
 
 /// Every reason `model` can't serve `needs`; empty when it can.
@@ -91,6 +105,9 @@ pub fn gaps(model: &ModelProfile, needs: &Needs) -> Vec<Gap> {
     }
     if needs.streaming && !model.streams {
         out.push(Gap::NoStreaming);
+    }
+    if needs.in_background && model.location == Location::Phone && model.phone_gpu {
+        out.push(Gap::NoGpuInBackground);
     }
     out
 }
@@ -129,6 +146,7 @@ mod tests {
             tool_calling: tools,
             context_tokens: context,
             streams: true,
+            phone_gpu: false,
         }
     }
 
@@ -138,6 +156,7 @@ mod tests {
             min_context_tokens: context,
             on_phone,
             streaming: true,
+            in_background: false,
         }
     }
 
@@ -165,6 +184,26 @@ mod tests {
                 .id,
             "phone-small"
         );
+    }
+
+    #[test]
+    fn behind_the_lock_screen_gpu_models_are_ruled_out() {
+        let mut metal = model("phone-bonsai", Location::Phone, ToolCalling::Grammar, 8_000);
+        metal.phone_gpu = true;
+        let models = vec![
+            metal,
+            model("phone-cpu", Location::Phone, ToolCalling::None, 4_000),
+            model("laptop-9b", Location::Laptop, ToolCalling::Grammar, 32_000),
+        ];
+        let mut background = needs(false, 2_000, false);
+        background.in_background = true;
+        assert_eq!(
+            choose(&models, &background, Some("phone-bonsai"))
+                .unwrap()
+                .id,
+            "phone-cpu"
+        );
+        assert_eq!(gaps(&models[0], &background), vec![Gap::NoGpuInBackground]);
     }
 
     #[test]

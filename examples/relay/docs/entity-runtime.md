@@ -46,7 +46,7 @@ Rust entity runtime (in Relay's crate, from entity-core)
 Models: ForgeAppleModel │ Bonsai (llama.cpp Metal) │ laptop 9B over the tailnet (OpenAI API)
 ```
 
-Rust owns state and rules; Swift presents them and owns the platform (repo rule 2). The entity's decisions are Rust functions with time as an input, so all of them are tested on Linux (31 tests in `entity/entity-core`). Those tests prove the rules only. They say nothing about the iOS lifecycle, microphone interruption, the WebView bridge or background tasks, which only a run on a real iPhone can show (section 10).
+Rust owns state and rules; Swift presents them and owns the platform (repo rule 2). The entity's decisions are Rust functions with time as an input, so all of them are tested on Linux (32 tests in `entity/entity-core`). Those tests prove the rules only. They say nothing about the iOS lifecycle, microphone interruption, the WebView bridge or background tasks, which only a run on a real iPhone can show (section 10).
 
 ## 3. The tool bridge
 
@@ -143,13 +143,13 @@ A pure state machine fed by Swift: finished utterances (text, a speaker guess wi
 | Situation | What really happens | What the entity does |
 |---|---|---|
 | App on screen | Everything runs | Full listening loop, tools, workspaces, local models |
-| Screen locked during a listening session the person started | With the `audio` background mode and an active recording session, iOS keeps the app running while it records, with the microphone indicator showing. Phone calls and other audio can interrupt it | Keeps transcribing, noting and answering when addressed (`ListeningInBackground` in `activity.rs`). No unprompted conversation starts, no research. The session ends if audio is interrupted, and the screen says so on return |
+| Screen locked during a listening session the person started | With the `audio` background mode and an active recording session, iOS keeps the app running while it records, with the microphone indicator showing. Phone calls, Siri and other apps' audio can interrupt the session, and iOS does not restart it by itself. **iOS revokes the GPU from background apps**: Metal work fails (`accessRevoked`), and llama.cpp currently aborts the whole app when that happens | The companion carries on: transcribing, noting, answering and taking part as its mode allows (`ListeningInBackground` in `activity.rs`). Before the app leaves the screen, on-phone Metal inference must be stopped; models switch to the laptop (over the network, which keeps working) or a CPU model (`NoGpuInBackground` in `models.rs`). On return after an interruption the screen says the session stopped and why |
 | App in background otherwise | Suspended within seconds | Nothing runs on the phone. Work goes to the laptop or waits |
-| Long work the person asked for (research, building a workspace) | `BGContinuedProcessingTask` (iOS 26): must be submitted from the foreground in response to the person, shows a Live Activity with progress the person can cancel, and iOS ends tasks that report little progress first. Apple's guidance: for work of minutes, not seconds | Used only for person-started work over 30 s when the laptop isn't reachable (`place()` never gives one to self-started work) |
+| Long work the person asked for (research, building a workspace) | `BGContinuedProcessingTask` (iOS 26): must be submitted from the foreground in response to the person, shows a Live Activity with progress the person can cancel, and iOS ends tasks that report little progress first. Apple's guidance: for work of minutes, not seconds. Its background GPU entitlement is reported unsupported on iPhones so far (developers found `supportedResources` lacks `.gpu` on iPhone 15 Pro and 16 Pro): plan for CPU or laptop | Used only for person-started work over 30 s when the laptop isn't reachable (`place()` never gives one to self-started work) |
 | Its own housekeeping (memory consolidation, small research) | `BGProcessingTask` / `BGAppRefreshTask` when iOS chooses, often while charging | Queued; also handed to the laptop when reachable |
 | Hot phone or Low Power Mode | Throttled | Heavy work goes to the laptop or waits |
 
-The audio background mode is for genuine audio work. A listening session the person starts, records and can see is that; an always-on hidden microphone is not, and we won't build one. The design states this rather than building something that appears to work until iOS suspends it.
+The audio background mode is for genuine audio work. A companion whose whole purpose is to listen and talk, in a session the person starts and can see (the microphone indicator), fits that purpose, so it may keep listening and talking with the screen locked (Reuben, 2026-12-12). What it does not get is the GPU, unlimited time after an interruption, or work unrelated to the conversation; an always-on hidden microphone is not part of the design. Builds installed with xtool on our own phones are not App Store reviewed, but the same rules decide what iOS itself allows. The design states this rather than building something that appears to work until iOS suspends it.
 
 ## 6. Models
 
@@ -210,7 +210,8 @@ Implementation criteria:
 
 1. Interruption cancels work, not just audio: playback stops at once, the turn's generation is cancelled where the engine allows, and the interruption is recorded in conversation state (`Interrupted { turn }`).
 2. Model selection is capability-aware: availability, tool calling, context and location are shown and enforced (`models.rs`).
-3. The workspace bridge stays a security boundary (no workspaces in E1, but nothing in E1 may weaken `bridge.rs`'s rules).
+3. Leaving the screen stops on-phone Metal inference first and hands the model role to the laptop or a CPU model (llama.cpp aborts on revoked GPU access otherwise).
+4. The workspace bridge stays a security boundary (no workspaces in E1, but nothing in E1 may weaken `bridge.rs`'s rules).
 
 Phone checks (a person on the iPhone, Device Lab hosting Relay), each with what it proves:
 
@@ -220,6 +221,7 @@ Phone checks (a person on the iPhone, Device Lab hosting Relay), each with what 
 | Talk over the entity mid-answer with Apple, Bonsai and laptop engines | Playback stops within a few hundred ms; the log shows generation cancelled (Bonsai tokens stop, laptop stream closed); the next answer knows it was cut off |
 | Ten minutes of ordinary conversation in Hanging Out with nothing addressed to it | It stays silent unless a remark passes the bar; count unprompted remarks |
 | Address it by name in each mode | Answers in all four modes |
+| Lock the phone mid-conversation with Bonsai selected | The app survives (no Metal abort), the engine switches to laptop or CPU, and conversation continues |
 | End the session; lock the phone; reopen | The microphone indicator goes off at once and nothing is transcribed after End |
 
 E1 needs a phone build; it starts only on Reuben's explicit go, and it doesn't take a slot from the laptop's current test queue.
@@ -241,4 +243,4 @@ cargo test  --manifest-path examples/relay/entity/Cargo.toml
 cargo clippy --manifest-path examples/relay/entity/Cargo.toml --all-targets -- -D warnings
 ```
 
-Sources for the iOS facts: Apple's [BGContinuedProcessingTask](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtask) documentation and a [developer forum answer](https://developer.apple.com/forums/thread/796944) on its intended use; [WKScriptMessageHandlerWithReply](https://developer.apple.com/documentation/webkit/wkscriptmessagehandlerwithreply) and [`add(_:contentWorld:name:)`](https://developer.apple.com/documentation/webkit/wkusercontentcontroller/add(_:contentworld:name:)).
+Sources for the iOS facts: Apple developer forum threads on [background GPU access for continued tasks](https://developer.apple.com/forums/thread/816774) and [whisper.cpp issue 3531](https://github.com/ggml-org/whisper.cpp/issues/3531) (Metal `accessRevoked` in the background); Apple's [BGContinuedProcessingTask](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtask) documentation and a [developer forum answer](https://developer.apple.com/forums/thread/796944) on its intended use; [WKScriptMessageHandlerWithReply](https://developer.apple.com/documentation/webkit/wkscriptmessagehandlerwithreply) and [`add(_:contentWorld:name:)`](https://developer.apple.com/documentation/webkit/wkusercontentcontroller/add(_:contentworld:name:)).
