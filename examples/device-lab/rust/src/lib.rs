@@ -17,6 +17,7 @@ pub mod a2ui_lab;
 pub mod ai_lab;
 pub mod crash_test;
 pub mod harness;
+pub mod laptop_model;
 pub mod logs;
 pub mod packages;
 pub mod power;
@@ -53,7 +54,8 @@ use weather_core as _;
 // The framework services this app uses. Each optional one brings its own
 // Swift adapter into the app, and nothing else does: Core Location, Core
 // Motion and Core Bluetooth are linked because they are named here. `ai` is
-// the on-device model the AI Lab runs (`ai_lab`, Swift `ForgeAppleModel`).
+// the on-device model the AI Lab runs (`ai_lab`, Swift `ForgeAppleModel`);
+// `http` carries AI Lab's requests to a model on the laptop (`laptop_model`).
 forge_services::native_services!(
     connectivity,
     device_status,
@@ -61,6 +63,7 @@ forge_services::native_services!(
     location,
     bluetooth,
     transfers,
+    http,
     ai
 );
 
