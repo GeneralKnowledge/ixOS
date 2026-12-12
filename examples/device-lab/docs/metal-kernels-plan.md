@@ -70,6 +70,13 @@ A small screen in Device Lab (Tools, next to AI Lab) that compiles the variants 
 source on the phone and runs them on random ternary weights at the 9B's real shapes. It
 touches no llama.cpp code and no model file.
 
+- **Built (2026-12-12):** Tools → Kernel Lab (`KernelLabModel.swift`, `KernelLabMetal.swift`,
+  `KernelLabShaders.swift`, `KernelLabView.swift`). Variants Q2_0 (llama.cpp's kernel), ternary
+  planes, ternary byte table, ternary blocks (AoS) and raw read, each at 1, 2, 3 and 5 activation
+  columns per weight read (the MTP-verify reuse idea, for the porting plan). Weights are filled on
+  the GPU with the same values in every layout; every kernel is checked against a CPU reference on
+  64 rows before it is timed. The kernels were run in a CPU emulation in the cloud (error about 1e-7)
+  but have not yet compiled with Apple's Metal compiler, which happens on the phone.
 - **Shapes** (Bonsai-2-9B, hidden 4096): FFN up/gate 4096 to 12288, FFN down 12288 to 4096,
   a square 4096 x 4096 projection, and the tied output head 4096 to 248,320. Plus the 4B's
   shapes, read from its GGUF.
