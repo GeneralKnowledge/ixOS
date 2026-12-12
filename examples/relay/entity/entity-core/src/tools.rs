@@ -442,14 +442,7 @@ fn check_value(spec: &ArgSpec, value: &Value) -> Result<Option<(Capability, Stri
         }
         ArgKind::Path => {
             let path = value.as_str().ok_or_else(bad)?;
-            let safe = !path.is_empty()
-                && !path.starts_with('/')
-                && !path.contains('\\')
-                && !path.contains('\0')
-                && path
-                    .split('/')
-                    .all(|part| !part.is_empty() && part != ".." && part != ".");
-            if !safe {
+            if !safe_relative_path(path) {
                 return Err(bad());
             }
             Ok(None)
@@ -462,9 +455,21 @@ fn check_value(spec: &ArgSpec, value: &Value) -> Result<Option<(Capability, Stri
     }
 }
 
+/// Not empty, no leading `/`, no backslash or NUL, no empty, `.` or `..`
+/// segment (contract tool/1.0 format `relative_path`).
+pub(crate) fn safe_relative_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\\')
+        && !path.contains('\0')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != ".." && part != ".")
+}
+
 /// The host of an `https://` address, or of an `http://` address on the
 /// tailnet (100.64.0.0/10), where the laptop serves the 9B.
-fn url_host(url: &str) -> Option<String> {
+pub(crate) fn url_host(url: &str) -> Option<String> {
     let (secure, rest) = if let Some(rest) = url.strip_prefix("https://") {
         (true, rest)
     } else {

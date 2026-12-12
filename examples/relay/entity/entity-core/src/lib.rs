@@ -24,11 +24,17 @@
 //!   (foreground, a recording session, a continued-processing task the person
 //!   started, opportunistic background time, or the laptop).
 //!
+//! - [`contract`]: the contracts shared with the laptop (tool, activity,
+//!   memory, capability, eval; 1060 repo `experiments/contracts/`): the
+//!   rules a schema can't say, checked against the shared fixtures by
+//!   `tests/contracts.rs`.
+//!
 //! Every input carries its time, so every rule is testable without a clock.
 
 pub mod activity;
 pub mod authority;
 pub mod bridge;
+pub mod contract;
 pub mod listening;
 pub mod models;
 pub mod tools;
