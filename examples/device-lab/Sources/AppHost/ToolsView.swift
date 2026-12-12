@@ -10,6 +10,7 @@ struct ToolsView: View {
     @State private var aiLab = AiLabModel(
         lab: AiLab(model: ForgeAppleModel()), structured: AiLabStructured.run)
     @State private var llamaLab = LlamaLabModel()
+    @State private var kernelLab = KernelLabModel(runner: KernelLabView.runner)
     @State private var pythonLab = PythonLabModel.live()
     @State private var harness = BonsaiHarnessModel.live()
     @State private var a2uiLab = A2uiLabModel()
@@ -88,6 +89,16 @@ struct ToolsView: View {
                 .accessibilityIdentifier("tools.llamaLab")
             } footer: {
                 Text("Download a ternary Bonsai model and run it on this phone with llama.cpp, in AI Lab.")
+            }
+            Section {
+                NavigationLink {
+                    KernelLabView(model: kernelLab)
+                } label: {
+                    Label("Kernel Lab", systemImage: "gauge.with.dots.needle.67percent")
+                }
+                .accessibilityIdentifier("tools.kernelLab")
+            } footer: {
+                Text("Time our own Metal kernels for Bonsai's ternary weights on this phone's GPU, against llama.cpp's.")
             }
             Section {
                 NavigationLink {
