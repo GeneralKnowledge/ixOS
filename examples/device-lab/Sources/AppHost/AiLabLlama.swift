@@ -107,9 +107,10 @@ final class LlamaCppModel: AiModel, @unchecked Sendable {
         let ready = file.isDownloaded
         // Runs with and without drafting are told apart in AI Lab's records.
         let drafts = LlamaRuntime.shared.draftsSetting
+        let cache = LlamaRuntime.shared.kvCacheSetting
         return AiModelInfo(
-            id: drafts > 0 ? "\(file.id)+mtp\(drafts)" : file.id,
-            name: "\(file.name) (llama.cpp\(drafts > 0 ? ", MTP \(drafts)" : ""))", available: ready,
+            id: (drafts > 0 ? "\(file.id)+mtp\(drafts)" : file.id) + cache.idSuffix,
+            name: "\(file.name) (llama.cpp\(drafts > 0 ? ", MTP \(drafts)" : "")\(cache.nameSuffix))", available: ready,
             unavailableReason: ready ? nil : "Download the model first.",
             contextTokens: Self.contextTokens)
     }
@@ -189,11 +190,13 @@ final class LlamaRuntime: @unchecked Sendable {
     /// What the loaded model was loaded with (drafts per pass); a different
     /// setting reloads it at the next answer.
     private var loadedDrafts = 0
+    private var loadedCache = LlamaKvCache.f16
     /// The drafts setting and the last drafting figures, behind their own
     /// lock: `lock` is held for a whole answer, and the screen reads these
     /// every two seconds.
     private let settingsLock = NSLock()
     private var requestedDrafts = 0
+    private var requestedCache = LlamaKvCache.f16
     private var publishedStats: (drafts: Int, drafted: Int, accepted: Int)?
     /// How many of the last prompt's tokens came from the cache.
     private(set) var lastReusedTokens = 0
@@ -215,6 +218,24 @@ final class LlamaRuntime: @unchecked Sendable {
         settingsLock.lock()
         defer { settingsLock.unlock() }
         requestedDrafts = max(0, min(2, drafts))
+    }
+
+    /// The UserDefaults key of the K/V cache setting (`LlamaKvCache` raw value).
+    static let kvCacheKey = "llamaLab.kvCache"
+
+    /// The K/V cache format for the next answer. A change reloads the model
+    /// at the next answer.
+    func setKvCache(_ cache: LlamaKvCache) {
+        settingsLock.lock()
+        defer { settingsLock.unlock() }
+        requestedCache = cache
+    }
+
+    /// The K/V cache format asked for.
+    var kvCacheSetting: LlamaKvCache {
+        settingsLock.lock()
+        defer { settingsLock.unlock() }
+        return requestedCache
     }
 
     /// Drafts per pass asked for (0 = off).
@@ -474,7 +495,8 @@ final class LlamaRuntime: @unchecked Sendable {
 
     private func loadLocked(_ path: String) throws -> (OpaquePointer, OpaquePointer) {
         let drafts = draftsSetting
-        if path == self.path, drafts == loadedDrafts, let model, let context { return (model, context) }
+        let cache = kvCacheSetting
+        if path == self.path, drafts == loadedDrafts, cache == loadedCache, let model, let context { return (model, context) }
         freeLocked()
 
         // The file is memory-mapped; refuse early rather than be killed by
@@ -505,6 +527,7 @@ final class LlamaRuntime: @unchecked Sendable {
         // rejected ones; Qwen3.5's linear-attention state can only go back
         // that far with a snapshot per position.
         contextParams.n_rs_seq = UInt32(drafts)
+        cache.apply(to: &contextParams)
         guard let context = llama_init_from_model(model, contextParams) else {
             llama_model_free(model)
             throw AiModelError.Engine(reason: "llama.cpp could not create a context (memory?).")
@@ -513,9 +536,10 @@ final class LlamaRuntime: @unchecked Sendable {
         self.model = model
         self.context = context
         loadedDrafts = drafts
+        loadedCache = cache
         mtp = LlamaMtp(
             model: model, target: context, drafts: drafts, contextTokens: LlamaCppModel.contextTokens,
-            batchSize: Self.batchSize)
+            batchSize: Self.batchSize, cache: cache)
         publishStatsLocked()
         lastLoadSeconds = Date().timeIntervalSince(started)
         return (model, context)
@@ -692,5 +716,54 @@ enum LlamaProbe {
             devices.append(String(cString: ggml_backend_dev_name(device)))
         }
         return devices.isEmpty ? "No backends" : devices.joined(separator: ", ")
+    }
+}
+
+/// The K/V cache format of a llama.cpp context. llama.cpp's own quantised
+/// cache types, as a first look on Metal at an idea from the 1060 engine
+/// (8-bit K with 4-bit V held quality there at 64K and 120K tokens). Lossy
+/// apart from f16, so greedy answers may differ; f16 stays the default.
+enum LlamaKvCache: Int, CaseIterable, Sendable {
+    case f16 = 0
+    case q8 = 1
+    case k8v4 = 2
+
+    var label: String {
+        switch self {
+        case .f16: "16-bit (default)"
+        case .q8: "8-bit K and V"
+        case .k8v4: "8-bit K, 4-bit V"
+        }
+    }
+
+    var idSuffix: String {
+        switch self {
+        case .f16: ""
+        case .q8: "+kv8"
+        case .k8v4: "+k8v4"
+        }
+    }
+
+    var nameSuffix: String {
+        switch self {
+        case .f16: ""
+        case .q8: ", K/V 8-bit"
+        case .k8v4: ", K 8-bit V 4-bit"
+        }
+    }
+
+    /// Sets the cache types; a quantised V cache needs flash attention.
+    func apply(to params: inout llama_context_params) {
+        switch self {
+        case .f16:
+            return
+        case .q8:
+            params.type_k = GGML_TYPE_Q8_0
+            params.type_v = GGML_TYPE_Q8_0
+        case .k8v4:
+            params.type_k = GGML_TYPE_Q8_0
+            params.type_v = GGML_TYPE_Q4_0
+        }
+        params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED
     }
 }
