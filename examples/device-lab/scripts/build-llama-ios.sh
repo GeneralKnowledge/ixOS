@@ -22,7 +22,7 @@
 #   LLAMA_REPO     git URL (default ggml-org/llama.cpp)
 #   LLAMA_REF      tag or commit (default b12596, the prebuilt release's)
 #   LLAMA_PATCHES  directory of *.patch files applied in name order (default
-#                  scripts/llama-patches if it exists; none yet)
+#                  scripts/llama-patches if it exists)
 #   LLAMA_CACHE    work directory (default ~/.cache/forge/llama-ios)
 #   SDKROOT, FORGE_IOS_CC, FORGE_IOS_DEPLOYMENT_TARGET as in build-package.sh
 #
@@ -144,6 +144,7 @@ cmake -S "$src" -B "$build" -G "$generator" \
   -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
   -DBUILD_SHARED_LIBS=OFF \
   -DLLAMA_BUILD_COMMON=OFF \
+  -DLLAMA_BUILD_APP=OFF \
   -DLLAMA_BUILD_EXAMPLES=OFF \
   -DLLAMA_BUILD_TOOLS=OFF \
   -DLLAMA_BUILD_TESTS=OFF \

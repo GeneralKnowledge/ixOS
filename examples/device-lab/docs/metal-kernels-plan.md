@@ -133,6 +133,17 @@ already writes PTQ1_0 GGUFs from Bonsai's Q2_0 files, losslessly. So:
   the phone, in which case ours replaces their 1-column kernel in that patch. Building PrismML's fork
   as is was checked and rejected for now: it lacks `llama_set_embeddings_nextn` and
   `llama_get_embeddings_nextn_ith`, which Device Lab's MTP work (PR 542) uses.
+- **Step 4, first cut done (2026-12-13):** `scripts/llama-patches/0001-ptq1_0.patch` adds PTQ1_0 to
+  b12596. CPU: the type, its quantize/dequantize and its dot product (PrismML's reference code).
+  Checked on Linux: quantize then dequantize gives back exactly the Q2_0 values (max difference 0), and a
+  4096-wide mat-mul matches Q2_0 within 1.5e-7. Metal, copied from PrismML unchanged: the 1-column
+  subnormal kernel (used for 1-token decode, `GGML_METAL_PTQ1_SN=0` turns it off), the generic
+  mat-vec, `mul_mv_ext` for 2 to 5 columns, `mul_mm` for prompts, `mul_mv_id`/`mul_mm_id`,
+  `get_rows` and copy to f32/f16. Not ported: PrismML's experimental multi-column variants behind
+  environment switches. The Metal side compiles only on the phone (the source is embedded and
+  compiled at load); the decode helpers were checked by CPU emulation (dequantize exact, dot product
+  within 2e-6 of the sum of terms). Proof still needed: the laptop build, then the phone loading a
+  PTQ1_0 9B and giving the same tokens as the Q2_0 file.
 
 ## 6. Risks
 
