@@ -7,3 +7,5 @@
 *.xcuserstate
 # CPython for Python Lab, made by scripts/prepare-python.sh
 /Generated/Python/
+# llama.cpp built here by scripts/build-llama-ios.sh (FORGE_LLAMA_LOCAL=1)
+/Generated/llama/
