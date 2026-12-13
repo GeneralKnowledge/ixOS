@@ -7,7 +7,11 @@ import SwiftUI
 /// conversations with a model that runs on this iPhone, no account needed.
 struct AssistantTab: View {
     let model: AssistantModel
+    /// The companion (a listening session), when the app has one.
+    var companion: CompanionModel? = nil
     @State private var path: [AssistantRoute] = []
+    @State private var showingCompanion = false
+    @State private var showingEngines = false
 
     var body: some View {
         NavigationStack(path: $path.forgeLayered()) {
@@ -15,9 +19,37 @@ struct AssistantTab: View {
                 .forgeLayeredDestination(for: AssistantRoute.self) { route in
                     AssistantChatView(model: model, conversationId: route.conversationId)
                 }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            if companion != nil {
+                                Button("Companion", systemImage: "person.wave.2") { showingCompanion = true }
+                                    .accessibilityIdentifier("assistant.companion")
+                            }
+                            Button("Engines", systemImage: "cpu") { showingEngines = true }
+                                .accessibilityIdentifier("assistant.engines")
+                        } label: {
+                            Label("More", systemImage: "ellipsis.circle")
+                        }
+                        .accessibilityIdentifier("assistant.more")
+                    }
+                }
         }
-        // One alert for the list and the open conversation.
-        .forgeAlert(failure: Bindable(model).actionError)
+        .sheet(isPresented: $showingCompanion) {
+            if let companion {
+                NavigationStack { CompanionView(model: companion, assistant: model) }
+            }
+        }
+        .sheet(isPresented: $showingEngines) {
+            NavigationStack { EngineSettingsView(model: model) }
+        }
+        // One alert for the list and the open conversation. While the
+        // Engines or Companion sheet is up, that sheet shows the alerts.
+        .forgeAlert(
+            failure: Binding(
+                get: { showingEngines || showingCompanion ? nil : model.actionError },
+                set: { model.actionError = $0 }
+            ))
     }
 }
 

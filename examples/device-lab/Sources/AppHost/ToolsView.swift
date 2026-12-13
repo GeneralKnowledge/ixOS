@@ -15,6 +15,7 @@ struct ToolsView: View {
     @State private var harness = BonsaiHarnessModel.live()
     @State private var a2uiLab = A2uiLabModel()
     @State private var talk = VoiceChatModel.live()
+    @State private var backgroundProbe = BackgroundAiProbeModel()
 
     var body: some View {
         List {
@@ -128,6 +129,16 @@ struct ToolsView: View {
                 .accessibilityIdentifier("tools.a2uiLab")
             } footer: {
                 Text("Agent proposals drawn natively from A2UI messages: a reading plan, Commonplace folders, a Soundscape playlist and the Bonsai result card. The app checks each one and applies it only when you confirm.")
+            }
+            Section {
+                NavigationLink {
+                    BackgroundAiProbeView(model: backgroundProbe)
+                } label: {
+                    Label("Background AI", systemImage: "moon.zzz")
+                }
+                .accessibilityIdentifier("tools.backgroundAi")
+            } footer: {
+                Text("Which AI still answers with the phone locked during a listening session: Apple's model, Bonsai on the CPU or Metal, or the laptop.")
             }
             Section {
                 NavigationLink {

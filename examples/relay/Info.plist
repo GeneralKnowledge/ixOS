@@ -37,9 +37,12 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Relay finds your paired devices on this network and sends them notes and files directly, encrypted, and connects to your chat server.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Relay records a voice message while you tap the microphone button.</string>
+	<string>Relay records a voice message while you tap the microphone button, and the companion listens while you have its session on.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>The companion turns what is said into text so it can follow the conversation, on this iPhone when it can.</string>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>fetch</string>
 		<string>processing</string>
 	</array>

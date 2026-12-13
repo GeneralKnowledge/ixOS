@@ -26,11 +26,21 @@ public struct RelayRoot: View {
         _chat = State(initialValue: chat)
     }
 
-    /// The messaging model the app uses: the Keychain account and Apple's
-    /// on-device model for the assistant.
+    /// The messaging model the app uses: the Keychain account, Apple's
+    /// on-device model first among the assistant's engines (the laptop's
+    /// server can be added in the Assistant), and the companion's voice.
+    /// Device Lab adds Bonsai and the iPhone's microphone and voice.
     @MainActor
-    public static func makeChatModel() -> ChatModel {
-        ChatModel(assistantEngine: ForgeAppleModel())
+    public static func makeChatModel(
+        moreEngines: [AssistantEngineChoice] = [],
+        companionVoice: (@MainActor () -> CompanionVoice)? = nil
+    ) -> ChatModel {
+        // Apple's model runs on the Neural Engine, not Metal; whether it
+        // answers with the phone locked is what Device Lab's Background AI
+        // probe measures, so it is not marked as needing the GPU.
+        ChatModel(
+            assistantEngines: [AssistantEngineChoice(model: ForgeAppleModel(), phoneGpu: false)] + moreEngines,
+            companionVoice: companionVoice)
     }
 
     public var body: some View {
@@ -70,7 +80,7 @@ public struct RelayRoot: View {
                 .tag(Tab.chats)
 
             if chat.phase == .ready, let assistant = chat.assistant {
-                AssistantTab(model: assistant)
+                AssistantTab(model: assistant, companion: chat.companion)
                     .tabItem { Label("Assistant", systemImage: "sparkles") }
                     .tag(Tab.assistant)
             }

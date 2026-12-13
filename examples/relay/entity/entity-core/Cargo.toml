@@ -1,0 +1,15 @@
+[package]
+name = "entity-core"
+version = "0.1.0"
+description = "Research core of Relay's entity runtime: authority, tool contracts, the web workspace bridge, the listening loop and activity placement"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints.rust]
+unsafe_code = "forbid"

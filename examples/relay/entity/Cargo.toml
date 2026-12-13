@@ -1,0 +1,15 @@
+# Relay's entity runtime (research): the Rust side of the companion that
+# lives in the Chat demo. Its own workspace, like ../messaging, so nothing in
+# the app links it until the design is agreed (docs/entity-runtime.md).
+[workspace]
+resolver = "2"
+members = ["entity-core"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.89"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

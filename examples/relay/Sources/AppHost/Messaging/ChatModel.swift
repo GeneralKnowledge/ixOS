@@ -118,20 +118,43 @@ public final class ChatModel {
     /// The on-device assistant, once the core is open. It needs no account.
     public private(set) var assistant: AssistantModel?
     @ObservationIgnored private let assistantEngine: AiModel?
+    @ObservationIgnored private let assistantEngines: [AssistantEngineChoice]
+    /// The companion (Assistant > Companion), once the core is open.
+    public private(set) var companion: CompanionModel?
+    @ObservationIgnored private let companionVoice: (@MainActor () -> CompanionVoice)?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var events: ChatEvents?
 
     /// - Parameters:
     ///   - host: the process's host (`makeChatHost()`).
-    ///   - assistantEngine: the on-device model for the assistant (the app
-    ///     passes `ForgeAppleModel()`; tests a fake or nothing).
-    public init(host: ForgeHost<ChatCore>, assistantEngine: AiModel? = nil) {
+    ///   - assistantEngine: a single on-device model (tests pass a fake).
+    ///   - assistantEngines: the engines to choose from (the app passes
+    ///     Apple's model; Device Lab adds Bonsai).
+    ///   - companionVoice: the microphone and voice for the companion
+    ///     (Device Lab passes the iPhone's); without one it takes typed
+    ///     lines.
+    public init(
+        host: ForgeHost<ChatCore>, assistantEngine: AiModel? = nil,
+        assistantEngines: [AssistantEngineChoice] = [],
+        companionVoice: (@MainActor () -> CompanionVoice)? = nil
+    ) {
         self.host = host
         self.assistantEngine = assistantEngine
+        self.assistantEngines = assistantEngines
+        self.companionVoice = companionVoice
         // Back from the background: Rust has reopened the connections and
         // this model refreshes the list (`PhaseChanged`); Apple
         // Intelligence may have been turned on meanwhile.
-        host.onResume(self) { [weak self] _ in self?.becameActive() }
+        host.onResume(self) { [weak self] _ in
+            self?.assistant?.setInBackground(false)
+            self?.becameActive()
+        }
+        // Off screen, an engine on the GPU stands down (iOS revokes Metal
+        // there): Rust stops its answer and hands over to the laptop, or
+        // says why the companion is paused.
+        host.onBackground(self) { [weak self] in
+            self?.assistant?.setInBackground(true)
+        }
     }
 
     /// A model with a host of its own.
@@ -141,11 +164,14 @@ public final class ChatModel {
     ///     `ForgeServices.install()` has run) or only in memory (tests).
     public convenience init(
         storageDirectory: String? = nil, useKeychain: Bool? = nil,
-        assistantEngine: AiModel? = nil
+        assistantEngine: AiModel? = nil,
+        assistantEngines: [AssistantEngineChoice] = [],
+        companionVoice: (@MainActor () -> CompanionVoice)? = nil
     ) {
         self.init(
             host: makeChatHost(storageDirectory: storageDirectory, useKeychain: useKeychain),
-            assistantEngine: assistantEngine)
+            assistantEngine: assistantEngine, assistantEngines: assistantEngines,
+            companionVoice: companionVoice)
     }
 
     // MARK: Opening and the account
@@ -164,7 +190,9 @@ public final class ChatModel {
             // Subscribe before reading, so nothing is missed in between.
             let events = try core.chatEvents()
             self.events = events
-            assistant = AssistantModel(core: core.assistant(), engine: assistantEngine)
+            assistant = AssistantModel(
+                core: core.assistant(), engine: assistantEngine, engines: assistantEngines)
+            companion = CompanionModel(core: core.companion(), voice: companionVoice?())
             listen(to: events)
             // Before the tabs appear, so a locked app never shows them.
             appLock = core.appLock()
