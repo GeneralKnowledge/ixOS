@@ -56,12 +56,14 @@ def native_services(app):
     """The optional services named in the crate's `native_services!(...)` call
     (not in a comment that mentions it)."""
     for path in rust_sources(app):
-        for line in read(path).splitlines():
-            if line.lstrip().startswith("//"):
-                continue
-            m = re.search(r"native_services!\(([^)]*)\)", line)
-            if m:
-                return {s.strip() for s in m.group(1).split(",") if s.strip()}
+        # The call may span lines (Device Lab's does), so search the file
+        # with its comment lines dropped rather than line by line.
+        code = "\n".join(
+            line for line in read(path).splitlines() if not line.lstrip().startswith("//")
+        )
+        m = re.search(r"native_services!\(([^)]*)\)", code)
+        if m:
+            return {s.strip() for s in m.group(1).split(",") if s.strip()}
     return None
 
 

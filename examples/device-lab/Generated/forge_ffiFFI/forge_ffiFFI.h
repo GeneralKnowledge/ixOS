@@ -411,6 +411,27 @@ typedef void (*UniffiCallbackInterfaceDeviceStatusProviderMethod3)(uint64_t, voi
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_HTTP_TRANSPORT_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_HTTP_TRANSPORT_METHOD0
+typedef void (*UniffiCallbackInterfaceHttpTransportMethod0)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_HTTP_TRANSPORT_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_HTTP_TRANSPORT_METHOD1
+typedef void (*UniffiCallbackInterfaceHttpTransportMethod1)(uint64_t, RustBuffer, uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_HTTP_TRANSPORT_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_HTTP_TRANSPORT_METHOD2
+typedef void (*UniffiCallbackInterfaceHttpTransportMethod2)(uint64_t, uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_LOCATION_SOURCE_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_LOCATION_SOURCE_METHOD0
 typedef void (*UniffiCallbackInterfaceLocationSourceMethod0)(uint64_t, RustBuffer* _Nonnull, 
@@ -590,6 +611,17 @@ typedef struct UniffiVTableCallbackInterfaceDeviceStatusProvider {
     UniffiCallbackInterfaceDeviceStatusProviderMethod2 _Nonnull start;
     UniffiCallbackInterfaceDeviceStatusProviderMethod3 _Nonnull stop;
 } UniffiVTableCallbackInterfaceDeviceStatusProvider;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_HTTP_TRANSPORT
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_HTTP_TRANSPORT
+typedef struct UniffiVTableCallbackInterfaceHttpTransport {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceHttpTransportMethod0 _Nonnull send;
+    UniffiCallbackInterfaceHttpTransportMethod1 _Nonnull openStream;
+    UniffiCallbackInterfaceHttpTransportMethod2 _Nonnull cancel;
+} UniffiVTableCallbackInterfaceHttpTransport;
 
 #endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_LOCATION_SOURCE
@@ -835,6 +867,11 @@ void uniffi_forge_ffi_fn_free_ailab(uint64_t handle, RustCallStatus *_Nonnull ou
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_AILAB_NEW
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_AILAB_NEW
 uint64_t uniffi_forge_ffi_fn_constructor_ailab_new(uint64_t model, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_AILAB_LAPTOP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_AILAB_LAPTOP
+uint64_t uniffi_forge_ffi_fn_constructor_ailab_laptop(RustBuffer address, RustBuffer model, RustBuffer context_tokens, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_AILAB_BEGIN_EXTERNAL
@@ -1337,6 +1374,61 @@ void uniffi_forge_ffi_fn_free_devicestatussink(uint64_t handle, RustCallStatus *
 void uniffi_forge_ffi_fn_method_devicestatussink_send(uint64_t ptr, RustBuffer status, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_HTTPSTREAMBODY
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_HTTPSTREAMBODY
+uint64_t uniffi_forge_ffi_fn_clone_httpstreambody(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_HTTPSTREAMBODY
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_HTTPSTREAMBODY
+void uniffi_forge_ffi_fn_free_httpstreambody(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPSTREAMBODY_FAIL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPSTREAMBODY_FAIL
+void uniffi_forge_ffi_fn_method_httpstreambody_fail(uint64_t ptr, RustBuffer error, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPSTREAMBODY_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPSTREAMBODY_FINISH
+void uniffi_forge_ffi_fn_method_httpstreambody_finish(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPSTREAMBODY_RECEIVE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPSTREAMBODY_RECEIVE
+void uniffi_forge_ffi_fn_method_httpstreambody_receive(uint64_t ptr, RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_HTTPTRANSPORT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_HTTPTRANSPORT
+uint64_t uniffi_forge_ffi_fn_clone_httptransport(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_HTTPTRANSPORT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_HTTPTRANSPORT
+void uniffi_forge_ffi_fn_free_httptransport(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_INIT_CALLBACK_VTABLE_HTTPTRANSPORT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_INIT_CALLBACK_VTABLE_HTTPTRANSPORT
+void uniffi_forge_ffi_fn_init_callback_vtable_httptransport(const UniffiVTableCallbackInterfaceHttpTransport* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPTRANSPORT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPTRANSPORT_SEND
+RustBuffer uniffi_forge_ffi_fn_method_httptransport_send(uint64_t ptr, RustBuffer request, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPTRANSPORT_OPEN_STREAM
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPTRANSPORT_OPEN_STREAM
+RustBuffer uniffi_forge_ffi_fn_method_httptransport_open_stream(uint64_t ptr, RustBuffer request, uint64_t body, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPTRANSPORT_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_HTTPTRANSPORT_CANCEL
+void uniffi_forge_ffi_fn_method_httptransport_cancel(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_LOCATIONSINK
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_LOCATIONSINK
 uint64_t uniffi_forge_ffi_fn_clone_locationsink(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1807,6 +1899,16 @@ RustBuffer uniffi_forge_ffi_fn_func_python_lab_graphics_samples(RustCallStatus *
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_LAPTOP_SERVER_BASE_URL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_LAPTOP_SERVER_BASE_URL
+RustBuffer uniffi_forge_ffi_fn_func_laptop_server_base_url(RustBuffer address, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_LAPTOP_SERVER_MODELS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_LAPTOP_SERVER_MODELS
+RustBuffer uniffi_forge_ffi_fn_func_laptop_server_models(RustBuffer address, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_LOGS_AS_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_LOGS_AS_TEXT
 RustBuffer uniffi_forge_ffi_fn_func_logs_as_text(RustBuffer lines, RustCallStatus *_Nonnull out_status
@@ -1862,6 +1964,11 @@ void uniffi_forge_ffi_fn_func_install_native_connectivity(uint64_t monitor, Rust
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_INSTALL_NATIVE_DEVICE_STATUS
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_INSTALL_NATIVE_DEVICE_STATUS
 void uniffi_forge_ffi_fn_func_install_native_device_status(uint64_t provider, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_INSTALL_NATIVE_HTTP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_INSTALL_NATIVE_HTTP
+void uniffi_forge_ffi_fn_func_install_native_http(uint64_t transport, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FUNC_INSTALL_NATIVE_LOCATION
@@ -2327,6 +2434,18 @@ uint16_t uniffi_forge_ffi_checksum_func_python_lab_graphics_samples(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_LAPTOP_SERVER_BASE_URL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_LAPTOP_SERVER_BASE_URL
+uint16_t uniffi_forge_ffi_checksum_func_laptop_server_base_url(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_LAPTOP_SERVER_MODELS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_LAPTOP_SERVER_MODELS
+uint16_t uniffi_forge_ffi_checksum_func_laptop_server_models(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_LOGS_AS_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_LOGS_AS_TEXT
 uint16_t uniffi_forge_ffi_checksum_func_logs_as_text(void
@@ -2390,6 +2509,12 @@ uint16_t uniffi_forge_ffi_checksum_func_install_native_connectivity(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_INSTALL_NATIVE_DEVICE_STATUS
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_INSTALL_NATIVE_DEVICE_STATUS
 uint16_t uniffi_forge_ffi_checksum_func_install_native_device_status(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_INSTALL_NATIVE_HTTP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_FUNC_INSTALL_NATIVE_HTTP
+uint16_t uniffi_forge_ffi_checksum_func_install_native_http(void
     
 );
 #endif
@@ -3053,6 +3178,42 @@ uint16_t uniffi_forge_ffi_checksum_method_devicestatussink_send(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPSTREAMBODY_FAIL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPSTREAMBODY_FAIL
+uint16_t uniffi_forge_ffi_checksum_method_httpstreambody_fail(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPSTREAMBODY_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPSTREAMBODY_FINISH
+uint16_t uniffi_forge_ffi_checksum_method_httpstreambody_finish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPSTREAMBODY_RECEIVE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPSTREAMBODY_RECEIVE
+uint16_t uniffi_forge_ffi_checksum_method_httpstreambody_receive(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPTRANSPORT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPTRANSPORT_SEND
+uint16_t uniffi_forge_ffi_checksum_method_httptransport_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPTRANSPORT_OPEN_STREAM
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPTRANSPORT_OPEN_STREAM
+uint16_t uniffi_forge_ffi_checksum_method_httptransport_open_stream(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPTRANSPORT_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_HTTPTRANSPORT_CANCEL
+uint16_t uniffi_forge_ffi_checksum_method_httptransport_cancel(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_LOCATIONSINK_SEND
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_LOCATIONSINK_SEND
 uint16_t uniffi_forge_ffi_checksum_method_locationsink_send(void
@@ -3404,6 +3565,12 @@ uint16_t uniffi_forge_ffi_checksum_constructor_a2uiplaylist_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_AILAB_NEW
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_AILAB_NEW
 uint16_t uniffi_forge_ffi_checksum_constructor_ailab_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_AILAB_LAPTOP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_AILAB_LAPTOP
+uint16_t uniffi_forge_ffi_checksum_constructor_ailab_laptop(void
     
 );
 #endif

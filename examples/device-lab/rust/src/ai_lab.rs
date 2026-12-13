@@ -45,6 +45,11 @@ pub enum AiExperimentKind {
     StructuredSchema,
     /// A long answer, to watch streaming and try Stop.
     LongAnswer,
+    /// A long prompt (about 1,900 tokens) and a short answer: how fast the
+    /// model reads, which the first-text time is almost all of. Each run
+    /// starts its prompt differently so a model's prompt cache can't skip
+    /// the reading.
+    LongPrompt,
     /// The user's own prompt.
     Custom,
 }
@@ -96,6 +101,11 @@ pub struct AiRun {
     pub answer_tokens: u64,
     /// Estimated tokens per second after the first text.
     pub tokens_per_second: Option<f64>,
+    /// Estimated tokens in the instructions and prompt.
+    pub prompt_tokens: u64,
+    /// Estimated prompt tokens read per second (prompt tokens over the time
+    /// to first text), for prompts long enough to time (500+ tokens).
+    pub prompt_tokens_per_second: Option<f64>,
     /// The app's memory footprint before and after.
     pub memory_before_bytes: Option<u64>,
     pub memory_after_bytes: Option<u64>,
@@ -180,6 +190,16 @@ pub fn ai_lab_experiments() -> Vec<AiExperiment> {
             temperature: 0.5,
         },
         AiExperiment {
+            kind: AiExperimentKind::LongPrompt,
+            title: "Read a Long Prompt".into(),
+            detail: "About 1,900 tokens in, one line out: how fast the model reads (prompt tok/s)."
+                .into(),
+            instructions: "Answer in one short sentence, using only the log.".into(),
+            prompt: long_prompt(),
+            max_tokens: 40,
+            temperature: 0.0,
+        },
+        AiExperiment {
             kind: AiExperimentKind::LongAnswer,
             title: "Long Answer".into(),
             detail: "Watch it stream, then try Stop part-way.".into(),
@@ -196,6 +216,44 @@ const SUMMARY_PASSAGE: &str = "The lighthouse on Gull Rock was built in 1874 aft
     years with her two brothers, trimming the wick every four hours and logging each passing \
     vessel. When the light was automated in 1962, the island was left to the seabirds, and \
     today the tower is open to visitors on summer weekends.";
+
+/// A lighthouse log of 60 days (about 1,900 tokens) and a question about it,
+/// for the Read a Long Prompt experiment. Made from numbers, so every line
+/// differs and nothing repeats that a model could skim.
+fn long_prompt() -> String {
+    const WINDS: [&str; 8] = [
+        "north",
+        "north-east",
+        "east",
+        "south-east",
+        "south",
+        "south-west",
+        "west",
+        "north-west",
+    ];
+    const SKIES: [&str; 5] = [
+        "clear",
+        "overcast",
+        "fog until noon",
+        "rain squalls",
+        "low cloud",
+    ];
+    let mut text = String::from("The keeper's log for Gull Rock, spring 1903:\n");
+    for day in 1..=60u32 {
+        let ships = (day * 7 + 3) % 11;
+        let knots = 4 + (day * 13) % 29;
+        let wind = WINDS[(day as usize * 3) % WINDS.len()];
+        let sky = SKIES[(day as usize * 2) % SKIES.len()];
+        let oil = 18 + (day * 5) % 9;
+        text.push_str(&format!(
+            "Day {day}: wind {wind} at {knots} knots, {sky}; {ships} vessels passed; \
+             the lamp burned {oil} pints of oil and the wick was trimmed {} times.\n",
+            3 + day % 4
+        ));
+    }
+    text.push_str("\nOn which day was the wind strongest, and from which direction did it blow?");
+    text
+}
 
 /// The lab the host opens once. Thread-safe.
 #[derive(uniffi::Object)]
@@ -266,9 +324,24 @@ impl AiLab {
         max_tokens: u32,
         temperature: f64,
     ) -> Result<u64, AiLabError> {
-        let request = ChatRequest::new(&instructions, prompt.trim(), max_tokens.max(1))
+        let asked = if kind == AiExperimentKind::LongPrompt {
+            // A first line that differs every run: a prompt cache (llama.cpp
+            // keeps the last prompt) can't skip the reading this times.
+            format!("Copy {} of the log.\n{}", now_ms(), prompt.trim())
+        } else {
+            prompt.trim().to_string()
+        };
+        let request = ChatRequest::new(&instructions, asked, max_tokens.max(1))
             .temperature(temperature.clamp(0.0, 1.5));
+        let prompt_tokens = request
+            .messages
+            .iter()
+            .map(|m| text::estimate_tokens(&m.content) as u64)
+            .sum();
         let (id, out) = self.begin(kind, prompt)?;
+        if let Some(running) = lock(&self.state).running.as_mut() {
+            running.run.prompt_tokens = prompt_tokens;
+        }
         let model = Arc::clone(&self.model);
         let lab = self.handle();
         let spawned = std::thread::Builder::new()
@@ -405,6 +478,8 @@ impl AiLab {
                 pieces: 0,
                 answer_tokens: 0,
                 tokens_per_second: None,
+                prompt_tokens: 0,
+                prompt_tokens_per_second: None,
                 memory_before_bytes: device.as_ref().and_then(|s| s.memory_footprint_bytes),
                 memory_after_bytes: None,
                 thermal_before: device.as_ref().map(|s| s.thermal_state),
@@ -446,6 +521,8 @@ impl Handle {
         run.answer_tokens = text::estimate_tokens(&run.answer) as u64;
         run.tokens_per_second =
             tokens_per_second(run.answer_tokens, run.first_text_ms, run.total_ms);
+        run.prompt_tokens_per_second =
+            prompt_tokens_per_second(run.prompt_tokens, run.first_text_ms);
         run.memory_after_bytes = device.as_ref().and_then(|s| s.memory_footprint_bytes);
         run.thermal_after = device.as_ref().map(|s| s.thermal_state);
         let stopped = out.is_stopped();
@@ -485,6 +562,13 @@ fn tokens_per_second(tokens: u64, first_text_ms: Option<u64>, total_ms: u64) -> 
     let first = first_text_ms?;
     let streaming_ms = total_ms.checked_sub(first)?;
     (tokens > 1 && streaming_ms >= 50).then(|| tokens as f64 * 1000.0 / streaming_ms as f64)
+}
+
+/// Prompt tokens read per second, for a prompt long enough that the time to
+/// first text is mostly reading it.
+fn prompt_tokens_per_second(tokens: u64, first_text_ms: Option<u64>) -> Option<f64> {
+    let first = first_text_ms?;
+    (tokens >= 500).then(|| tokens as f64 * 1000.0 / first.max(1) as f64)
 }
 
 /// The run's answer as it arrives, with its stop switch and the time of the
@@ -723,6 +807,38 @@ mod tests {
         assert_eq!(tokens_per_second(100, None, 1500), None);
         assert_eq!(tokens_per_second(1, Some(10), 1500), None);
         assert_eq!(tokens_per_second(100, Some(1490), 1500), None);
+    }
+
+    #[test]
+    fn prompt_speed_needs_a_long_prompt() {
+        assert_eq!(prompt_tokens_per_second(2000, Some(4000)), Some(500.0));
+        assert_eq!(prompt_tokens_per_second(2000, None), None);
+        assert_eq!(prompt_tokens_per_second(100, Some(400)), None);
+    }
+
+    #[test]
+    fn the_long_prompt_is_long_and_timed() {
+        let long = ai_lab_experiments()
+            .into_iter()
+            .find(|e| e.kind == AiExperimentKind::LongPrompt)
+            .unwrap();
+        let tokens = text::estimate_tokens(&long.prompt);
+        assert!((1500..2500).contains(&tokens), "{tokens} tokens");
+        let lab = lab(ScriptedModel::new(["Day 23, from the west."]));
+        lab.run(
+            long.kind,
+            long.instructions,
+            long.prompt,
+            long.max_tokens,
+            long.temperature,
+        )
+        .unwrap();
+        let run = wait_for_end(&lab);
+        assert_eq!(run.state, AiRunState::Finished);
+        assert!(run.prompt_tokens >= tokens as u64, "{}", run.prompt_tokens);
+        assert!(run.prompt_tokens_per_second.is_some());
+        // The record keeps the prompt as asked, without the per-run first line.
+        assert!(run.prompt.starts_with("The keeper's log"));
     }
 
     #[test]

@@ -26,6 +26,7 @@ pub struct OpenAiServer {
     model: Option<String>,
     api_key: Option<String>,
     context_tokens: u32,
+    thinking: Option<bool>,
 }
 
 impl OpenAiServer {
@@ -38,6 +39,7 @@ impl OpenAiServer {
             model: None,
             api_key: None,
             context_tokens: 8192,
+            thinking: None,
         }
     }
 
@@ -57,6 +59,17 @@ impl OpenAiServer {
     /// don't say; 8192 unless set).
     pub fn context_tokens(mut self, tokens: u32) -> Self {
         self.context_tokens = tokens;
+        self
+    }
+
+    /// Turns a reasoning model's thinking on or off, for servers that read
+    /// `chat_template_kwargs.enable_thinking` (llama.cpp's `llama-server`,
+    /// vLLM, the 1060 lab's Bonsai server). Qwen3-style models think first
+    /// unless told not to, and the thinking is not part of the answer, so a
+    /// short answer limit can be used up before any answer text. Unset, the
+    /// server's default applies.
+    pub fn thinking(mut self, on: bool) -> Self {
+        self.thinking = Some(on);
         self
     }
 
@@ -170,7 +183,10 @@ impl LanguageModel for OpenAiServer {
     }
 
     fn generate(&self, request: ChatRequest, out: Arc<dyn TextOut>) -> Result<(), AiError> {
-        let body = request_body(&request, self.model.as_deref(), true);
+        let mut body = request_body(&request, self.model.as_deref(), true);
+        if let Some(on) = self.thinking {
+            body["chat_template_kwargs"] = json!({ "enable_thinking": on });
+        }
         let http = self
             .authorised(Request::post(
                 format!("{}/chat/completions", self.base_url),
@@ -335,6 +351,29 @@ mod tests {
         assert_eq!(out.pieces(), 3);
         let sent: Value = serde_json::from_slice(&client.received()[0].body).unwrap();
         assert_eq!(sent["model"], "tiny");
+    }
+
+    #[test]
+    fn thinking_is_switched_only_when_asked() {
+        let client = Arc::new(StaticClient::new().route(
+            Method::Post,
+            "http://ai.test/v1/chat/completions",
+            Ok(Response::new(200, sse(&["Hi"]))),
+        ));
+        OpenAiServer::new(client.clone(), "http://ai.test/v1")
+            .generate(ChatRequest::new("", "Hi", 20), Arc::new(Collect::new()))
+            .unwrap();
+        OpenAiServer::new(client.clone(), "http://ai.test/v1")
+            .thinking(false)
+            .generate(ChatRequest::new("", "Hi", 20), Arc::new(Collect::new()))
+            .unwrap();
+        let sent: Vec<Value> = client
+            .received()
+            .iter()
+            .map(|r| serde_json::from_slice(&r.body).unwrap())
+            .collect();
+        assert!(sent[0].get("chat_template_kwargs").is_none());
+        assert_eq!(sent[1]["chat_template_kwargs"]["enable_thinking"], false);
     }
 
     #[test]
