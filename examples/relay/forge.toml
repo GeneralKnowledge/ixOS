@@ -43,6 +43,10 @@ url_schemes = ["forgechat"]
 # Messaging catches up every room and announces what arrived when iOS
 # gives the app time (rust/src/chat, BACKGROUND_REFRESH).
 background_tasks = ["org.forgemobile.chat.refresh"]
+# The companion's listening session (Assistant > Companion) keeps going
+# with the phone locked while the person has it on: the microphone
+# indicator shows, and Stop ends it (docs/entity-runtime.md, section 6).
+background_modes = ["audio"]
 # Relay advertises and finds devices with Bonjour; iOS refuses other types.
 # _udp: senders of word codes (iroh, Relay M1).
 bonjour_services = ["_forgerelay._udp"]
@@ -52,7 +56,8 @@ bonjour_services = ["_forgerelay._udp"]
 # camera = "Scan barcodes to add items."
 local_network = "Relay finds your paired devices on this network and sends them notes and files directly, encrypted, and connects to your chat server."
 camera = "Scan the QR code of a code someone sends you."
-microphone = "Relay records a voice message while you tap the microphone button."
+microphone = "Relay records a voice message while you tap the microphone button, and the companion listens while you have its session on."
+speech_recognition = "The companion turns what is said into text so it can follow the conversation, on this iPhone when it can."
 face_id = "Relay uses Face ID to unlock when you turn on the app lock in Settings."
 # location_when_in_use = "Show places near you."
 

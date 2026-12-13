@@ -308,6 +308,7 @@ impl CompanionCore {
     pub fn set_name(&self, name: String) {
         let name = name.trim();
         if !name.is_empty() {
+            // cut: a name is a word or two; a longer paste is clipped, not refused.
             self.state().name = name.chars().take(40).collect();
         }
     }
@@ -355,6 +356,46 @@ impl CompanionCore {
             addressed,
         }));
         self.apply(&mut state, actions, now_ms);
+    }
+
+    /// What speech recognition hears so far, while it is still coming in.
+    /// During the companion's turn, words that aren't an echo of its own
+    /// voice count as someone speaking over it: the turn is interrupted
+    /// (as [`Self::speech_started`]). Returns whether it was.
+    pub fn hearing(&self, partial: String, now_ms: i64) -> bool {
+        let barge_in = {
+            let state = self.state();
+            let Some(turn) = state.open.then_some(()).and(state.turn.as_ref()) else {
+                return false;
+            };
+            let own = format!(
+                "{} {} {}",
+                turn.said,
+                state.speech.iter().cloned().collect::<Vec<_>>().join(" "),
+                turn.out.as_ref().map(|out| out.text()).unwrap_or_default()
+            );
+            is_barge_in(&partial, &own)
+        };
+        if barge_in {
+            self.speech_started(now_ms);
+        }
+        barge_in
+    }
+
+    /// Whether a stretch of speech is over: `silence_ms` since recognition
+    /// last changed it.
+    pub fn utterance_finished(&self, text: String, silence_ms: i64) -> bool {
+        let text = text.trim();
+        if text.is_empty() {
+            return false;
+        }
+        let ends = text.ends_with(['?', '.', '!']);
+        silence_ms
+            >= if ends {
+                SENTENCE_PAUSE_MS
+            } else {
+                OPEN_PAUSE_MS
+            }
     }
 
     /// Voice activity: someone started speaking (barge-in).
@@ -670,6 +711,30 @@ fn run(engine: Arc<dyn AiModel>, request: AiRequest, out: Arc<RunOut>, name: &st
     }
 }
 
+/// Silence that ends a stretch of speech ending a sentence, and one that
+/// doesn't (people pause mid-thought).
+const SENTENCE_PAUSE_MS: i64 = 900;
+const OPEN_PAUSE_MS: i64 = 1_400;
+
+/// Whether `heard` (during the companion's own turn) is someone else
+/// talking rather than its voice coming back through the microphone: at
+/// least two words, most of them not in what it is saying.
+fn is_barge_in(heard: &str, own: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric() && c != '\'')
+            .filter(|w| !w.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let heard = words(heard);
+    if heard.len() < 2 {
+        return false;
+    }
+    let own: std::collections::HashSet<String> = words(own).into_iter().collect();
+    let foreign = heard.iter().filter(|w| !own.contains(*w)).count();
+    foreign * 2 > heard.len()
+}
+
 /// Whether `text` names `name` as a word.
 fn mentions(text: &str, name: &str) -> bool {
     let name = name.to_lowercase();
@@ -727,6 +792,7 @@ fn parse_observer(text: &str) -> (Option<String>, Option<(f32, String)>) {
         if let Some(rest) = line.strip_prefix("SUMMARY:") {
             let rest = rest.trim();
             if !rest.is_empty() {
+                // cut: the model's summary, not the person's words; the screen shows a paragraph.
                 summary = Some(rest.chars().take(800).collect());
             }
         } else if let Some(rest) = line.strip_prefix("REMARK:") {
@@ -738,6 +804,7 @@ fn parse_observer(text: &str) -> (Option<String>, Option<(f32, String)>) {
             if let Ok(score) = score.parse::<f32>() {
                 let sentence = sentence.trim();
                 if (0.0..=1.0).contains(&score) && !sentence.is_empty() {
+                    // cut: a remark is one spoken sentence; a runaway one is clipped.
                     remark = Some((score, sentence.chars().take(300).collect()));
                 }
             }
@@ -917,6 +984,40 @@ mod tests {
         // The model sees its sink refuse and stops well before its 240 words.
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(model.after_stop.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn its_own_echo_is_not_an_interruption_but_new_words_are() {
+        let words = "one two three four five six seven eight nine ten. ".repeat(20);
+        let model = Words::new("slow", &words, 5);
+        let core = companion(Arc::clone(&model));
+        core.start(CompanionMode::HangingOut);
+        core.heard(
+            "Companion, count for me".into(),
+            "speaker 1".into(),
+            0.6,
+            false,
+            1_000,
+        );
+        std::thread::sleep(Duration::from_millis(60));
+        core.take_speech();
+        assert!(!core.hearing("one two three".into(), 1_100));
+        assert!(!core.hearing("wait".into(), 1_150));
+        assert!(core.snapshot().turn_active);
+        assert!(core.hearing("hang on stop there".into(), 1_200));
+        assert!(!core.snapshot().turn_active);
+        assert!(core.take_speech().stop);
+        // No turn: nothing to interrupt.
+        assert!(!core.hearing("hang on stop there".into(), 1_300));
+    }
+
+    #[test]
+    fn a_pause_ends_a_stretch_of_speech() {
+        let core = companion(Words::new("w", "hi", 0));
+        assert!(!core.utterance_finished("".into(), 5_000));
+        assert!(!core.utterance_finished("so I was thinking".into(), 1_000));
+        assert!(core.utterance_finished("so I was thinking".into(), 1_500));
+        assert!(core.utterance_finished("is that right?".into(), 950));
     }
 
     #[test]

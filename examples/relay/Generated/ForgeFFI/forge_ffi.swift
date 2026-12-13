@@ -1038,6 +1038,11 @@ public protocol AssistantCoreProtocol: AnyObject, Sendable {
     
     func engines()  -> [EngineOption]
     
+    /**
+     * The laptop address in use (saved across launches), for the field.
+     */
+    func laptopAddress()  -> String?
+    
     func removeLaptop() 
     
     func selectEngine(id: String) throws 
@@ -1280,6 +1285,18 @@ open func engines() -> [EngineOption]  {
     return try!  FfiConverterSequenceTypeEngineOption.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_relay_core_fn_method_assistantcore_engines(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The laptop address in use (saved across launches), for the field.
+     */
+open func laptopAddress() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_assistantcore_laptop_address(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -4053,6 +4070,14 @@ public protocol CompanionCoreProtocol: AnyObject, Sendable {
      */
     func heard(text: String, speaker: String, confidence: Float, addressed: Bool, nowMs: Int64) 
     
+    /**
+     * What speech recognition hears so far, while it is still coming in.
+     * During the companion's turn, words that aren't an echo of its own
+     * voice count as someone speaking over it: the turn is interrupted
+     * (as [`Self::speech_started`]). Returns whether it was.
+     */
+    func hearing(partial: String, nowMs: Int64)  -> Bool
+    
     func setMode(mode: CompanionMode) 
     
     /**
@@ -4087,6 +4112,12 @@ public protocol CompanionCoreProtocol: AnyObject, Sendable {
      * About four times a second while the session is open.
      */
     func tick(nowMs: Int64) 
+    
+    /**
+     * Whether a stretch of speech is over: `silence_ms` since recognition
+     * last changed it.
+     */
+    func utteranceFinished(text: String, silenceMs: Int64)  -> Bool
     
     func closeWorkspace(workspace: String) 
     
@@ -4201,6 +4232,23 @@ open func heard(text: String, speaker: String, confidence: Float, addressed: Boo
 }
 }
     
+    /**
+     * What speech recognition hears so far, while it is still coming in.
+     * During the companion's turn, words that aren't an echo of its own
+     * voice count as someone speaking over it: the turn is interrupted
+     * (as [`Self::speech_started`]). Returns whether it was.
+     */
+open func hearing(partial: String, nowMs: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_hearing(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(partial),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
 open func setMode(mode: CompanionMode)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_relay_core_fn_method_companioncore_set_mode(
@@ -4290,6 +4338,21 @@ open func tick(nowMs: Int64)  {try! rustCall() {
         FfiConverterInt64.lower(nowMs),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Whether a stretch of speech is over: `silence_ms` since recognition
+     * last changed it.
+     */
+open func utteranceFinished(text: String, silenceMs: Int64) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_utterance_finished(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(text),
+        FfiConverterInt64.lower(silenceMs),uniffiCallStatus
+    )
+})
 }
     
 open func closeWorkspace(workspace: String)  {try! rustCall() {
@@ -17589,6 +17652,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_relay_core_checksum_method_assistantcore_engines() != 18196) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_relay_core_checksum_method_assistantcore_laptop_address() != 38661) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_relay_core_checksum_method_assistantcore_remove_laptop() != 51067) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17625,6 +17691,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_relay_core_checksum_method_companioncore_heard() != 35491) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_relay_core_checksum_method_companioncore_hearing() != 33979) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_relay_core_checksum_method_companioncore_set_mode() != 28122) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -17647,6 +17716,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_core_checksum_method_companioncore_tick() != 60535) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_utterance_finished() != 46684) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_core_checksum_method_companioncore_close_workspace() != 56829) {

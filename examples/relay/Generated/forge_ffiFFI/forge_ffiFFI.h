@@ -1167,6 +1167,11 @@ RustBuffer uniffi_relay_core_fn_method_assistantcore_engine_paused(uint64_t ptr,
 RustBuffer uniffi_relay_core_fn_method_assistantcore_engines(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_ASSISTANTCORE_LAPTOP_ADDRESS
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_ASSISTANTCORE_LAPTOP_ADDRESS
+RustBuffer uniffi_relay_core_fn_method_assistantcore_laptop_address(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_ASSISTANTCORE_REMOVE_LAPTOP
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_ASSISTANTCORE_REMOVE_LAPTOP
 void uniffi_relay_core_fn_method_assistantcore_remove_laptop(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1247,6 +1252,11 @@ void uniffi_relay_core_fn_method_companioncore_end(uint64_t ptr, RustCallStatus 
 void uniffi_relay_core_fn_method_companioncore_heard(uint64_t ptr, RustBuffer text, RustBuffer speaker, float confidence, int8_t addressed, int64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_COMPANIONCORE_HEARING
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_COMPANIONCORE_HEARING
+int8_t uniffi_relay_core_fn_method_companioncore_hearing(uint64_t ptr, RustBuffer partial, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_COMPANIONCORE_SET_MODE
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_COMPANIONCORE_SET_MODE
 void uniffi_relay_core_fn_method_companioncore_set_mode(uint64_t ptr, RustBuffer mode, RustCallStatus *_Nonnull out_status
@@ -1285,6 +1295,11 @@ RustBuffer uniffi_relay_core_fn_method_companioncore_take_speech(uint64_t ptr, R
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_COMPANIONCORE_TICK
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_COMPANIONCORE_TICK
 void uniffi_relay_core_fn_method_companioncore_tick(uint64_t ptr, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_COMPANIONCORE_UTTERANCE_FINISHED
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_COMPANIONCORE_UTTERANCE_FINISHED
+int8_t uniffi_relay_core_fn_method_companioncore_utterance_finished(uint64_t ptr, RustBuffer text, int64_t silence_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_FN_METHOD_COMPANIONCORE_CLOSE_WORKSPACE
@@ -2921,6 +2936,12 @@ uint16_t uniffi_relay_core_checksum_method_assistantcore_engines(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_ASSISTANTCORE_LAPTOP_ADDRESS
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_ASSISTANTCORE_LAPTOP_ADDRESS
+uint16_t uniffi_relay_core_checksum_method_assistantcore_laptop_address(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_ASSISTANTCORE_REMOVE_LAPTOP
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_ASSISTANTCORE_REMOVE_LAPTOP
 uint16_t uniffi_relay_core_checksum_method_assistantcore_remove_laptop(void
@@ -2993,6 +3014,12 @@ uint16_t uniffi_relay_core_checksum_method_companioncore_heard(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_COMPANIONCORE_HEARING
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_COMPANIONCORE_HEARING
+uint16_t uniffi_relay_core_checksum_method_companioncore_hearing(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_COMPANIONCORE_SET_MODE
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_COMPANIONCORE_SET_MODE
 uint16_t uniffi_relay_core_checksum_method_companioncore_set_mode(void
@@ -3038,6 +3065,12 @@ uint16_t uniffi_relay_core_checksum_method_companioncore_take_speech(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_COMPANIONCORE_TICK
 #define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_COMPANIONCORE_TICK
 uint16_t uniffi_relay_core_checksum_method_companioncore_tick(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_COMPANIONCORE_UTTERANCE_FINISHED
+#define UNIFFI_FFIDEF_UNIFFI_RELAY_CORE_CHECKSUM_METHOD_COMPANIONCORE_UTTERANCE_FINISHED
+uint16_t uniffi_relay_core_checksum_method_companioncore_utterance_finished(void
     
 );
 #endif

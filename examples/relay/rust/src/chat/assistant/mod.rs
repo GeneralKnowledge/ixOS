@@ -361,7 +361,9 @@ impl AssistantCore {
     /// Opens (or creates) `assistant.db` at `path`. Answers left
     /// `Streaming` by the last run become `Interrupted`.
     pub fn open(path: &Path) -> Result<Arc<Self>, AssistantError> {
-        Ok(Self::with_store(Store::open(path)?))
+        let core = Self::with_store(Store::open(path)?);
+        core.restore_laptop();
+        Ok(core)
     }
 
     #[cfg(test)]

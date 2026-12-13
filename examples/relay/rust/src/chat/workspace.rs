@@ -166,8 +166,15 @@ impl CompanionCore {
                 },
                 Some(Forward::Run(checked)),
             ) => {
+                // What the native confirmation says: the tool's purpose and
+                // its checked arguments, never words the page chose.
+                let what = json!({
+                    "tool": checked.contract.name,
+                    "purpose": checked.contract.purpose,
+                    "args": checked.call.args,
+                });
                 spaces.pending.insert(format!("{workspace}/{id}"), checked);
-                json!({"status": "needs_person", "id": id}).to_string()
+                json!({"status": "needs_person", "id": id, "what": what}).to_string()
             }
             (PageReply::Accepted { id, .. }, Some(Forward::Run(checked))) => {
                 drop(spaces);

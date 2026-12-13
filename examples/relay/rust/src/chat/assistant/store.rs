@@ -11,7 +11,8 @@ use super::{
     AssistantError, AssistantMessage, AssistantMessageState, AssistantRole, AssistantStats,
 };
 
-const MIGRATIONS: &[&str] = &["CREATE TABLE conversations (
+const MIGRATIONS: &[&str] = &[
+    "CREATE TABLE conversations (
          id TEXT PRIMARY KEY,
          character_id TEXT NOT NULL,
          created_at INTEGER NOT NULL,
@@ -31,7 +32,10 @@ const MIGRATIONS: &[&str] = &["CREATE TABLE conversations (
          duration_ms INTEGER,
          pieces INTEGER
      );
-     CREATE INDEX messages_by_conversation ON messages(conversation_id, seq);"];
+     CREATE INDEX messages_by_conversation ON messages(conversation_id, seq);",
+    // The engine picker's choices: the laptop's address and the pick.
+    "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+];
 
 pub(crate) struct Store {
     db: Database,
@@ -72,6 +76,30 @@ impl Store {
         Self {
             db: Database::in_memory(MIGRATIONS).expect("in-memory database"),
         }
+    }
+
+    pub fn setting(&self, key: &str) -> Result<Option<String>, AssistantError> {
+        Ok(self
+            .db
+            .connection()
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    /// Saves `value` under `key`, or forgets the key when `value` is `None`.
+    pub fn set_setting(&self, key: &str, value: Option<&str>) -> Result<(), AssistantError> {
+        let connection = self.db.connection();
+        match value {
+            Some(value) => connection.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )?,
+            None => connection.execute("DELETE FROM settings WHERE key = ?1", [key])?,
+        };
+        Ok(())
     }
 
     pub fn insert_conversation(&self, row: &ConversationRow) -> Result<(), AssistantError> {

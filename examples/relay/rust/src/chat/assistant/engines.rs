@@ -30,6 +30,9 @@ pub enum EngineLocation {
     Laptop,
 }
 
+const LAPTOP_SETTING: &str = "laptop_address";
+const PICK_SETTING: &str = "engine_pick";
+
 /// One engine as the picker shows it.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct EngineOption {
@@ -175,6 +178,7 @@ impl AssistantCore {
     /// `http(s)://…` address, with or without `/v1`.
     pub fn use_laptop(&self, address: String) -> Result<(), AssistantError> {
         let base = laptop_base_url(&address)?;
+        self.save_setting(LAPTOP_SETTING, Some(address.trim()));
         let server = OpenAiServer::new(crate::chat::http_client(), base).context_tokens(16_384);
         self.add_entry(EngineEntry {
             model: Arc::new(ServerEngine { server }),
@@ -185,6 +189,7 @@ impl AssistantCore {
     }
 
     pub fn remove_laptop(&self) {
+        self.save_setting(LAPTOP_SETTING, None);
         let mut engines = self.inner.engines();
         engines
             .entries
@@ -194,6 +199,11 @@ impl AssistantCore {
         }
         drop(engines);
         self.inner.refresh_engine();
+    }
+
+    /// The laptop address in use (saved across launches), for the field.
+    pub fn laptop_address(&self) -> Option<String> {
+        self.setting(LAPTOP_SETTING)
     }
 
     pub fn engines(&self) -> Vec<EngineOption> {
@@ -207,8 +217,9 @@ impl AssistantCore {
                 what: format!("engine {id}"),
             });
         }
-        engines.selected = Some(id);
+        engines.selected = Some(id.clone());
         drop(engines);
+        self.save_setting(PICK_SETTING, Some(&id));
         self.inner.refresh_engine();
         Ok(())
     }
@@ -243,12 +254,35 @@ impl AssistantCore {
 }
 
 impl AssistantCore {
+    /// Re-adds the laptop saved by an earlier run (at open).
+    pub(crate) fn restore_laptop(&self) {
+        if let Some(address) = self.setting(LAPTOP_SETTING) {
+            if let Err(err) = self.use_laptop(address) {
+                forge_runtime::logging::warn!(target: "assistant", "saved laptop address refused: {err}");
+            }
+        }
+    }
+
+    /// The laptop's saved address, for the settings field.
+    pub(crate) fn setting(&self, key: &str) -> Option<String> {
+        self.inner.store().setting(key).ok().flatten()
+    }
+
+    fn save_setting(&self, key: &str, value: Option<&str>) {
+        if let Err(err) = self.inner.store().set_setting(key, value) {
+            forge_runtime::logging::warn!(target: "assistant", "engine setting not saved: {err}");
+        }
+    }
+
     fn add_entry(&self, entry: EngineEntry) {
         let id = entry.model.describe().id;
         let mut engines = self.inner.engines();
         engines.entries.retain(|e| e.model.describe().id != id);
         engines.entries.push(entry);
-        if engines.selected.is_none() {
+        // The person's saved pick wins once its engine is back; until
+        // then, the first engine added.
+        let saved = self.setting(PICK_SETTING);
+        if engines.selected.is_none() || saved.as_deref() == Some(id.as_str()) {
             engines.selected = Some(id);
         }
         drop(engines);
@@ -332,5 +366,25 @@ mod tests {
         assert!(laptop_base_url("").is_err());
         assert!(laptop_base_url("ftp://x").is_err());
         assert!(laptop_base_url("a b").is_err());
+    }
+
+    #[test]
+    fn laptop_and_pick_survive_a_relaunch() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("assistant.db");
+        {
+            let core = AssistantCore::open(&path).unwrap();
+            core.use_laptop("100.1.2.3:8642".into()).unwrap();
+            core.select_engine(LAPTOP_ENGINE_ID.into()).unwrap();
+            core.shutdown();
+        }
+        let core = AssistantCore::open(&path).unwrap();
+        assert_eq!(core.laptop_address().as_deref(), Some("100.1.2.3:8642"));
+        let options = core.engines();
+        assert_eq!(options.len(), 1);
+        assert!(options[0].selected);
+        core.remove_laptop();
+        assert_eq!(core.laptop_address(), None);
+        assert!(core.engines().is_empty());
     }
 }

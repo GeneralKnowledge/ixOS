@@ -73,6 +73,17 @@ struct LlamaModelFile: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Where `LlamaRuntime` writes an answer: ForgeFFI's `TextSink` (AI Lab,
+/// Talk, Bonsai Harness) and RelayFFI's (Relay's assistant and companion)
+/// are separate types with the same two calls.
+protocol LlamaSink: AnyObject {
+    /// Takes the next piece; false means stop.
+    func push(text: String) -> Bool
+    func isStopped() -> Bool
+}
+
+extension TextSink: LlamaSink {}
+
 /// AI Lab's model interface over one GGUF file. Rust calls `generate` from
 /// its own thread, one request at a time; the weights load on the first
 /// answer and stay loaded (one model at a time, see `LlamaRuntime`).
@@ -106,19 +117,26 @@ final class LlamaCppModel: AiModel, @unchecked Sendable {
     /// turned off the way Qwen's own template does it, as the 1060 lab ran
     /// it ("greedy, thinking off").
     static func chatML(_ messages: [AiMessage]) -> String {
+        chatML(
+            turns: messages.map { message in
+                switch message.role {
+                case .system: (role: "system", content: message.content)
+                case .user: (role: "user", content: message.content)
+                case .assistant: (role: "assistant", content: message.content)
+                }
+            })
+    }
+
+    /// The same, from (role, text) pairs: Relay's assistant has its own
+    /// copy of the message types (RelayBonsai.swift).
+    static func chatML(turns: [(role: String, content: String)]) -> String {
         var text = ""
-        for message in messages where !message.content.isEmpty {
-            let role: String
-            switch message.role {
-            case .system: role = "system"
-            case .user: role = "user"
-            case .assistant: role = "assistant"
-            }
+        for (role, content) in turns where !content.isEmpty {
             // Earlier answers keep the empty thinking block the answer was
             // written after, so each prompt continues the one before it and
             // llama.cpp's saved state can be reused (LlamaRuntime).
-            let thinking = message.role == .assistant ? Self.noThinking : ""
-            text += "<|im_start|>\(role)\n\(thinking)\(message.content)<|im_end|>\n"
+            let thinking = role == "assistant" ? Self.noThinking : ""
+            text += "<|im_start|>\(role)\n\(thinking)\(content)<|im_end|>\n"
         }
         return text + "<|im_start|>assistant\n" + noThinking
     }
@@ -183,7 +201,7 @@ final class LlamaRuntime: @unchecked Sendable {
     /// With a `grammar` (GBNF), the answer is greedy and follows it.
     func generate(
         path: String, prompt: String, maxTokens: Int, temperature: Float, grammar: String?,
-        sink: TextSink
+        sink: any LlamaSink
     ) throws {
         lock.lock()
         defer { lock.unlock() }
