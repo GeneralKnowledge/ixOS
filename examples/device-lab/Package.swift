@@ -15,6 +15,9 @@ let macosLibSearch = "\(packageDir)/build/macos-host/lib"
 // imported module's extension members in every file of a target, even files
 // that don't import it, and calls to them are ambiguous (friction log F19).
 // With it, a file sees only the members of the modules it imports.
+// Our own llama.cpp build (scripts/build-llama-ios.sh) instead of the release.
+let useLocalLlama = ProcessInfo.processInfo.environment["FORGE_LLAMA_LOCAL"] == "1"
+
 let hostSettings: [SwiftSetting] = [.enableUpcomingFeature("MemberImportVisibility")]
 
 let package = Package(
@@ -60,11 +63,17 @@ let package = Package(
         // llama.cpp's prebuilt framework (Metal kernels embedded, nothing to
         // compile on Linux), for running GGUF models such as Ternary-Bonsai
         // Q2_0 in AI Lab. Release b12596; checksum is the zip's SHA-256.
-        .binaryTarget(
-            name: "llama",
-            url: "https://github.com/ggml-org/llama.cpp/releases/download/b12596/llama-b12596-xcframework.zip",
-            checksum: "39c2453f1fe1e46c0fc289a3fe41ffb2ad3cb50c1b8c3adfde06e97e0bf8fbd6"
-        ),
+        //
+        // FORGE_LLAMA_LOCAL=1 uses our own build instead
+        // (scripts/build-llama-ios.sh, iPhone slice only), the way to change
+        // llama.cpp's Metal kernels (docs/metal-kernels-plan.md).
+        useLocalLlama
+            ? .binaryTarget(name: "llama", path: "Generated/llama/llama.xcframework")
+            : .binaryTarget(
+                name: "llama",
+                url: "https://github.com/ggml-org/llama.cpp/releases/download/b12596/llama-b12596-xcframework.zip",
+                checksum: "39c2453f1fe1e46c0fc289a3fe41ffb2ad3cb50c1b8c3adfde06e97e0bf8fbd6"
+            ),
         // CPython for Python Lab: the official iOS build from python.org,
         // device slice only, laid out by scripts/prepare-python.sh (forge
         // runs it before every iOS build: [ios] prepare in forge.toml). xtool

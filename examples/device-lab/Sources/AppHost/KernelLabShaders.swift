@@ -15,6 +15,9 @@
 /// - Ternary planes: the same 28 bytes split so neighbouring lanes read
 ///   neighbouring blocks: A = 16 bytes, B = 8 bytes, C = 2 bytes + scale.
 ///
+/// - PrismML's own PTQ1_0 kernels (their fork of llama.cpp), on the AoS
+///   blocks, which are exactly their `block_ptq1_0`.
+///
 /// Trit order inside a block: byte j < 16 holds elements s*16 + j, byte
 /// 16 + j (j < 8) holds 80 + s*8 + j, byte 24 + k holds 120 + 2s + k, for
 /// s = 0..4 (0..3 in the last two bytes). A byte b decodes as
@@ -374,5 +377,235 @@ template [[host_name("kt_aos_c2")]] kernel kt_t kt<2, 4, 2>;
 template [[host_name("kt_aos_c3")]] kernel kt_t kt<2, 4, 3>;
 template [[host_name("kt_aos_c5")]] kernel kt_t kt<2, 4, 5>;
 template [[host_name("kt_raw_c1")]] kernel kt_t kt<3, 4, 1>;
+// ---------------------------------------------------------------- PrismML's PTQ1_0 kernels
+// From PrismML-Eng/llama.cpp (MIT, ggml-metal/kernels/mul_mv.metal at cefef7c):
+// kernel_mul_mv_ptq1_0_f32_sn (their 1-column default on Apple GPUs) and
+// kernel_mul_mv_ptq1_0_multicol, with ggml's kargs swapped for KArgs, the
+// trit table built in place (same values as their ptq1_0_lut), and rows past
+// the end clamped. Their block is the AoS layout above, byte for byte.
+
+template<int nr0>
+kernel void kp_sn(constant KArgs & a [[buffer(0)]],
+                  device const char * src0 [[buffer(1)]],
+                  device const float * x [[buffer(4)]],
+                  device float * dst [[buffer(5)]],
+                  threadgroup char * shmem [[threadgroup(0)]],
+                  uint tg [[threadgroup_position_in_grid]],
+                  ushort tiitg [[thread_index_in_threadgroup]],
+                  ushort tiisg [[thread_index_in_simdgroup]],
+                  ushort sgitg [[simdgroup_index_in_threadgroup]],
+                  ushort nsg [[simdgroups_per_threadgroup]]) {
+    threadgroup ushort * lut  = (threadgroup ushort *) shmem;
+    threadgroup float  * sums = (threadgroup float  *) (shmem + 256*sizeof(ushort));
+
+    for (short i = tiitg; i < 256; i += 32*nsg) {
+        uint v = (uint) i, packed = 0;
+        for (uint s = 0; s < 5u; s++) { v *= 3u; packed |= (v >> 8) << (2u * s); v &= 255u; }
+        lut[i] = (ushort) packed;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    const int nb        = a.nb;
+    const int first_row = tg*nr0;
+    const uint rowb = a.nb * 28u;
+    device const char * base = src0 + (ulong) first_row*rowb;
+    const int nrow_valid = (int) a.rows - first_row;
+
+    device const float * y = x;
+
+    const short ix = tiisg/8;
+    const short it = tiisg%8;
+
+    const short  nq = it >> 1;
+    const ushort mq = (ushort) (3u << (2*nq));
+    const float  sq = (float) (1u << (24 - 2*nq));
+
+    float c[16];
+    float sumf[nr0] = { 0.f };
+
+    for (int ib = ix + 4*sgitg; ib < nb; ib += 4*nsg) {
+        device const float * yb = y + ib*128;
+        float sumy = 0.f;
+
+        FOR_UNROLL (short n = 0; n < 5; n++) {
+            const float s  = (float) (1u << (24 - 2*n));
+            const float v0 = yb[n*16 + 2*it + 0];
+            const float v1 = yb[n*16 + 2*it + 1];
+            const float v2 = yb[80 + n*8 + it];
+            sumy += (v0 + v1) + v2;
+            c[2*n + 0] = v0*s;
+            c[2*n + 1] = v1*s;
+            c[10 + n]  = v2*s;
+        }
+        {
+            const float v = yb[120 + it];
+            sumy += v;
+            c[15] = v*sq;
+        }
+
+        const uint ob = (uint) ib*28u;
+        FOR_UNROLL (short row = 0; row < nr0; row++) {
+            device const char * pb = base + ((uint) min((int) row, nrow_valid - 1)*rowb + ob);
+
+            const ushort b01 = *((device const ushort *) (pb + 2*it));
+            const ushort b2p = *((device const ushort *) (pb + 16 + 2*(it >> 1)));
+            const uint   qx  = *((device const uint   *) (pb + 24));
+            const uint   w01 = (uint) lut[b01 & 0xFF] | ((uint) lut[b01 >> 8] << 16);
+            const ushort w2  = lut[(b2p >> (8*(it & 1))) & 0xFF];
+            const ushort wq  = lut[(qx >> (8*(it & 1))) & 0xFF] & mq;
+
+            float acc = 0.f;
+            FOR_UNROLL (short n = 0; n < 5; n++) {
+                const half2 h01 = as_type<half2>(w01 & (0x00030003u << (2*n)));
+                const half  h2  = as_type<half>((ushort) (w2 & (3u << (2*n))));
+                acc = fma((float) h01[0], c[2*n + 0], acc);
+                acc = fma((float) h01[1], c[2*n + 1], acc);
+                acc = fma((float) h2,     c[10 + n],  acc);
+            }
+            acc = fma((float) as_type<half>(wq), c[15], acc);
+
+            sumf[row] += (float) as_type<half>((ushort) (qx >> 16)) * (acc - sumy);
+        }
+    }
+
+    FOR_UNROLL (short row = 0; row < nr0; row++) {
+        const float t = simd_sum(sumf[row]);
+        if (tiisg == 0) {
+            sums[sgitg*nr0 + row] = t;
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    if (sgitg == 0 && tiisg < nr0 && (uint) (first_row + tiisg) < a.rows) {
+        float t = 0.f;
+        for (short s = 0; s < nsg; s++) {
+            t += sums[s*nr0 + tiisg];
+        }
+        dst[first_row + tiisg] = t;
+    }
+}
+
+typedef struct {
+    uchar qs[24];
+    uchar qh[2];
+    half d;
+} block_ptq1_0;
+
+template<int nr1>
+inline void ptq1_0_dot_multicol(device const block_ptq1_0 * qb,
+        thread const float (&yl)[nr1][17], thread const float (&sumy)[nr1], short it,
+        thread float (&sumf)[nr1]) {
+    float acc[nr1] = {};
+    FOR_UNROLL (short byte = 0; byte < 3; ++byte) {
+        const float u = (float) qb->qs[byte < 2 ? 2*it + byte : 16 + it] * (1.0f/256.0f);
+        const float g[5] = {floor(3.0f*u), floor(9.0f*u), floor(27.0f*u), floor(81.0f*u), floor(243.0f*u)};
+        FOR_UNROLL (short col = 0; col < nr1; ++col) {
+            FOR_UNROLL (short n = 0; n < 5; ++n) {
+                acc[col] += g[n] * yl[col][5*byte + n];
+            }
+        }
+    }
+    const float u = (float) qb->qh[it & 1] * (1.0f/256.0f);
+    const float p0 = yl[0][16];
+    const float trit = floor(3.0f*p0*u) - 3.0f*floor(p0*u);
+    const float d = (float) qb->d;
+    FOR_UNROLL (short col = 0; col < nr1; ++col) {
+        acc[col] += trit * yl[col][15];
+        sumf[col] += (acc[col] - sumy[col]) * d;
+    }
+}
+
+#define NSG_PMC 2
+
+template<int nr0, int nr1>
+kernel void kp_mc(constant KArgs & a [[buffer(0)]],
+                  device const char * src0 [[buffer(1)]],
+                  device const float * x [[buffer(4)]],
+                  device float * dst [[buffer(5)]],
+                  uint tg [[threadgroup_position_in_grid]],
+                  ushort tiisg [[thread_index_in_simdgroup]],
+                  ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const int nb = a.nb;
+    const int first_row = (tg * NSG_PMC + sgitg) * nr0;
+    const ulong rowb = (ulong) a.nb * 28ul;
+
+    device const block_ptq1_0 * ax[nr0];
+    for (int row = 0; row < nr0; ++row) {
+        ax[row] = (device const block_ptq1_0 *) (src0 + (ulong) min(first_row + row, (int) a.rows - 1)*rowb);
+    }
+
+    float yl[nr1][17];
+    float sumf[nr0][nr1] = {};
+
+    const short ix = (tiisg/8);
+    const short it = (tiisg%8);
+
+    device const float * yb = x + ix*128;
+
+    {
+        const float pow3f[4] = {1.0f, 3.0f, 9.0f, 27.0f};
+        FOR_UNROLL (short col = 0; col < nr1; ++col) {
+            yl[col][16] = pow3f[it >> 1];
+        }
+    }
+
+    for (int ib = ix; ib < nb; ib += 32/8) {
+        float sumy[nr1] = {};
+        FOR_UNROLL (short col = 0; col < nr1; ++col) {
+            device const float * yc = yb + (ulong) col * a.K;
+
+            FOR_UNROLL (short k = 0; k < 2; ++k) {
+                const short m = 2*it + k;
+                float y[5];
+                FOR_UNROLL (short n = 0; n < 5; ++n) {
+                    y[n]  = yc[n*16 + m];
+                    sumy[col] += y[n];
+                }
+                FOR_UNROLL (short n = 0; n < 4; ++n) {
+                    yl[col][5*k + n] = y[n] - 3.0f*y[n+1];
+                }
+                yl[col][5*k + 4] = y[4];
+            }
+            {
+                float y[5];
+                FOR_UNROLL (short n = 0; n < 5; ++n) {
+                    y[n]  = yc[80 + n*8 + it];
+                    sumy[col] += y[n];
+                }
+                FOR_UNROLL (short n = 0; n < 4; ++n) {
+                    yl[col][10 + n] = y[n] - 3.0f*y[n+1];
+                }
+                yl[col][14] = y[4];
+            }
+            {
+                const float v = yc[120 + it];
+                yl[col][15] = v;
+                sumy[col] += v;
+            }
+        }
+
+        FOR_UNROLL (short row = 0; row < nr0; row++) {
+            ptq1_0_dot_multicol<nr1>(ax[row] + ib, yl, sumy, it, sumf[row]);
+        }
+
+        yb += 128 * (32/8);
+    }
+
+    for (int row = 0; row < nr0; ++row) {
+        FOR_UNROLL (short col = 0; col < nr1; ++col) {
+            const float tot = simd_sum(sumf[row][col]);
+            if (tiisg == 0 && (uint) (first_row + row) < a.rows) {
+                dst[(ulong) col*a.rows + first_row + row] = tot;
+            }
+        }
+    }
+}
+
+typedef decltype(kp_sn<8>) kp_sn_t;
+template [[host_name("kp_c1")]] kernel kp_sn_t kp_sn<8>;
+typedef decltype(kp_mc<4, 2>) kp_mc_t;
+template [[host_name("kp_c2")]] kernel kp_mc_t kp_mc<4, 2>;
+template [[host_name("kp_c3")]] kernel kp_mc_t kp_mc<4, 3>;
+template [[host_name("kp_c5")]] kernel kp_mc_t kp_mc<4, 5>;
 """#
 }

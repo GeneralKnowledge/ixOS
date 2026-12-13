@@ -40,6 +40,9 @@ enum KernelLabVariant: String, CaseIterable, Sendable {
     case table
     /// Ternary in 28-byte blocks as stored on disk, arithmetic decode.
     case aos
+    /// PrismML's own PTQ1_0 kernels from their llama.cpp fork, on the same
+    /// blocks: their 1-column default and their multi-column kernel.
+    case prism
     /// Reads the ternary planes and throws them away: the speed limit.
     case raw
 
@@ -49,17 +52,18 @@ enum KernelLabVariant: String, CaseIterable, Sendable {
         case .planes: "Ternary, planes"
         case .table: "Ternary, byte table"
         case .aos: "Ternary, blocks"
+        case .prism: "PTQ1_0 (PrismML fork)"
         case .raw: "Raw read (limit)"
         }
     }
 
-    var isTernary: Bool { self == .planes || self == .table || self == .aos }
+    var isTernary: Bool { self == .planes || self == .table || self == .aos || self == .prism }
 
     /// Weight bytes for a matrix of `k` x `rows`.
     func weightBytes(k: Int, rows: Int) -> Int {
         switch self {
         case .q2: rows * (k / 64) * 18
-        case .planes, .table, .aos, .raw: rows * (k / 128) * 28
+        case .planes, .table, .aos, .prism, .raw: rows * (k / 128) * 28
         }
     }
 
@@ -146,6 +150,13 @@ struct KernelLabReport: Sendable {
                     + "→ 9B about \(Self.format(tps, digits: 1)) tok/s (Q2_0 \(Self.baselineTokensPerSecond)).")
         } else {
             out.append("No ternary layout passed on every 9B shape.")
+        }
+        let ours = [KernelLabVariant.planes, .table, .aos].compactMap { v in timeRatio(v).map { (v, $0) } }
+            .min { $0.1 < $1.1 }
+        if let ours, let prism = timeRatio(.prism) {
+            out.append(
+                "Ours (\(ours.0.rawValue)) vs PrismML's PTQ1_0 kernel: \(Self.format(prism / ours.1))x "
+                    + "(above 1 means ours is faster).")
         }
         for shape in KernelLabShape.all {
             guard let q2 = result(shape, .q2) else { continue }

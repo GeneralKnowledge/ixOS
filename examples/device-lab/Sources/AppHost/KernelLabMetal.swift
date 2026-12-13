@@ -132,11 +132,16 @@
                 for variant in KernelLabVariant.allCases {
                     for columns in variant.columns {
                         say("\(shape.name): \(variant.title), \(columns) column\(columns == 1 ? "" : "s")")
-                        let name = variant == .q2 ? "kq2_c\(columns)" : "kt_\(variant.rawValue)_c\(columns)"
+                        let name =
+                            switch variant {
+                            case .q2: "kq2_c\(columns)"
+                            case .prism: "kp_c\(columns)"
+                            default: "kt_\(variant.rawValue)_c\(columns)"
+                            }
                         let p = try pipeline(name)
                         let encode: (MTLComputeCommandEncoder, Int) -> Void = { encoder, copy in
-                            self.encode(encoder, pipeline: p, variant: variant, shape: shape, buffers: buffers,
-                                        copy: copy, x: x, dst: dst)
+                            self.encode(encoder, pipeline: p, variant: variant, columns: columns, shape: shape,
+                                        buffers: buffers, copy: copy, x: x, dst: dst)
                         }
                         let error = try check(encode, queue: queue, variant: variant, shape: shape, columns: columns,
                                               dst: dst, reference: reference, rows: sample)
@@ -214,7 +219,7 @@
 
         private func encode(
             _ encoder: MTLComputeCommandEncoder, pipeline: MTLComputePipelineState, variant: KernelLabVariant,
-            shape: KernelLabShape, buffers: Buffers, copy: Int, x: MTLBuffer, dst: MTLBuffer
+            columns: Int, shape: KernelLabShape, buffers: Buffers, copy: Int, x: MTLBuffer, dst: MTLBuffer
         ) {
             let nb = shape.k / 128
             let blocks = shape.rows * nb
@@ -229,6 +234,18 @@
                 let bytes = variant.weightBytes(k: shape.k, rows: shape.rows)
                 encoder.setBuffer(buffers.q2, offset: copy * bytes, index: 1)
                 encoder.dispatchThreadgroups(groups, threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1))
+            case .prism:
+                encoder.setBuffer(buffers.aos, offset: copy * blocks * 28, index: 1)
+                let prismGroups = MTLSize(width: (shape.rows + 7) / 8, height: 1, depth: 1)
+                if columns == 1 {
+                    // As PrismML's ggml-metal-ops: 8 rows, 1 simdgroup from 10240 rows, else 2 splitting K.
+                    let simdgroups = shape.rows >= 10240 ? 1 : 2
+                    encoder.setThreadgroupMemoryLength((512 + simdgroups * 8 * 4 + 15) / 16 * 16, index: 0)
+                    encoder.dispatchThreadgroups(
+                        prismGroups, threadsPerThreadgroup: MTLSize(width: 32 * simdgroups, height: 1, depth: 1))
+                } else {
+                    encoder.dispatchThreadgroups(prismGroups, threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1))
+                }
             case .planes, .table, .aos, .raw:
                 if variant == .aos {
                     encoder.setBuffer(buffers.aos, offset: copy * blocks * 28, index: 1)
