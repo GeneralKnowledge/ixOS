@@ -114,6 +114,26 @@ ternary type, measured against the sibling thread's prefill numbers), fusing the
 ops where the profile shows dispatch overhead (it sits at 69% of bandwidth), and a ternary
 MTP head. Each is its own toggle with the same identical-output rule.
 
+## 5b. Update, 2026-12-13: PrismML already has PTQ1_0 Metal kernels
+
+PrismML's llama.cpp fork (PrismML-Eng/llama.cpp, MIT) defines `GGML_TYPE_PTQ1_0 = 143` with exactly
+the block above (24 bytes of 5-trit bytes, 2 bytes of 4-trit bytes, fp16 scale) and ships tuned
+Metal kernels for it: a 1-column mat-vec that decodes trits as fp16 subnormals through a byte table
+(`kernel_mul_mv_ptq1_0_f32_sn`, written because Apple GPUs can't co-issue integer and float work),
+multi-column kernels for 2 to 8 columns, `mul_mm`, `get_rows`. The 1060 lab's `ternary_repack.py`
+already writes PTQ1_0 GGUFs from Bonsai's Q2_0 files, losslessly. So:
+
+- **Kernel Lab** now also times PrismML's two kernels on the same blocks and prints ours against theirs.
+- **Step 3** (`scripts/build-llama-ios.sh`) builds llama.cpp for the iPhone on Linux into a static
+  `Generated/llama/llama.xcframework`; `FORGE_LLAMA_LOCAL=1` makes Device Lab use it. It builds
+  upstream b12596 by default; `LLAMA_REPO`/`LLAMA_REF` build any fork, and `scripts/llama-patches/`
+  holds patches. Not yet run: the first run on the laptop proves it (or shows what CMake needs).
+- **Step 4** becomes porting PrismML's PTQ1_0 type (CPU reference, Metal kernels) onto b12596 as a
+  patch, rather than writing the type from scratch, unless Kernel Lab shows our kernel is faster on
+  the phone, in which case ours replaces their 1-column kernel in that patch. Building PrismML's fork
+  as is was checked and rejected for now: it lacks `llama_set_embeddings_nextn` and
+  `llama_get_embeddings_nextn_ith`, which Device Lab's MTP work (PR 542) uses.
+
 ## 6. Risks
 
 - **Decode cost on the A17 Pro.** Settled by step 1 before anything else.
