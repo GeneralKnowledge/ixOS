@@ -4,8 +4,9 @@
 //! On iOS the page calls
 //! `window.webkit.messageHandlers.entity.postMessage(message)`, which returns
 //! a promise because the handler is a `WKScriptMessageHandlerWithReply`
-//! added to an isolated `WKContentWorld` (so the page's own scripts can't
-//! reach the bridge object we inject). Swift passes the raw JSON and *which
+//! added in the page's own content world (it has to be, for the page to
+//! call it). So treat everything that arrives as written by the page: the
+//! boundary is here, not in WebKit. Swift passes the raw JSON and *which
 //! workspace's web view it came from* to [`Bridge::handle`]; the message
 //! never names its own workspace, so a page cannot claim another's tools.
 //!

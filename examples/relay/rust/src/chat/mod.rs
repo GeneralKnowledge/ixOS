@@ -35,10 +35,13 @@ use forge_runtime::{background, EventHub, Phase, Transition};
 
 pub mod alerts;
 pub mod assistant;
+pub mod companion;
 pub mod credentials;
 mod types;
+pub mod workspace;
 
 pub use assistant::AssistantCore;
+pub use companion::CompanionCore;
 pub use credentials::{Credentials, KeychainCredentials, MemoryCredentials, StoredAccount};
 pub use forge_app::AppPhase;
 pub use types::*;
@@ -65,6 +68,8 @@ pub struct ChatCore {
     /// Ends the chat when the runtime shuts down (kept so the hook stays).
     _on_shutdown: Mutex<Option<AbortRegistration>>,
     assistant: Arc<AssistantCore>,
+    /// The companion (companion.rs), on the assistant's engine.
+    companion: Arc<CompanionCore>,
     /// The notifier for message notifications; none in tests that don't
     /// ask for one, and in `swift test` (no app bundle).
     services: Option<native::NativeServices>,
@@ -318,6 +323,12 @@ impl ChatCore {
     /// conversations when the account signs out.
     pub fn assistant(&self) -> Arc<AssistantCore> {
         Arc::clone(&self.assistant)
+    }
+
+    /// The companion: a listening session with an AI in the room
+    /// (companion.rs). Uses the assistant's engine.
+    pub fn companion(&self) -> Arc<CompanionCore> {
+        Arc::clone(&self.companion)
     }
 
     /// A new event stream. Each consumer takes its own and sees every event
@@ -999,8 +1010,10 @@ impl ChatCore {
                     reason: format!("open the assistant: {err}"),
                 }
             })?;
+        let companion = CompanionCore::new(Arc::clone(&assistant));
         let core = Self {
             assistant,
+            companion,
             storage_directory,
             credentials,
             session: Mutex::new(None),
@@ -1098,6 +1111,7 @@ impl ChatCore {
             .lifecycle_gate
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = true;
+        self.companion.end();
         self.assistant.shutdown();
         if let Some(session) = self.lock().as_ref() {
             session.client.shutdown();
@@ -1560,7 +1574,7 @@ fn server_repo(server_url: impl Into<String>) -> HttpRepo {
 /// Who the chat path says it is to the chat server, through either client.
 const CHAT_USER_AGENT: &str = concat!("forge-chat-example/", env!("CARGO_PKG_VERSION"));
 
-fn http_client() -> Arc<dyn forge_net::HttpClient> {
+pub(crate) fn http_client() -> Arc<dyn forge_net::HttpClient> {
     static CLIENT: std::sync::OnceLock<Arc<native::http::PreferInstalled>> =
         std::sync::OnceLock::new();
     let client = CLIENT.get_or_init(|| {

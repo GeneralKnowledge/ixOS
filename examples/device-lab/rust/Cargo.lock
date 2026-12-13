@@ -1166,6 +1166,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "entity-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "enum-assoc"
 version = "1.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3787,6 +3795,7 @@ dependencies = [
  "blake3",
  "chat-core",
  "ciborium",
+ "entity-core",
  "forge-app",
  "forge-net",
  "forge-runtime",

@@ -1166,6 +1166,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_relay_core_checksum_method_chatcore_check_account(
     ): Int
+    external fun uniffi_relay_core_checksum_method_chatcore_companion(
+    ): Int
     external fun uniffi_relay_core_checksum_method_chatcore_create_conversation(
     ): Int
     external fun uniffi_relay_core_checksum_method_chatcore_delete_message(
@@ -1260,6 +1262,22 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_relay_core_checksum_method_assistantcore_start_conversation(
     ): Int
+    external fun uniffi_relay_core_checksum_method_assistantcore_add_engine(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_assistantcore_engine_paused(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_assistantcore_engines(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_assistantcore_laptop_address(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_assistantcore_remove_laptop(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_assistantcore_select_engine(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_assistantcore_set_in_background(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_assistantcore_use_laptop(
+    ): Int
     external fun uniffi_relay_core_checksum_method_assistantgeneration_cancel(
     ): Int
     external fun uniffi_relay_core_checksum_method_assistantgeneration_catch_up(
@@ -1271,6 +1289,40 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_relay_core_checksum_method_assistantgeneration_message_id(
     ): Int
     external fun uniffi_relay_core_checksum_method_assistantgeneration_next(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_end(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_heard(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_hearing(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_set_mode(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_set_name(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_snapshot(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_speech_finished(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_speech_started(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_start(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_take_speech(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_tick(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_utterance_finished(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_close_workspace(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_notes(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_open_summary_workspace(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_workspace_confirm(
+    ): Int
+    external fun uniffi_relay_core_checksum_method_companioncore_workspace_message(
     ): Int
     external fun uniffi_relay_core_checksum_method_localnotifier_schedule(
     ): Int
@@ -1530,6 +1582,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_relay_core_fn_method_chatcore_check_account(`ptr`: Long,
     ): Long
+    external fun uniffi_relay_core_fn_method_chatcore_companion(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     external fun uniffi_relay_core_fn_method_chatcore_create_conversation(`ptr`: Long,`title`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_relay_core_fn_method_chatcore_delete_message(`ptr`: Long,`messageId`: RustBuffer.ByValue,
@@ -1632,6 +1686,22 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_relay_core_fn_method_assistantcore_start_conversation(`ptr`: Long,`characterId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_relay_core_fn_method_assistantcore_add_engine(`ptr`: Long,`engine`: Long,`phoneGpu`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_assistantcore_engine_paused(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_relay_core_fn_method_assistantcore_engines(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_relay_core_fn_method_assistantcore_laptop_address(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_relay_core_fn_method_assistantcore_remove_laptop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_assistantcore_select_engine(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_assistantcore_set_in_background(`ptr`: Long,`inBackground`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_assistantcore_use_laptop(`ptr`: Long,`address`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_relay_core_fn_clone_assistantgeneration(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_relay_core_fn_free_assistantgeneration(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1648,6 +1718,44 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_relay_core_fn_method_assistantgeneration_next(`ptr`: Long,
     ): Long
+    external fun uniffi_relay_core_fn_clone_companioncore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_relay_core_fn_free_companioncore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_end(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_heard(`ptr`: Long,`text`: RustBuffer.ByValue,`speaker`: RustBuffer.ByValue,`confidence`: Float,`addressed`: Byte,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_hearing(`ptr`: Long,`partial`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_relay_core_fn_method_companioncore_set_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_set_name(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_snapshot(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_relay_core_fn_method_companioncore_speech_finished(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_speech_started(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_start(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_take_speech(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_relay_core_fn_method_companioncore_tick(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_utterance_finished(`ptr`: Long,`text`: RustBuffer.ByValue,`silenceMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_relay_core_fn_method_companioncore_close_workspace(`ptr`: Long,`workspace`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_relay_core_fn_method_companioncore_notes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_relay_core_fn_method_companioncore_open_summary_workspace(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_relay_core_fn_method_companioncore_workspace_confirm(`ptr`: Long,`workspace`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`allowed`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_relay_core_fn_method_companioncore_workspace_message(`ptr`: Long,`workspace`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_relay_core_fn_clone_localnotifier(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_relay_core_fn_free_localnotifier(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -2242,6 +2350,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_relay_core_checksum_method_chatcore_check_account() and 0xFFFF) != 64903) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_relay_core_checksum_method_chatcore_companion() and 0xFFFF) != 15386) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_relay_core_checksum_method_chatcore_create_conversation() and 0xFFFF) != 30780) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2383,6 +2494,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_relay_core_checksum_method_assistantcore_start_conversation() and 0xFFFF) != 43936) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_relay_core_checksum_method_assistantcore_add_engine() and 0xFFFF) != 6790) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_assistantcore_engine_paused() and 0xFFFF) != 7173) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_assistantcore_engines() and 0xFFFF) != 18196) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_assistantcore_laptop_address() and 0xFFFF) != 38661) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_assistantcore_remove_laptop() and 0xFFFF) != 51067) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_assistantcore_select_engine() and 0xFFFF) != 19694) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_assistantcore_set_in_background() and 0xFFFF) != 52999) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_assistantcore_use_laptop() and 0xFFFF) != 10110) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_relay_core_checksum_method_assistantgeneration_cancel() and 0xFFFF) != 64730) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2399,6 +2534,57 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_relay_core_checksum_method_assistantgeneration_next() and 0xFFFF) != 18050) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_end() and 0xFFFF) != 25538) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_heard() and 0xFFFF) != 35491) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_hearing() and 0xFFFF) != 33979) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_set_mode() and 0xFFFF) != 28122) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_set_name() and 0xFFFF) != 7184) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_snapshot() and 0xFFFF) != 29733) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_speech_finished() and 0xFFFF) != 27626) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_speech_started() and 0xFFFF) != 60067) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_start() and 0xFFFF) != 18764) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_take_speech() and 0xFFFF) != 2477) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_tick() and 0xFFFF) != 60535) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_utterance_finished() and 0xFFFF) != 46684) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_close_workspace() and 0xFFFF) != 56829) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_notes() and 0xFFFF) != 58151) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_open_summary_workspace() and 0xFFFF) != 42686) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_workspace_confirm() and 0xFFFF) != 55275) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_relay_core_checksum_method_companioncore_workspace_message() and 0xFFFF) != 51690) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_relay_core_checksum_method_localnotifier_schedule() and 0xFFFF) != 28491) {
@@ -2931,6 +3117,29 @@ public object FfiConverterLong: FfiConverter<Long, Long> {
 
     override fun write(value: Long, buf: ByteBuffer) {
         buf.putLong(value)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterFloat: FfiConverter<Float, Float> {
+    override fun lift(value: Float): Float {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Float {
+        return buf.getFloat()
+    }
+
+    override fun lower(value: Float): Float {
+        return value
+    }
+
+    override fun allocationSize(value: Float) = 4UL
+
+    override fun write(value: Float, buf: ByteBuffer) {
+        buf.putFloat(value)
     }
 }
 
@@ -3616,6 +3825,43 @@ public interface AssistantCoreInterface {
      */
     fun `startConversation`(`characterId`: kotlin.String): AssistantConversation
     
+    /**
+     * Adds (or replaces, by id) one of the phone's engines. `phone_gpu`:
+     * it runs on the GPU (llama.cpp Metal). The first engine added becomes
+     * the pick.
+     */
+    fun `addEngine`(`engine`: AiModel, `phoneGpu`: kotlin.Boolean)
+    
+    /**
+     * Why no engine answers now (off screen with only GPU engines, say),
+     * or `None` when one does.
+     */
+    fun `enginePaused`(): kotlin.String?
+    
+    fun `engines`(): List<EngineOption>
+    
+    /**
+     * The laptop address in use (saved across launches), for the field.
+     */
+    fun `laptopAddress`(): kotlin.String?
+    
+    fun `removeLaptop`()
+    
+    fun `selectEngine`(`id`: kotlin.String)
+    
+    /**
+     * The app left or came back to the screen. Off screen, an engine that
+     * needs the GPU stands down: an answer it is writing is stopped first.
+     */
+    fun `setInBackground`(`inBackground`: kotlin.Boolean)
+    
+    /**
+     * Adds the laptop's OpenAI-style server (`bonsai_serve`,
+     * `llama-server`) at `address`: `100.x.y.z:8642`, or a full
+     * `http(s)://…` address, with or without `/v1`.
+     */
+    fun `useLaptop`(`address`: kotlin.String)
+    
     companion object
 }
 
@@ -3902,6 +4148,133 @@ open class AssistantCore: Disposable, AutoCloseable, AssistantCoreInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Adds (or replaces, by id) one of the phone's engines. `phone_gpu`:
+     * it runs on the GPU (llama.cpp Metal). The first engine added becomes
+     * the pick.
+     */override fun `addEngine`(`engine`: AiModel, `phoneGpu`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_assistantcore_add_engine(
+        it,
+        
+        FfiConverterTypeAiModel.lower(`engine`),
+        FfiConverterBoolean.lower(`phoneGpu`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Why no engine answers now (off screen with only GPU engines, say),
+     * or `None` when one does.
+     */override fun `enginePaused`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_assistantcore_engine_paused(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `engines`(): List<EngineOption> {
+            return FfiConverterSequenceTypeEngineOption.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_assistantcore_engines(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The laptop address in use (saved across launches), for the field.
+     */override fun `laptopAddress`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_assistantcore_laptop_address(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `removeLaptop`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_assistantcore_remove_laptop(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    @Throws(AssistantException::class)override fun `selectEngine`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(AssistantException) { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_assistantcore_select_engine(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The app left or came back to the screen. Off screen, an engine that
+     * needs the GPU stands down: an answer it is writing is stopped first.
+     */override fun `setInBackground`(`inBackground`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_assistantcore_set_in_background(
+        it,
+        
+        FfiConverterBoolean.lower(`inBackground`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Adds the laptop's OpenAI-style server (`bonsai_serve`,
+     * `llama-server`) at `address`: `100.x.y.z:8642`, or a full
+     * `http(s)://…` address, with or without `/v1`.
+     */
+    @Throws(AssistantException::class)override fun `useLaptop`(`address`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(AssistantException) { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_assistantcore_use_laptop(
+        it,
+        
+        FfiConverterString.lower(`address`),_status)
+}
+    }
+    
     
 
     
@@ -6204,6 +6577,12 @@ public interface ChatCoreInterface {
     suspend fun `checkAccount`(): ChatAccount
     
     /**
+     * The companion: a listening session with an AI in the room
+     * (companion.rs). Uses the assistant's engine.
+     */
+    fun `companion`(): CompanionCore
+    
+    /**
      * Creates a conversation on the server. It is added to the list
      * (`ConversationUpdated`) and returned, ready to open.
      */
@@ -6722,6 +7101,23 @@ open class ChatCore: Disposable, AutoCloseable, ChatCoreInterface
         ChatException.ErrorHandler,
     )
     }
+
+    
+    /**
+     * The companion: a listening session with an AI in the room
+     * (companion.rs). Uses the assistant's engine.
+     */override fun `companion`(): CompanionCore {
+            return FfiConverterTypeCompanionCore.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_chatcore_companion(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -7827,6 +8223,629 @@ public object FfiConverterTypeChatEvents: FfiConverter<ChatEvents, Long> {
     override fun allocationSize(value: ChatEvents) = 8UL
 
     override fun write(value: ChatEvents, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * The companion. `ChatCore::companion()` hands out the app's one instance.
+ */
+public interface CompanionCoreInterface {
+    
+    /**
+     * Ends the session: stops any answer and the observer. Swift stops the
+     * microphone and the voice.
+     */
+    fun `end`()
+    
+    /**
+     * A finished stretch of speech. `addressed`: the person used the
+     * talk-to-it button; the name and follow-up questions are detected
+     * here too.
+     */
+    fun `heard`(`text`: kotlin.String, `speaker`: kotlin.String, `confidence`: kotlin.Float, `addressed`: kotlin.Boolean, `nowMs`: kotlin.Long)
+    
+    /**
+     * What speech recognition hears so far, while it is still coming in.
+     * During the companion's turn, words that aren't an echo of its own
+     * voice count as someone speaking over it: the turn is interrupted
+     * (as [`Self::speech_started`]). Returns whether it was.
+     */
+    fun `hearing`(`partial`: kotlin.String, `nowMs`: kotlin.Long): kotlin.Boolean
+    
+    fun `setMode`(`mode`: CompanionMode)
+    
+    /**
+     * The name it answers to.
+     */
+    fun `setName`(`name`: kotlin.String)
+    
+    fun `snapshot`(): CompanionSnapshot
+    
+    /**
+     * The voice finished everything it was given. Ends the turn once the
+     * model has finished writing it too.
+     */
+    fun `speechFinished`(`nowMs`: kotlin.Long)
+    
+    /**
+     * Voice activity: someone started speaking (barge-in).
+     */
+    fun `speechStarted`(`nowMs`: kotlin.Long)
+    
+    /**
+     * Starts a listening session (Swift starts the microphone after).
+     */
+    fun `start`(`mode`: CompanionMode)
+    
+    /**
+     * Sentences ready to speak, and whether to stop the voice first.
+     */
+    fun `takeSpeech`(): CompanionSpeech
+    
+    /**
+     * About four times a second while the session is open.
+     */
+    fun `tick`(`nowMs`: kotlin.Long)
+    
+    /**
+     * Whether a stretch of speech is over: `silence_ms` since recognition
+     * last changed it.
+     */
+    fun `utteranceFinished`(`text`: kotlin.String, `silenceMs`: kotlin.Long): kotlin.Boolean
+    
+    fun `closeWorkspace`(`workspace`: kotlin.String)
+    
+    /**
+     * The companion's notes, for its screen.
+     */
+    fun `notes`(): List<kotlin.String>
+    
+    /**
+     * Opens the live summary workspace (again, if it is open).
+     */
+    fun `openSummaryWorkspace`(`nowMs`: kotlin.Long): WorkspacePage
+    
+    /**
+     * The person's answer to a `needs_person` call. Returns the outcome
+     * JSON to hand back to the page.
+     */
+    fun `workspaceConfirm`(`workspace`: kotlin.String, `id`: kotlin.String, `allowed`: kotlin.Boolean): kotlin.String
+    
+    /**
+     * One message from the web view showing `workspace`, as JSON. Returns
+     * the JSON the page's promise resolves with: refused, noted, done with
+     * the tool's outcome, or `needs_person` (show a native confirmation,
+     * then call `workspace_confirm`).
+     */
+    fun `workspaceMessage`(`workspace`: kotlin.String, `message`: kotlin.String, `nowMs`: kotlin.Long): kotlin.String
+    
+    companion object
+}
+
+/**
+ * The companion. `ChatCore::companion()` hands out the app's one instance.
+ */
+open class CompanionCore: Disposable, AutoCloseable, CompanionCoreInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_relay_core_fn_free_companioncore(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_relay_core_fn_clone_companioncore(handle, status)
+        }
+    }
+
+    
+    /**
+     * Ends the session: stops any answer and the observer. Swift stops the
+     * microphone and the voice.
+     */override fun `end`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_end(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * A finished stretch of speech. `addressed`: the person used the
+     * talk-to-it button; the name and follow-up questions are detected
+     * here too.
+     */override fun `heard`(`text`: kotlin.String, `speaker`: kotlin.String, `confidence`: kotlin.Float, `addressed`: kotlin.Boolean, `nowMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_heard(
+        it,
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`speaker`),
+        FfiConverterFloat.lower(`confidence`),
+        FfiConverterBoolean.lower(`addressed`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * What speech recognition hears so far, while it is still coming in.
+     * During the companion's turn, words that aren't an echo of its own
+     * voice count as someone speaking over it: the turn is interrupted
+     * (as [`Self::speech_started`]). Returns whether it was.
+     */override fun `hearing`(`partial`: kotlin.String, `nowMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_hearing(
+        it,
+        
+        FfiConverterString.lower(`partial`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `setMode`(`mode`: CompanionMode)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_set_mode(
+        it,
+        
+        FfiConverterTypeCompanionMode.lower(`mode`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The name it answers to.
+     */override fun `setName`(`name`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_set_name(
+        it,
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    
+    
+
+    override fun `snapshot`(): CompanionSnapshot {
+            return FfiConverterTypeCompanionSnapshot.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_snapshot(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The voice finished everything it was given. Ends the turn once the
+     * model has finished writing it too.
+     */override fun `speechFinished`(`nowMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_speech_finished(
+        it,
+        
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Voice activity: someone started speaking (barge-in).
+     */override fun `speechStarted`(`nowMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_speech_started(
+        it,
+        
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Starts a listening session (Swift starts the microphone after).
+     */override fun `start`(`mode`: CompanionMode)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_start(
+        it,
+        
+        FfiConverterTypeCompanionMode.lower(`mode`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Sentences ready to speak, and whether to stop the voice first.
+     */override fun `takeSpeech`(): CompanionSpeech {
+            return FfiConverterTypeCompanionSpeech.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_take_speech(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * About four times a second while the session is open.
+     */override fun `tick`(`nowMs`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_tick(
+        it,
+        
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Whether a stretch of speech is over: `silence_ms` since recognition
+     * last changed it.
+     */override fun `utteranceFinished`(`text`: kotlin.String, `silenceMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_utterance_finished(
+        it,
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterLong.lower(`silenceMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `closeWorkspace`(`workspace`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_close_workspace(
+        it,
+        
+        FfiConverterString.lower(`workspace`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The companion's notes, for its screen.
+     */override fun `notes`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_notes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Opens the live summary workspace (again, if it is open).
+     */override fun `openSummaryWorkspace`(`nowMs`: kotlin.Long): WorkspacePage {
+            return FfiConverterTypeWorkspacePage.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_open_summary_workspace(
+        it,
+        
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The person's answer to a `needs_person` call. Returns the outcome
+     * JSON to hand back to the page.
+     */override fun `workspaceConfirm`(`workspace`: kotlin.String, `id`: kotlin.String, `allowed`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_workspace_confirm(
+        it,
+        
+        FfiConverterString.lower(`workspace`),
+        FfiConverterString.lower(`id`),
+        FfiConverterBoolean.lower(`allowed`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * One message from the web view showing `workspace`, as JSON. Returns
+     * the JSON the page's promise resolves with: refused, noted, done with
+     * the tool's outcome, or `needs_person` (show a native confirmation,
+     * then call `workspace_confirm`).
+     */override fun `workspaceMessage`(`workspace`: kotlin.String, `message`: kotlin.String, `nowMs`: kotlin.Long): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_relay_core_fn_method_companioncore_workspace_message(
+        it,
+        
+        FfiConverterString.lower(`workspace`),
+        FfiConverterString.lower(`message`),
+        FfiConverterLong.lower(`nowMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCompanionCore: FfiConverter<CompanionCore, Long> {
+    override fun lower(value: CompanionCore): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): CompanionCore {
+        return CompanionCore(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): CompanionCore {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: CompanionCore) = 8UL
+
+    override fun write(value: CompanionCore, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -13476,6 +14495,224 @@ public object FfiConverterTypeCodeSize: FfiConverterRustBuffer<CodeSize> {
 
 
 
+data class CompanionLine (
+    var `speaker`: CompanionSpeaker
+    , 
+    /**
+     * "speaker 1", or the companion's name.
+     */
+    var `label`: kotlin.String
+    , 
+    /**
+     * How sure the speaker label is, 0 to 1 (1 for the companion).
+     */
+    var `confidence`: kotlin.Float
+    , 
+    var `text`: kotlin.String
+    , 
+    /**
+     * The companion was talked over here; `text` is what it got out.
+     */
+    var `cutOff`: kotlin.Boolean
+    , 
+    var `atMs`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCompanionLine: FfiConverterRustBuffer<CompanionLine> {
+    override fun read(buf: ByteBuffer): CompanionLine {
+        return CompanionLine(
+            FfiConverterTypeCompanionSpeaker.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CompanionLine) = (
+            FfiConverterTypeCompanionSpeaker.allocationSize(value.`speaker`) +
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterFloat.allocationSize(value.`confidence`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterBoolean.allocationSize(value.`cutOff`) +
+            FfiConverterLong.allocationSize(value.`atMs`)
+    )
+
+    override fun write(value: CompanionLine, buf: ByteBuffer) {
+            FfiConverterTypeCompanionSpeaker.write(value.`speaker`, buf)
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterFloat.write(value.`confidence`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterBoolean.write(value.`cutOff`, buf)
+            FfiConverterLong.write(value.`atMs`, buf)
+    }
+}
+
+
+
+data class CompanionSnapshot (
+    var `listening`: kotlin.Boolean
+    , 
+    var `mode`: CompanionMode
+    , 
+    var `name`: kotlin.String
+    , 
+    var `summary`: kotlin.String
+    , 
+    var `transcript`: List<CompanionLine>
+    , 
+    /**
+     * Remarks it is holding for a good moment.
+     */
+    var `heldRemarks`: kotlin.UInt
+    , 
+    /**
+     * Its turn is in flight (being written or spoken).
+     */
+    var `turnActive`: kotlin.Boolean
+    , 
+    /**
+     * The model is still writing the turn.
+     */
+    var `writing`: kotlin.Boolean
+    , 
+    var `observerRunning`: kotlin.Boolean
+    , 
+    /**
+     * Why it can't answer now (no engine, the phone is locked and the pick
+     * needs the GPU).
+     */
+    var `paused`: kotlin.String?
+    , 
+    /**
+     * Unprompted remarks said this session, and interruptions.
+     */
+    var `remarksSaid`: kotlin.UInt
+    , 
+    var `interruptions`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCompanionSnapshot: FfiConverterRustBuffer<CompanionSnapshot> {
+    override fun read(buf: ByteBuffer): CompanionSnapshot {
+        return CompanionSnapshot(
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeCompanionMode.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeCompanionLine.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CompanionSnapshot) = (
+            FfiConverterBoolean.allocationSize(value.`listening`) +
+            FfiConverterTypeCompanionMode.allocationSize(value.`mode`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`summary`) +
+            FfiConverterSequenceTypeCompanionLine.allocationSize(value.`transcript`) +
+            FfiConverterUInt.allocationSize(value.`heldRemarks`) +
+            FfiConverterBoolean.allocationSize(value.`turnActive`) +
+            FfiConverterBoolean.allocationSize(value.`writing`) +
+            FfiConverterBoolean.allocationSize(value.`observerRunning`) +
+            FfiConverterOptionalString.allocationSize(value.`paused`) +
+            FfiConverterUInt.allocationSize(value.`remarksSaid`) +
+            FfiConverterUInt.allocationSize(value.`interruptions`)
+    )
+
+    override fun write(value: CompanionSnapshot, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`listening`, buf)
+            FfiConverterTypeCompanionMode.write(value.`mode`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`summary`, buf)
+            FfiConverterSequenceTypeCompanionLine.write(value.`transcript`, buf)
+            FfiConverterUInt.write(value.`heldRemarks`, buf)
+            FfiConverterBoolean.write(value.`turnActive`, buf)
+            FfiConverterBoolean.write(value.`writing`, buf)
+            FfiConverterBoolean.write(value.`observerRunning`, buf)
+            FfiConverterOptionalString.write(value.`paused`, buf)
+            FfiConverterUInt.write(value.`remarksSaid`, buf)
+            FfiConverterUInt.write(value.`interruptions`, buf)
+    }
+}
+
+
+
+/**
+ * What Swift should do with its voice now.
+ */
+data class CompanionSpeech (
+    /**
+     * Stop speaking at once and drop anything queued (an interruption).
+     */
+    var `stop`: kotlin.Boolean
+    , 
+    /**
+     * Sentences to speak, in order.
+     */
+    var `sentences`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCompanionSpeech: FfiConverterRustBuffer<CompanionSpeech> {
+    override fun read(buf: ByteBuffer): CompanionSpeech {
+        return CompanionSpeech(
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CompanionSpeech) = (
+            FfiConverterBoolean.allocationSize(value.`stop`) +
+            FfiConverterSequenceString.allocationSize(value.`sentences`)
+    )
+
+    override fun write(value: CompanionSpeech, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`stop`, buf)
+            FfiConverterSequenceString.write(value.`sentences`, buf)
+    }
+}
+
+
+
 /**
  * A URL the app was opened with (custom scheme, universal link
  * or notification tap), split into parts.
@@ -13839,6 +15076,86 @@ public object FfiConverterTypeDevicesSynced: FfiConverterRustBuffer<DevicesSynce
     override fun write(value: DevicesSynced, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`offered`, buf)
             FfiConverterUInt.write(value.`revoked`, buf)
+    }
+}
+
+
+
+/**
+ * One engine as the picker shows it.
+ */
+data class EngineOption (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `location`: EngineLocation
+    , 
+    var `phoneGpu`: kotlin.Boolean
+    , 
+    var `contextTokens`: kotlin.UInt
+    , 
+    /**
+     * The person's pick.
+     */
+    var `selected`: kotlin.Boolean
+    , 
+    /**
+     * The one answering now (the pick, or its stand-in off screen).
+     */
+    var `effective`: kotlin.Boolean
+    , 
+    /**
+     * Why it can't answer now, if it can't.
+     */
+    var `whyNot`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEngineOption: FfiConverterRustBuffer<EngineOption> {
+    override fun read(buf: ByteBuffer): EngineOption {
+        return EngineOption(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeEngineLocation.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EngineOption) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterTypeEngineLocation.allocationSize(value.`location`) +
+            FfiConverterBoolean.allocationSize(value.`phoneGpu`) +
+            FfiConverterUInt.allocationSize(value.`contextTokens`) +
+            FfiConverterBoolean.allocationSize(value.`selected`) +
+            FfiConverterBoolean.allocationSize(value.`effective`) +
+            FfiConverterOptionalString.allocationSize(value.`whyNot`)
+    )
+
+    override fun write(value: EngineOption, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterTypeEngineLocation.write(value.`location`, buf)
+            FfiConverterBoolean.write(value.`phoneGpu`, buf)
+            FfiConverterUInt.write(value.`contextTokens`, buf)
+            FfiConverterBoolean.write(value.`selected`, buf)
+            FfiConverterBoolean.write(value.`effective`, buf)
+            FfiConverterOptionalString.write(value.`whyNot`, buf)
     }
 }
 
@@ -15065,6 +16382,52 @@ public object FfiConverterTypeTrustOffer: FfiConverterRustBuffer<TrustOffer> {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`introducedBy`, buf)
             FfiConverterOptionalString.write(value.`introducerId`, buf)
+    }
+}
+
+
+
+/**
+ * A page to show: its id (pass it back with every message) and its HTML.
+ */
+data class WorkspacePage (
+    var `id`: kotlin.String
+    , 
+    var `title`: kotlin.String
+    , 
+    var `html`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWorkspacePage: FfiConverterRustBuffer<WorkspacePage> {
+    override fun read(buf: ByteBuffer): WorkspacePage {
+        return WorkspacePage(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WorkspacePage) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`html`)
+    )
+
+    override fun write(value: WorkspacePage, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`html`, buf)
     }
 }
 
@@ -16961,6 +18324,94 @@ public object FfiConverterTypeCodeSend : FfiConverterRustBuffer<CodeSend>{
 
 
 
+
+enum class CompanionMode {
+    
+    /**
+     * Takes part: answers, and now and then says something of its own.
+     */
+    HANGING_OUT,
+    /**
+     * Keeps the summary; answers only when addressed.
+     */
+    LISTENING,
+    /**
+     * Answers when addressed and reports on tasks.
+     */
+    WORKING,
+    /**
+     * Never starts speaking; answers when addressed.
+     */
+    QUIET;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCompanionMode: FfiConverterRustBuffer<CompanionMode> {
+    override fun read(buf: ByteBuffer) = try {
+        CompanionMode.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CompanionMode) = 4UL
+
+    override fun write(value: CompanionMode, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class CompanionSpeaker {
+    
+    /**
+     * A person (the label is a guess).
+     */
+    PERSON,
+    /**
+     * The companion.
+     */
+    COMPANION;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCompanionSpeaker: FfiConverterRustBuffer<CompanionSpeaker> {
+    override fun read(buf: ByteBuffer) = try {
+        CompanionSpeaker.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CompanionSpeaker) = 4UL
+
+    override fun write(value: CompanionSpeaker, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 /**
  * Which kinds of route Relay may use to reach a trusted device.
  */
@@ -17036,6 +18487,40 @@ public object FfiConverterTypeDirection: FfiConverterRustBuffer<Direction> {
     override fun allocationSize(value: Direction) = 4UL
 
     override fun write(value: Direction, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class EngineLocation {
+    
+    PHONE,
+    LAPTOP;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEngineLocation: FfiConverterRustBuffer<EngineLocation> {
+    override fun read(buf: ByteBuffer) = try {
+        EngineLocation.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: EngineLocation) = 4UL
+
+    override fun write(value: EngineLocation, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -19660,6 +21145,34 @@ public object FfiConverterSequenceTypeChatReaction: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCompanionLine: FfiConverterRustBuffer<List<CompanionLine>> {
+    override fun read(buf: ByteBuffer): List<CompanionLine> {
+        val len = buf.getInt()
+        return List<CompanionLine>(len) {
+            FfiConverterTypeCompanionLine.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CompanionLine>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCompanionLine.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CompanionLine>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCompanionLine.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeDevice: FfiConverterRustBuffer<List<Device>> {
     override fun read(buf: ByteBuffer): List<Device> {
         val len = buf.getInt()
@@ -19678,6 +21191,34 @@ public object FfiConverterSequenceTypeDevice: FfiConverterRustBuffer<List<Device
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDevice.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeEngineOption: FfiConverterRustBuffer<List<EngineOption>> {
+    override fun read(buf: ByteBuffer): List<EngineOption> {
+        val len = buf.getInt()
+        return List<EngineOption>(len) {
+            FfiConverterTypeEngineOption.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<EngineOption>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeEngineOption.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<EngineOption>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeEngineOption.write(it, buf)
         }
     }
 }

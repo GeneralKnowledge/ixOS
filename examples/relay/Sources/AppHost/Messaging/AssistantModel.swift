@@ -3,6 +3,19 @@ import ForgeAppKit
 import Foundation
 import Observation
 
+/// One of the phone's model engines the app offers the assistant and the
+/// companion. `phoneGpu`: it runs on the GPU (llama.cpp Metal), which iOS
+/// takes away while the phone is locked, so Rust stands it down then.
+public struct AssistantEngineChoice {
+    public let model: AiModel
+    public let phoneGpu: Bool
+
+    public init(model: AiModel, phoneGpu: Bool) {
+        self.model = model
+        self.phoneGpu = phoneGpu
+    }
+}
+
 /// The on-device assistant's presentation state. Rust (`rust/src/assistant`)
 /// owns the conversations, the characters, the prompt and when an answer
 /// stops; this model mirrors them and follows the answer being written.
@@ -18,6 +31,13 @@ public final class AssistantModel {
     public private(set) var writingConversationId: String?
     /// The engine and whether it can run now.
     public private(set) var engine: AiModelInfo?
+    /// The engines to pick from (Rust's choice: the pick, the one
+    /// answering now and why the others can't).
+    public private(set) var engineOptions: [EngineOption] = []
+    /// Why no engine answers now (locked phone with only a GPU engine).
+    public private(set) var enginePaused: String?
+    /// The laptop's server address, saved by Rust across launches.
+    public private(set) var laptopAddress: String?
     /// A failed action, for an alert. The view clears it when dismissed.
     public var actionError: ForgeFailure?
 
@@ -26,19 +46,64 @@ public final class AssistantModel {
     @ObservationIgnored private var generation: AssistantGeneration?
     @ObservationIgnored private var followTask: Task<Void, Never>?
 
-    /// - Parameter engine: the model engine; the app passes
-    ///   `ForgeAppleModel()`, tests a fake. `nil` keeps what Rust has.
-    public init(core: AssistantCore, engine: AiModel?) {
+    /// - Parameters:
+    ///   - engine: the model engine; tests pass a fake. `nil` keeps what
+    ///     Rust has.
+    ///   - engines: the phone's engines to choose from (the app: Apple's
+    ///     model, and Bonsai in Device Lab); the first is the default pick.
+    public init(core: AssistantCore, engine: AiModel?, engines: [AssistantEngineChoice] = []) {
         self.core = core
         if let engine { core.setEngine(engine: engine) }
+        for choice in engines {
+            core.addEngine(engine: choice.model, phoneGpu: choice.phoneGpu)
+        }
         characters = core.characters()
         refresh()
+    }
+
+    /// Picks the engine that answers from now on.
+    public func select(engine id: String) {
+        do {
+            try core.selectEngine(id: id)
+        } catch {
+            actionError = ForgeFailure(title: "Engine", message: Self.describe(error))
+        }
+        refreshEngines()
+    }
+
+    /// Uses the laptop's model server at `address` (a Tailscale
+    /// `100.x.y.z:port`, or an http(s) address). Empty forgets it.
+    public func setLaptop(address: String) {
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            core.removeLaptop()
+        } else {
+            do {
+                try core.useLaptop(address: trimmed)
+            } catch {
+                actionError = ForgeFailure(title: "Laptop", message: Self.describe(error))
+            }
+        }
+        refreshEngines()
+    }
+
+    /// The app left or came back to the screen (ChatModel calls this).
+    public func setInBackground(_ inBackground: Bool) {
+        core.setInBackground(inBackground: inBackground)
+        refreshEngines()
+    }
+
+    private func refreshEngines() {
+        engineOptions = core.engines()
+        enginePaused = core.enginePaused()
+        laptopAddress = core.laptopAddress()
+        engine = core.engineInfo()
     }
 
     /// Re-reads the list and the engine's availability (on appear, and when
     /// the app comes back, since Apple Intelligence may have been turned on).
     public func refresh() {
-        engine = core.engineInfo()
+        refreshEngines()
         do {
             conversations = try core.conversations()
         } catch {

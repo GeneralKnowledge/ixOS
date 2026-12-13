@@ -229,7 +229,10 @@ public enum EmbeddedApps {
     static let businessPreview = BusinessPreviewApp.makeAppHost()
     /// One messaging core for the process (Relay's Chats), so its room connections and message
     /// notifications don't multiply each time the app opens.
-    static let chat = RelayApp.RelayRoot.makeChatModel()
+    /// Its assistant and companion can also use Bonsai (AI Lab's llama.cpp)
+    /// and the iPhone's microphone and voice (Talk's).
+    static let chat = RelayApp.RelayRoot.makeChatModel(
+        moreEngines: RelayBonsaiModel.choices, companionVoice: { PhoneVoice() })
 
     /// The servers the hosted apps talk to, at the addresses the apps use
     /// now (Tools, Servers).

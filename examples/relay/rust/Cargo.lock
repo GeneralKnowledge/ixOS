@@ -1152,6 +1152,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
+name = "entity-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "enum-assoc"
 version = "1.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3589,6 +3597,7 @@ dependencies = [
  "chat-core",
  "chat-server",
  "ciborium",
+ "entity-core",
  "forge-app",
  "forge-net",
  "forge-runtime",
