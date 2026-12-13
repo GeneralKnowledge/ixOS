@@ -83,8 +83,16 @@ done
 [[ -n "$ar" ]] || fail "no llvm-ar (GNU ar can't index Mach-O archives; it comes with Swift's toolchain)"
 ranlib="${ar%llvm-ar}llvm-ranlib"
 [[ -x "$ranlib" ]] || ranlib="$(command -v llvm-ranlib || echo "$ar")"
+# CMake's Apple platform files insist on install_name_tool, which Linux lacks. Only shared
+# libraries need it and this build makes static ones, so /bin/true stands in when no LLVM copy exists.
+install_name_tool=""
+for candidate in "$tools_bin/llvm-install-name-tool" "$(command -v llvm-install-name-tool || true)" \
+                 "$(command -v install_name_tool || true)" /bin/true; do
+  if [[ -z "$install_name_tool" && -n "$candidate" && -x "$candidate" ]]; then install_name_tool="$candidate"; fi
+done
 say "clang: $cc"
 say "SDK: $sdk"
+say "install_name_tool: $install_name_tool"
 say "target: $target"
 say "source: $repo @ $ref"
 
@@ -141,6 +149,7 @@ cmake -S "$src" -B "$build" -G "$generator" \
   -DCMAKE_ASM_FLAGS="$flags" \
   -DCMAKE_AR="$ar" \
   -DCMAKE_RANLIB="$ranlib" \
+  -DCMAKE_INSTALL_NAME_TOOL="$install_name_tool" \
   -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
   -DBUILD_SHARED_LIBS=OFF \
   -DLLAMA_BUILD_COMMON=OFF \
