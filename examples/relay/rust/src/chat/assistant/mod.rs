@@ -19,6 +19,7 @@
 
 mod characters;
 mod engine;
+mod engines;
 mod generation;
 mod store;
 
@@ -35,6 +36,7 @@ pub use engine::{
     AiModel, AiModelError, AiModelInfo, AiRequest, GenerateRequest, PromptRole, PromptTurn,
     TextOut, TextSink,
 };
+pub use engines::{EngineLocation, EngineOption, LAPTOP_ENGINE_ID};
 pub use generation::{AssistantGeneration, AssistantUpdate};
 
 use generation::Shared;
@@ -136,6 +138,9 @@ pub struct AssistantCore {
 struct Inner {
     store: Mutex<Store>,
     engine: RwLock<Option<Arc<dyn AiModel>>>,
+    /// The engines to choose from and the pick (engines.rs); `engine` is
+    /// the effective one.
+    engines: Mutex<engines::Engines>,
     current: Mutex<Option<Arc<AssistantGeneration>>>,
     shut_down: AtomicBool,
 }
@@ -348,6 +353,11 @@ impl AssistantCore {
 }
 
 impl AssistantCore {
+    /// The engine answering now, for the companion.
+    pub(crate) fn current_engine(&self) -> Option<Arc<dyn AiModel>> {
+        self.inner.engine()
+    }
+
     /// Opens (or creates) `assistant.db` at `path`. Answers left
     /// `Streaming` by the last run become `Interrupted`.
     pub fn open(path: &Path) -> Result<Arc<Self>, AssistantError> {
@@ -364,6 +374,7 @@ impl AssistantCore {
             inner: Arc::new(Inner {
                 store: Mutex::new(store),
                 engine: RwLock::new(None),
+                engines: Mutex::new(engines::Engines::default()),
                 current: Mutex::new(None),
                 shut_down: AtomicBool::new(false),
             }),
@@ -372,6 +383,23 @@ impl AssistantCore {
 }
 
 impl Inner {
+    fn engines(&self) -> MutexGuard<'_, engines::Engines> {
+        self.engines.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Re-picks the effective engine after the list, the pick or the
+    /// foreground changed. With no engines listed, `set_engine`'s stays.
+    fn refresh_engine(&self) {
+        let mut engines = self.engines();
+        if engines.entries.is_empty() {
+            return;
+        }
+        let effective = engines.effective();
+        engines.paused = effective.as_ref().err().cloned();
+        drop(engines);
+        *self.engine.write().unwrap_or_else(|p| p.into_inner()) = effective.ok();
+    }
+
     fn store(&self) -> MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(|p| p.into_inner())
     }

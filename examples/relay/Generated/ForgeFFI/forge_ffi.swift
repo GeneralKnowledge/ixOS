@@ -552,6 +552,22 @@ fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterFloat: FfiConverterPrimitive {
+    typealias FfiType = Float
+    typealias SwiftType = Float
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Float {
+        return try lift(readFloat(&buf))
+    }
+
+    public static func write(_ value: Float, into buf: inout [UInt8]) {
+        writeFloat(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
     typealias FfiType = Double
     typealias SwiftType = Double
@@ -1007,6 +1023,38 @@ public protocol AssistantCoreProtocol: AnyObject, Sendable {
      */
     func startConversation(characterId: String) throws  -> AssistantConversation
     
+    /**
+     * Adds (or replaces, by id) one of the phone's engines. `phone_gpu`:
+     * it runs on the GPU (llama.cpp Metal). The first engine added becomes
+     * the pick.
+     */
+    func addEngine(engine: AiModel, phoneGpu: Bool) 
+    
+    /**
+     * Why no engine answers now (off screen with only GPU engines, say),
+     * or `None` when one does.
+     */
+    func enginePaused()  -> String?
+    
+    func engines()  -> [EngineOption]
+    
+    func removeLaptop() 
+    
+    func selectEngine(id: String) throws 
+    
+    /**
+     * The app left or came back to the screen. Off screen, an engine that
+     * needs the GPU stands down: an answer it is writing is stopped first.
+     */
+    func setInBackground(inBackground: Bool) 
+    
+    /**
+     * Adds the laptop's OpenAI-style server (`bonsai_serve`,
+     * `llama-server`) at `address`: `100.x.y.z:8642`, or a full
+     * `http(s)://…` address, with or without `/v1`.
+     */
+    func useLaptop(address: String) throws 
+    
 }
 /**
  * The assistant. `ChatCore::assistant()` hands out the app's one instance.
@@ -1198,6 +1246,87 @@ open func startConversation(characterId: String)throws  -> AssistantConversation
         FfiConverterString.lower(characterId),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Adds (or replaces, by id) one of the phone's engines. `phone_gpu`:
+     * it runs on the GPU (llama.cpp Metal). The first engine added becomes
+     * the pick.
+     */
+open func addEngine(engine: AiModel, phoneGpu: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_assistantcore_add_engine(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeAiModel_lower(engine),
+        FfiConverterBool.lower(phoneGpu),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Why no engine answers now (off screen with only GPU engines, say),
+     * or `None` when one does.
+     */
+open func enginePaused() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_assistantcore_engine_paused(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func engines() -> [EngineOption]  {
+    return try!  FfiConverterSequenceTypeEngineOption.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_assistantcore_engines(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func removeLaptop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_assistantcore_remove_laptop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func selectEngine(id: String)throws   {try rustCallWithError(FfiConverterTypeAssistantError_lift) {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_assistantcore_select_engine(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The app left or came back to the screen. Off screen, an engine that
+     * needs the GPU stands down: an answer it is writing is stopped first.
+     */
+open func setInBackground(inBackground: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_assistantcore_set_in_background(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(inBackground),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Adds the laptop's OpenAI-style server (`bonsai_serve`,
+     * `llama-server`) at `address`: `100.x.y.z:8642`, or a full
+     * `http(s)://…` address, with or without `/v1`.
+     */
+open func useLaptop(address: String)throws   {try rustCallWithError(FfiConverterTypeAssistantError_lift) {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_assistantcore_use_laptop(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(address),uniffiCallStatus
+    )
+}
 }
     
 
@@ -2675,6 +2804,12 @@ public protocol ChatCoreProtocol: AnyObject, Sendable {
     func checkAccount() async throws  -> ChatAccount
     
     /**
+     * The companion: a listening session with an AI in the room
+     * (companion.rs). Uses the assistant's engine.
+     */
+    func companion()  -> CompanionCore
+    
+    /**
      * Creates a conversation on the server. It is added to the list
      * (`ConversationUpdated`) and returned, ready to open.
      */
@@ -3114,6 +3249,19 @@ open func checkAccount()async throws  -> ChatAccount  {
             liftFunc: FfiConverterTypeChatAccount_lift,
             errorHandler: FfiConverterTypeChatError_lift
         )
+}
+    
+    /**
+     * The companion: a listening session with an AI in the room
+     * (companion.rs). Uses the assistant's engine.
+     */
+open func companion() -> CompanionCore  {
+    return try!  FfiConverterTypeCompanionCore_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_chatcore_companion(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -3880,6 +4028,381 @@ public func FfiConverterTypeChatEvents_lift(_ handle: UInt64) throws -> ChatEven
 #endif
 public func FfiConverterTypeChatEvents_lower(_ value: ChatEvents) -> UInt64 {
     return FfiConverterTypeChatEvents.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The companion. `ChatCore::companion()` hands out the app's one instance.
+ */
+public protocol CompanionCoreProtocol: AnyObject, Sendable {
+    
+    /**
+     * Ends the session: stops any answer and the observer. Swift stops the
+     * microphone and the voice.
+     */
+    func end() 
+    
+    /**
+     * A finished stretch of speech. `addressed`: the person used the
+     * talk-to-it button; the name and follow-up questions are detected
+     * here too.
+     */
+    func heard(text: String, speaker: String, confidence: Float, addressed: Bool, nowMs: Int64) 
+    
+    func setMode(mode: CompanionMode) 
+    
+    /**
+     * The name it answers to.
+     */
+    func setName(name: String) 
+    
+    func snapshot()  -> CompanionSnapshot
+    
+    /**
+     * The voice finished everything it was given. Ends the turn once the
+     * model has finished writing it too.
+     */
+    func speechFinished(nowMs: Int64) 
+    
+    /**
+     * Voice activity: someone started speaking (barge-in).
+     */
+    func speechStarted(nowMs: Int64) 
+    
+    /**
+     * Starts a listening session (Swift starts the microphone after).
+     */
+    func start(mode: CompanionMode) 
+    
+    /**
+     * Sentences ready to speak, and whether to stop the voice first.
+     */
+    func takeSpeech()  -> CompanionSpeech
+    
+    /**
+     * About four times a second while the session is open.
+     */
+    func tick(nowMs: Int64) 
+    
+    func closeWorkspace(workspace: String) 
+    
+    /**
+     * The companion's notes, for its screen.
+     */
+    func notes()  -> [String]
+    
+    /**
+     * Opens the live summary workspace (again, if it is open).
+     */
+    func openSummaryWorkspace(nowMs: Int64)  -> WorkspacePage
+    
+    /**
+     * The person's answer to a `needs_person` call. Returns the outcome
+     * JSON to hand back to the page.
+     */
+    func workspaceConfirm(workspace: String, id: String, allowed: Bool)  -> String
+    
+    /**
+     * One message from the web view showing `workspace`, as JSON. Returns
+     * the JSON the page's promise resolves with: refused, noted, done with
+     * the tool's outcome, or `needs_person` (show a native confirmation,
+     * then call `workspace_confirm`).
+     */
+    func workspaceMessage(workspace: String, message: String, nowMs: Int64)  -> String
+    
+}
+/**
+ * The companion. `ChatCore::companion()` hands out the app's one instance.
+ */
+open class CompanionCore: CompanionCoreProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_relay_core_fn_clone_companioncore(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_relay_core_fn_free_companioncore(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Ends the session: stops any answer and the observer. Swift stops the
+     * microphone and the voice.
+     */
+open func end()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_end(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * A finished stretch of speech. `addressed`: the person used the
+     * talk-to-it button; the name and follow-up questions are detected
+     * here too.
+     */
+open func heard(text: String, speaker: String, confidence: Float, addressed: Bool, nowMs: Int64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_heard(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(speaker),
+        FfiConverterFloat.lower(confidence),
+        FfiConverterBool.lower(addressed),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+open func setMode(mode: CompanionMode)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_set_mode(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCompanionMode_lower(mode),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The name it answers to.
+     */
+open func setName(name: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_set_name(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+}
+}
+    
+open func snapshot() -> CompanionSnapshot  {
+    return try!  FfiConverterTypeCompanionSnapshot_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_snapshot(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The voice finished everything it was given. Ends the turn once the
+     * model has finished writing it too.
+     */
+open func speechFinished(nowMs: Int64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_speech_finished(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Voice activity: someone started speaking (barge-in).
+     */
+open func speechStarted(nowMs: Int64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_speech_started(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Starts a listening session (Swift starts the microphone after).
+     */
+open func start(mode: CompanionMode)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_start(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeCompanionMode_lower(mode),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sentences ready to speak, and whether to stop the voice first.
+     */
+open func takeSpeech() -> CompanionSpeech  {
+    return try!  FfiConverterTypeCompanionSpeech_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_take_speech(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * About four times a second while the session is open.
+     */
+open func tick(nowMs: Int64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_tick(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+    
+open func closeWorkspace(workspace: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_close_workspace(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(workspace),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The companion's notes, for its screen.
+     */
+open func notes() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_notes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Opens the live summary workspace (again, if it is open).
+     */
+open func openSummaryWorkspace(nowMs: Int64) -> WorkspacePage  {
+    return try!  FfiConverterTypeWorkspacePage_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_open_summary_workspace(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The person's answer to a `needs_person` call. Returns the outcome
+     * JSON to hand back to the page.
+     */
+open func workspaceConfirm(workspace: String, id: String, allowed: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_workspace_confirm(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(workspace),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(allowed),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * One message from the web view showing `workspace`, as JSON. Returns
+     * the JSON the page's promise resolves with: refused, noted, done with
+     * the tool's outcome, or `needs_person` (show a native confirmation,
+     * then call `workspace_confirm`).
+     */
+open func workspaceMessage(workspace: String, message: String, nowMs: Int64) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_relay_core_fn_method_companioncore_workspace_message(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(workspace),
+        FfiConverterString.lower(message),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCompanionCore: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CompanionCore
+
+    public static func lift(_ handle: UInt64) throws -> CompanionCore {
+        return CompanionCore(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CompanionCore) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionCore {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CompanionCore, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionCore_lift(_ handle: UInt64) throws -> CompanionCore {
+    return try FfiConverterTypeCompanionCore.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionCore_lower(_ value: CompanionCore) -> UInt64 {
+    return FfiConverterTypeCompanionCore.lower(value)
 }
 
 
@@ -8742,6 +9265,289 @@ public func FfiConverterTypeCodeSize_lower(_ value: CodeSize) -> RustBuffer {
 }
 
 
+public struct CompanionLine: Equatable, Hashable {
+    public var speaker: CompanionSpeaker
+    /**
+     * "speaker 1", or the companion's name.
+     */
+    public var label: String
+    /**
+     * How sure the speaker label is, 0 to 1 (1 for the companion).
+     */
+    public var confidence: Float
+    public var text: String
+    /**
+     * The companion was talked over here; `text` is what it got out.
+     */
+    public var cutOff: Bool
+    public var atMs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(speaker: CompanionSpeaker, 
+        /**
+         * "speaker 1", or the companion's name.
+         */label: String, 
+        /**
+         * How sure the speaker label is, 0 to 1 (1 for the companion).
+         */confidence: Float, text: String, 
+        /**
+         * The companion was talked over here; `text` is what it got out.
+         */cutOff: Bool, atMs: Int64) {
+        self.speaker = speaker
+        self.label = label
+        self.confidence = confidence
+        self.text = text
+        self.cutOff = cutOff
+        self.atMs = atMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CompanionLine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCompanionLine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionLine {
+        return
+            try CompanionLine(
+                speaker: FfiConverterTypeCompanionSpeaker.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                confidence: FfiConverterFloat.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                cutOff: FfiConverterBool.read(from: &buf), 
+                atMs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CompanionLine, into buf: inout [UInt8]) {
+        FfiConverterTypeCompanionSpeaker.write(value.speaker, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterFloat.write(value.confidence, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.cutOff, into: &buf)
+        FfiConverterInt64.write(value.atMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionLine_lift(_ buf: RustBuffer) throws -> CompanionLine {
+    return try FfiConverterTypeCompanionLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionLine_lower(_ value: CompanionLine) -> RustBuffer {
+    return FfiConverterTypeCompanionLine.lower(value)
+}
+
+
+public struct CompanionSnapshot: Equatable, Hashable {
+    public var listening: Bool
+    public var mode: CompanionMode
+    public var name: String
+    public var summary: String
+    public var transcript: [CompanionLine]
+    /**
+     * Remarks it is holding for a good moment.
+     */
+    public var heldRemarks: UInt32
+    /**
+     * Its turn is in flight (being written or spoken).
+     */
+    public var turnActive: Bool
+    /**
+     * The model is still writing the turn.
+     */
+    public var writing: Bool
+    public var observerRunning: Bool
+    /**
+     * Why it can't answer now (no engine, the phone is locked and the pick
+     * needs the GPU).
+     */
+    public var paused: String?
+    /**
+     * Unprompted remarks said this session, and interruptions.
+     */
+    public var remarksSaid: UInt32
+    public var interruptions: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(listening: Bool, mode: CompanionMode, name: String, summary: String, transcript: [CompanionLine], 
+        /**
+         * Remarks it is holding for a good moment.
+         */heldRemarks: UInt32, 
+        /**
+         * Its turn is in flight (being written or spoken).
+         */turnActive: Bool, 
+        /**
+         * The model is still writing the turn.
+         */writing: Bool, observerRunning: Bool, 
+        /**
+         * Why it can't answer now (no engine, the phone is locked and the pick
+         * needs the GPU).
+         */paused: String?, 
+        /**
+         * Unprompted remarks said this session, and interruptions.
+         */remarksSaid: UInt32, interruptions: UInt32) {
+        self.listening = listening
+        self.mode = mode
+        self.name = name
+        self.summary = summary
+        self.transcript = transcript
+        self.heldRemarks = heldRemarks
+        self.turnActive = turnActive
+        self.writing = writing
+        self.observerRunning = observerRunning
+        self.paused = paused
+        self.remarksSaid = remarksSaid
+        self.interruptions = interruptions
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CompanionSnapshot: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCompanionSnapshot: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionSnapshot {
+        return
+            try CompanionSnapshot(
+                listening: FfiConverterBool.read(from: &buf), 
+                mode: FfiConverterTypeCompanionMode.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                summary: FfiConverterString.read(from: &buf), 
+                transcript: FfiConverterSequenceTypeCompanionLine.read(from: &buf), 
+                heldRemarks: FfiConverterUInt32.read(from: &buf), 
+                turnActive: FfiConverterBool.read(from: &buf), 
+                writing: FfiConverterBool.read(from: &buf), 
+                observerRunning: FfiConverterBool.read(from: &buf), 
+                paused: FfiConverterOptionString.read(from: &buf), 
+                remarksSaid: FfiConverterUInt32.read(from: &buf), 
+                interruptions: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CompanionSnapshot, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.listening, into: &buf)
+        FfiConverterTypeCompanionMode.write(value.mode, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.summary, into: &buf)
+        FfiConverterSequenceTypeCompanionLine.write(value.transcript, into: &buf)
+        FfiConverterUInt32.write(value.heldRemarks, into: &buf)
+        FfiConverterBool.write(value.turnActive, into: &buf)
+        FfiConverterBool.write(value.writing, into: &buf)
+        FfiConverterBool.write(value.observerRunning, into: &buf)
+        FfiConverterOptionString.write(value.paused, into: &buf)
+        FfiConverterUInt32.write(value.remarksSaid, into: &buf)
+        FfiConverterUInt32.write(value.interruptions, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionSnapshot_lift(_ buf: RustBuffer) throws -> CompanionSnapshot {
+    return try FfiConverterTypeCompanionSnapshot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionSnapshot_lower(_ value: CompanionSnapshot) -> RustBuffer {
+    return FfiConverterTypeCompanionSnapshot.lower(value)
+}
+
+
+/**
+ * What Swift should do with its voice now.
+ */
+public struct CompanionSpeech: Equatable, Hashable {
+    /**
+     * Stop speaking at once and drop anything queued (an interruption).
+     */
+    public var stop: Bool
+    /**
+     * Sentences to speak, in order.
+     */
+    public var sentences: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Stop speaking at once and drop anything queued (an interruption).
+         */stop: Bool, 
+        /**
+         * Sentences to speak, in order.
+         */sentences: [String]) {
+        self.stop = stop
+        self.sentences = sentences
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CompanionSpeech: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCompanionSpeech: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionSpeech {
+        return
+            try CompanionSpeech(
+                stop: FfiConverterBool.read(from: &buf), 
+                sentences: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CompanionSpeech, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.stop, into: &buf)
+        FfiConverterSequenceString.write(value.sentences, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionSpeech_lift(_ buf: RustBuffer) throws -> CompanionSpeech {
+    return try FfiConverterTypeCompanionSpeech.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionSpeech_lower(_ value: CompanionSpeech) -> RustBuffer {
+    return FfiConverterTypeCompanionSpeech.lower(value)
+}
+
+
 /**
  * A URL the app was opened with (custom scheme, universal link
  * or notification tap), split into parts.
@@ -9234,6 +10040,105 @@ public func FfiConverterTypeDevicesSynced_lift(_ buf: RustBuffer) throws -> Devi
 #endif
 public func FfiConverterTypeDevicesSynced_lower(_ value: DevicesSynced) -> RustBuffer {
     return FfiConverterTypeDevicesSynced.lower(value)
+}
+
+
+/**
+ * One engine as the picker shows it.
+ */
+public struct EngineOption: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var location: EngineLocation
+    public var phoneGpu: Bool
+    public var contextTokens: UInt32
+    /**
+     * The person's pick.
+     */
+    public var selected: Bool
+    /**
+     * The one answering now (the pick, or its stand-in off screen).
+     */
+    public var effective: Bool
+    /**
+     * Why it can't answer now, if it can't.
+     */
+    public var whyNot: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, location: EngineLocation, phoneGpu: Bool, contextTokens: UInt32, 
+        /**
+         * The person's pick.
+         */selected: Bool, 
+        /**
+         * The one answering now (the pick, or its stand-in off screen).
+         */effective: Bool, 
+        /**
+         * Why it can't answer now, if it can't.
+         */whyNot: String?) {
+        self.id = id
+        self.name = name
+        self.location = location
+        self.phoneGpu = phoneGpu
+        self.contextTokens = contextTokens
+        self.selected = selected
+        self.effective = effective
+        self.whyNot = whyNot
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EngineOption: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEngineOption: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EngineOption {
+        return
+            try EngineOption(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                location: FfiConverterTypeEngineLocation.read(from: &buf), 
+                phoneGpu: FfiConverterBool.read(from: &buf), 
+                contextTokens: FfiConverterUInt32.read(from: &buf), 
+                selected: FfiConverterBool.read(from: &buf), 
+                effective: FfiConverterBool.read(from: &buf), 
+                whyNot: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EngineOption, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeEngineLocation.write(value.location, into: &buf)
+        FfiConverterBool.write(value.phoneGpu, into: &buf)
+        FfiConverterUInt32.write(value.contextTokens, into: &buf)
+        FfiConverterBool.write(value.selected, into: &buf)
+        FfiConverterBool.write(value.effective, into: &buf)
+        FfiConverterOptionString.write(value.whyNot, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEngineOption_lift(_ buf: RustBuffer) throws -> EngineOption {
+    return try FfiConverterTypeEngineOption.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEngineOption_lower(_ value: EngineOption) -> RustBuffer {
+    return FfiConverterTypeEngineOption.lower(value)
 }
 
 
@@ -10883,6 +11788,67 @@ public func FfiConverterTypeTrustOffer_lift(_ buf: RustBuffer) throws -> TrustOf
 #endif
 public func FfiConverterTypeTrustOffer_lower(_ value: TrustOffer) -> RustBuffer {
     return FfiConverterTypeTrustOffer.lower(value)
+}
+
+
+/**
+ * A page to show: its id (pass it back with every message) and its HTML.
+ */
+public struct WorkspacePage: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var html: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, html: String) {
+        self.id = id
+        self.title = title
+        self.html = html
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WorkspacePage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWorkspacePage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WorkspacePage {
+        return
+            try WorkspacePage(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                html: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WorkspacePage, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.html, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWorkspacePage_lift(_ buf: RustBuffer) throws -> WorkspacePage {
+    return try FfiConverterTypeWorkspacePage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWorkspacePage_lower(_ value: WorkspacePage) -> RustBuffer {
+    return FfiConverterTypeWorkspacePage.lower(value)
 }
 
 
@@ -12594,6 +13560,170 @@ public func FfiConverterTypeCodeSend_lower(_ value: CodeSend) -> RustBuffer {
 
 
 
+
+public enum CompanionMode: Equatable, Hashable {
+    
+    /**
+     * Takes part: answers, and now and then says something of its own.
+     */
+    case hangingOut
+    /**
+     * Keeps the summary; answers only when addressed.
+     */
+    case listening
+    /**
+     * Answers when addressed and reports on tasks.
+     */
+    case working
+    /**
+     * Never starts speaking; answers when addressed.
+     */
+    case quiet
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CompanionMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCompanionMode: FfiConverterRustBuffer {
+    typealias SwiftType = CompanionMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .hangingOut
+        
+        case 2: return .listening
+        
+        case 3: return .working
+        
+        case 4: return .quiet
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CompanionMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .hangingOut:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .listening:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .working:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .quiet:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionMode_lift(_ buf: RustBuffer) throws -> CompanionMode {
+    return try FfiConverterTypeCompanionMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionMode_lower(_ value: CompanionMode) -> RustBuffer {
+    return FfiConverterTypeCompanionMode.lower(value)
+}
+
+
+
+
+public enum CompanionSpeaker: Equatable, Hashable {
+    
+    /**
+     * A person (the label is a guess).
+     */
+    case person
+    /**
+     * The companion.
+     */
+    case companion
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension CompanionSpeaker: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCompanionSpeaker: FfiConverterRustBuffer {
+    typealias SwiftType = CompanionSpeaker
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionSpeaker {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .person
+        
+        case 2: return .companion
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CompanionSpeaker, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .person:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .companion:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionSpeaker_lift(_ buf: RustBuffer) throws -> CompanionSpeaker {
+    return try FfiConverterTypeCompanionSpeaker.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionSpeaker_lower(_ value: CompanionSpeaker) -> RustBuffer {
+    return FfiConverterTypeCompanionSpeaker.lower(value)
+}
+
+
+
 /**
  * Which kinds of route Relay may use to reach a trusted device.
  */
@@ -12743,6 +13873,72 @@ public func FfiConverterTypeDirection_lift(_ buf: RustBuffer) throws -> Directio
 #endif
 public func FfiConverterTypeDirection_lower(_ value: Direction) -> RustBuffer {
     return FfiConverterTypeDirection.lower(value)
+}
+
+
+
+
+public enum EngineLocation: Equatable, Hashable {
+    
+    case phone
+    case laptop
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension EngineLocation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEngineLocation: FfiConverterRustBuffer {
+    typealias SwiftType = EngineLocation
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EngineLocation {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .phone
+        
+        case 2: return .laptop
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: EngineLocation, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .phone:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .laptop:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEngineLocation_lift(_ buf: RustBuffer) throws -> EngineLocation {
+    return try FfiConverterTypeEngineLocation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEngineLocation_lower(_ value: EngineLocation) -> RustBuffer {
+    return FfiConverterTypeEngineLocation.lower(value)
 }
 
 
@@ -15143,6 +16339,31 @@ fileprivate struct FfiConverterSequenceTypeChatReaction: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCompanionLine: FfiConverterRustBuffer {
+    typealias SwiftType = [CompanionLine]
+
+    public static func write(_ value: [CompanionLine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCompanionLine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CompanionLine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CompanionLine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCompanionLine.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDevice: FfiConverterRustBuffer {
     typealias SwiftType = [Device]
 
@@ -15160,6 +16381,31 @@ fileprivate struct FfiConverterSequenceTypeDevice: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDevice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeEngineOption: FfiConverterRustBuffer {
+    typealias SwiftType = [EngineOption]
+
+    public static func write(_ value: [EngineOption], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEngineOption.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EngineOption] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EngineOption]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEngineOption.read(from: &buf))
         }
         return seq
     }
@@ -16190,6 +17436,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_relay_core_checksum_method_chatcore_check_account() != 64903) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_relay_core_checksum_method_chatcore_companion() != 15386) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_relay_core_checksum_method_chatcore_create_conversation() != 30780) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16331,6 +17580,27 @@ private let initializationResult: InitializationResult = {
     if (uniffi_relay_core_checksum_method_assistantcore_start_conversation() != 43936) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_relay_core_checksum_method_assistantcore_add_engine() != 6790) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_assistantcore_engine_paused() != 7173) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_assistantcore_engines() != 18196) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_assistantcore_remove_laptop() != 51067) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_assistantcore_select_engine() != 19694) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_assistantcore_set_in_background() != 52999) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_assistantcore_use_laptop() != 10110) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_relay_core_checksum_method_assistantgeneration_cancel() != 64730) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -16347,6 +17617,51 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_core_checksum_method_assistantgeneration_next() != 18050) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_end() != 25538) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_heard() != 35491) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_set_mode() != 28122) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_set_name() != 7184) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_snapshot() != 29733) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_speech_finished() != 27626) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_speech_started() != 60067) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_start() != 18764) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_take_speech() != 2477) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_tick() != 60535) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_close_workspace() != 56829) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_notes() != 58151) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_open_summary_workspace() != 42686) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_workspace_confirm() != 55275) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_relay_core_checksum_method_companioncore_workspace_message() != 51690) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_relay_core_checksum_method_localnotifier_schedule() != 28491) {
