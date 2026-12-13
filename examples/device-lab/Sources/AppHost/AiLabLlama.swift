@@ -436,7 +436,7 @@ final class LlamaRuntime: @unchecked Sendable {
     /// one token of its own, and drops the rest from both caches.
     private func answerWithDrafts(
         context: OpaquePointer, vocab: OpaquePointer, mtp: LlamaMtp,
-        sampler: UnsafeMutablePointer<llama_sampler>, maxTokens: Int, sink: TextSink
+        sampler: UnsafeMutablePointer<llama_sampler>, maxTokens: Int, sink: any LlamaSink
     ) throws {
         let vocabSize = Int(llama_vocab_n_tokens(vocab))
         var pending: [UInt8] = []
