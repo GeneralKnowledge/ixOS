@@ -71,9 +71,11 @@ The fields are the ones the "Make Bonsai a reliable tool user" track asked for, 
 | `runtime` | native, JavaScript, WASM, Python, workflow, remote |
 | `origin` | core, community, experimental (written by the entity), external (MCP, a server) |
 
-The **least approval** is set by origin and effect and enforced at registration: anything that changes what other people see is asked at least once; an experimental tool that changes anything is asked every time; an external tool that changes the outside is asked every time. A tool the entity writes can never register itself with less.
+The **least approval** is set by origin and effect and enforced at registration: anything that changes what other people see is asked at least once (a standing permission); a consequential tool (ban, delete, spend) declares `always`, and an `always` approval covers one call with one argument set, once (shared contract `tool/1.0`); an experimental tool that changes anything is asked every time; an external tool that changes the outside is asked every time. A tool the entity writes can never register itself with less.
 
 **The model proposes, the runtime executes.** `Registry::check` returns either a checked call (with whether to ask the person) or a structured error the model can act on: unknown tool with a close name (`did_you_mean`), `invalid_args` listing every argument problem at once (`{"path": "args.url", "issue": "missing" | "unexpected" | "bad", "expected": ...}`), not permitted with the capability and target. The tool-use thread's runtime (1060 branch `claude/project-thread-7nxflw`, `experiments/tooluse/runtime.py`) emits the same contract fields, least-approval rule and error names. This is the recovery loop the tool-use track wants to measure.
+
+**Shared contracts.** The wire shapes (tool, activity and cancellation, memory with provenance, capability profiles, split classification) are versioned in the 1060 repo's `experiments/contracts/` with fixtures for valid, invalid, denied, pending-approval, cancel and failure cases. `sync_to_ixos.sh` copies them into `entity-core/contracts/`, and `entity-core/tests/contracts.rs` checks them against `src/contract.rs`: permission (a standing grant), operation approval (bound to a call id and an argument hash, used once) and execution are separate; a scheduler cancel never rolls back an external action.
 
 ### Runtimes
 
