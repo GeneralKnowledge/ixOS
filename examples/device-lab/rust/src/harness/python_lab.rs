@@ -1440,6 +1440,31 @@ finally:
     )
 }
 
+/// A check Think It Through runs (rust/src/reasoner): the model's own
+/// Python, run as a script in the folder `root` with the harness's guard on
+/// and the network off. A failure prints its traceback and the failure
+/// mark, so tell a failed check by [`printed_failure`], not by the host's
+/// `ok`.
+pub(crate) fn guarded_check(root: &Path, code: &str) -> String {
+    let action = format!(
+        "_source = {source}\n    exec(compile(_source, os.path.join(_root, 'check.py'), 'exec'), {{'__name__': '__main__'}})\n",
+        source = py_str(code)
+    );
+    wrapper(root, false, &action, false)
+}
+
+/// Whether a run of [`guarded_check`] failed, and its output without the
+/// mark.
+pub(crate) fn printed_failure(output: &str) -> (bool, String) {
+    let failed = output.lines().any(|l| l.starts_with(FAILED_MARK));
+    let text = output
+        .lines()
+        .filter(|l| !l.starts_with(FAILED_MARK))
+        .collect::<Vec<_>>()
+        .join("\n");
+    (failed, text)
+}
+
 /// A script Python Lab runs for the person, in the project folder
 /// `project`: the harness's wrapper (the folder, `sys.path`, the project's
 /// modules forgotten, tracebacks cut to the project's frames, writes kept

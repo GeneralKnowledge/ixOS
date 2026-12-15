@@ -2933,6 +2933,294 @@ public func FfiConverterTypeBonsaiHarness_lower(_ value: BonsaiHarness) -> UInt6
 
 
 /**
+ * Think It Through, for the screen.
+ */
+public protocol BonsaiReasonerProtocol: AnyObject, Sendable {
+    
+    func samples()  -> [ReasonerSample]
+    
+    /**
+     * Changes the switches (not while a question runs: that run keeps the
+     * ones it started with) and keeps them for next time.
+     */
+    func setSettings(settings: ReasonerSettings) throws 
+    
+    /**
+     * The phone's time zone now: minutes east of UTC and its name. The
+     * host sets it before each run, so the clock and sun tools give local
+     * times.
+     */
+    func setTimeZone(utcOffsetMinutes: Int32, name: String) 
+    
+    func settings()  -> ReasonerSettings
+    
+    func snapshot()  -> ReasonerSnapshot
+    
+    /**
+     * Works on the person's own question.
+     */
+    func start(model: ReasonerModel, question: String) throws 
+    
+    /**
+     * Works on a sample with the model, and says whether it got it right.
+     */
+    func startSample(model: ReasonerModel, id: String) throws 
+    
+    /**
+     * Replays a sample's known answers, with no model: proves the steps,
+     * the Python checks and the voice on the phone.
+     */
+    func startScripted(id: String) throws 
+    
+    /**
+     * Stops the model at its next token, or the Python check.
+     */
+    func stop() 
+    
+    /**
+     * The run as text, to copy.
+     */
+    func transcript()  -> String
+    
+}
+/**
+ * Think It Through, for the screen.
+ */
+open class BonsaiReasoner: BonsaiReasonerProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_forge_ffi_fn_clone_bonsaireasoner(self.handle, $0) }
+    }
+    /**
+     * `python` checks answers when there is one; `folder` keeps the
+     * settings and is where checks run.
+     */
+public convenience init(python: PythonHost?, folder: String) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_constructor_bonsaireasoner_new(
+        FfiConverterOptionTypePythonHost.lower(python),
+        FfiConverterString.lower(folder),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_forge_ffi_fn_free_bonsaireasoner(handle, $0) }
+    }
+
+    
+
+    
+open func samples() -> [ReasonerSample]  {
+    return try!  FfiConverterSequenceTypeReasonerSample.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_samples(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Changes the switches (not while a question runs: that run keeps the
+     * ones it started with) and keeps them for next time.
+     */
+open func setSettings(settings: ReasonerSettings)throws   {try rustCallWithError(FfiConverterTypeReasonerError_lift) {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_set_settings(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeReasonerSettings_lower(settings),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The phone's time zone now: minutes east of UTC and its name. The
+     * host sets it before each run, so the clock and sun tools give local
+     * times.
+     */
+open func setTimeZone(utcOffsetMinutes: Int32, name: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_set_time_zone(
+            self.uniffiCloneHandle(),
+        FfiConverterInt32.lower(utcOffsetMinutes),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+}
+}
+    
+open func settings() -> ReasonerSettings  {
+    return try!  FfiConverterTypeReasonerSettings_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_settings(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func snapshot() -> ReasonerSnapshot  {
+    return try!  FfiConverterTypeReasonerSnapshot_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_snapshot(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Works on the person's own question.
+     */
+open func start(model: ReasonerModel, question: String)throws   {try rustCallWithError(FfiConverterTypeReasonerError_lift) {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_start(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeReasonerModel_lower(model),
+        FfiConverterString.lower(question),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Works on a sample with the model, and says whether it got it right.
+     */
+open func startSample(model: ReasonerModel, id: String)throws   {try rustCallWithError(FfiConverterTypeReasonerError_lift) {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_start_sample(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeReasonerModel_lower(model),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Replays a sample's known answers, with no model: proves the steps,
+     * the Python checks and the voice on the phone.
+     */
+open func startScripted(id: String)throws   {try rustCallWithError(FfiConverterTypeReasonerError_lift) {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_start_scripted(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Stops the model at its next token, or the Python check.
+     */
+open func stop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_stop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The run as text, to copy.
+     */
+open func transcript() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_transcript(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBonsaiReasoner: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = BonsaiReasoner
+
+    public static func lift(_ handle: UInt64) throws -> BonsaiReasoner {
+        return BonsaiReasoner(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: BonsaiReasoner) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BonsaiReasoner {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: BonsaiReasoner, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBonsaiReasoner_lift(_ handle: UInt64) throws -> BonsaiReasoner {
+    return try FfiConverterTypeBonsaiReasoner.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBonsaiReasoner_lower(_ value: BonsaiReasoner) -> UInt64 {
+    return FfiConverterTypeBonsaiReasoner.lower(value)
+}
+
+
+
+
+
+
+/**
  * Implemented by the host (iOS: `NWPathMonitor`).
  */
 public protocol ConnectivityMonitor: AnyObject, Sendable {
@@ -6628,6 +6916,283 @@ public func FfiConverterTypePythonHost_lift(_ handle: UInt64) throws -> PythonHo
 #endif
 public func FfiConverterTypePythonHost_lower(_ value: PythonHost) -> UInt64 {
     return FfiConverterTypePythonHost.lower(value)
+}
+
+
+
+
+
+
+/**
+ * A model Think It Through can drive, implemented by the host (iOS:
+ * llama.cpp's `LlamaCppModel`). `grammar` is a GBNF grammar the answer
+ * must follow. `answer_prefix` is what the model's turn starts with in
+ * place of the empty thinking block: `"<think>\n"` lets it think; a closed
+ * block with text in it hands it the thinking it did before. Rust calls
+ * `generate` from a thread of its own, one request at a time.
+ */
+public protocol ReasonerModel: AnyObject, Sendable {
+    
+    func describe()  -> AiModelInfo
+    
+    func generate(request: AiRequest, grammar: String?, answerPrefix: String?, sink: TextSink) async throws 
+    
+}
+/**
+ * A model Think It Through can drive, implemented by the host (iOS:
+ * llama.cpp's `LlamaCppModel`). `grammar` is a GBNF grammar the answer
+ * must follow. `answer_prefix` is what the model's turn starts with in
+ * place of the empty thinking block: `"<think>\n"` lets it think; a closed
+ * block with text in it hands it the thinking it did before. Rust calls
+ * `generate` from a thread of its own, one request at a time.
+ */
+open class ReasonerModelImpl: ReasonerModel, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_forge_ffi_fn_clone_reasonermodel(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_forge_ffi_fn_free_reasonermodel(handle, $0) }
+    }
+
+    
+
+    
+open func describe() -> AiModelInfo  {
+    return try!  FfiConverterTypeAiModelInfo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_reasonermodel_describe(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func generate(request: AiRequest, grammar: String?, answerPrefix: String?, sink: TextSink)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_forge_ffi_fn_method_reasonermodel_generate(
+                        self.uniffiCloneHandle(),FfiConverterTypeAiRequest_lower(request),FfiConverterOptionString.lower(grammar),FfiConverterOptionString.lower(answerPrefix),FfiConverterTypeTextSink_lower(sink)
+                )
+            },
+            pollFunc: ffi_forge_ffi_rust_future_poll_void,
+            completeFunc: ffi_forge_ffi_rust_future_complete_void,
+            freeFunc: ffi_forge_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeAiModelError_lift
+        )
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceReasonerModel {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceReasonerModel = UniffiVTableCallbackInterfaceReasonerModel(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeReasonerModel.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface ReasonerModel: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeReasonerModel.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface ReasonerModel: handle missing in uniffiClone")
+            }
+        },
+        describe: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> AiModelInfo in
+                guard let uniffiObj = try? FfiConverterTypeReasonerModel.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.describe(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterTypeAiModelInfo_lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        generate: { (
+            uniffiHandle: UInt64,
+            request: RustBuffer,
+            grammar: RustBuffer,
+            answerPrefix: RustBuffer,
+            sink: UInt64,
+            uniffiFutureCallback: @escaping UniffiForeignFutureCompleteVoid,
+            uniffiCallbackData: UInt64,
+            uniffiOutDroppedCallback: UnsafeMutablePointer<UniffiForeignFutureDroppedCallbackStruct>
+        ) in
+            let makeCall = {
+                () async throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeReasonerModel.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try await uniffiObj.generate(
+                     request: try FfiConverterTypeAiRequest_lift(request),
+                     grammar: try FfiConverterOptionString.lift(grammar),
+                     answerPrefix: try FfiConverterOptionString.lift(answerPrefix),
+                     sink: try FfiConverterTypeTextSink_lift(sink)
+                )
+            }
+
+            let uniffiHandleSuccess = { (returnValue: ()) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus()
+                    )
+                )
+            }
+            let uniffiHandleError = { (statusCode, errorBuf) in
+                uniffiFutureCallback(
+                    uniffiCallbackData,
+                    UniffiForeignFutureResultVoid(
+                        callStatus: RustCallStatus(code: statusCode, errorBuf: errorBuf)
+                    )
+                )
+            }
+            uniffiTraitInterfaceCallAsyncWithError(
+                makeCall: makeCall,
+                handleSuccess: uniffiHandleSuccess,
+                handleError: uniffiHandleError,
+                lowerError: FfiConverterTypeAiModelError_lower,
+                droppedCallback: uniffiOutDroppedCallback
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceReasonerModel> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceReasonerModel>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitReasonerModel() {
+    uniffi_forge_ffi_fn_init_callback_vtable_reasonermodel(UniffiCallbackInterfaceReasonerModel.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerModel: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<ReasonerModel>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = ReasonerModel
+
+    public static func lift(_ handle: UInt64) throws -> ReasonerModel {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return ReasonerModelImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: ReasonerModel) -> UInt64 {
+         if let rustImpl = value as? ReasonerModelImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerModel {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: ReasonerModel, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerModel_lift(_ handle: UInt64) throws -> ReasonerModel {
+    return try FfiConverterTypeReasonerModel.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerModel_lower(_ value: ReasonerModel) -> UInt64 {
+    return FfiConverterTypeReasonerModel.lower(value)
 }
 
 
@@ -14383,6 +14948,619 @@ public func FfiConverterTypeQueryItem_lower(_ value: QueryItem) -> RustBuffer {
 }
 
 
+public struct ReasonerResult: Equatable, Hashable {
+    public var answer: String
+    public var outcome: ReasonerOutcome
+    public var explanation: String
+    public var attempts: UInt32
+    public var modelCalls: UInt32
+    /**
+     * Estimated tokens the model wrote (about 4 characters each).
+     */
+    public var tokens: UInt64
+    public var totalMs: UInt64
+    /**
+     * For a sample: whether the answer is right.
+     */
+    public var matchesExpected: Bool?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(answer: String, outcome: ReasonerOutcome, explanation: String, attempts: UInt32, modelCalls: UInt32, 
+        /**
+         * Estimated tokens the model wrote (about 4 characters each).
+         */tokens: UInt64, totalMs: UInt64, 
+        /**
+         * For a sample: whether the answer is right.
+         */matchesExpected: Bool?) {
+        self.answer = answer
+        self.outcome = outcome
+        self.explanation = explanation
+        self.attempts = attempts
+        self.modelCalls = modelCalls
+        self.tokens = tokens
+        self.totalMs = totalMs
+        self.matchesExpected = matchesExpected
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ReasonerResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerResult {
+        return
+            try ReasonerResult(
+                answer: FfiConverterString.read(from: &buf), 
+                outcome: FfiConverterTypeReasonerOutcome.read(from: &buf), 
+                explanation: FfiConverterString.read(from: &buf), 
+                attempts: FfiConverterUInt32.read(from: &buf), 
+                modelCalls: FfiConverterUInt32.read(from: &buf), 
+                tokens: FfiConverterUInt64.read(from: &buf), 
+                totalMs: FfiConverterUInt64.read(from: &buf), 
+                matchesExpected: FfiConverterOptionBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReasonerResult, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.answer, into: &buf)
+        FfiConverterTypeReasonerOutcome.write(value.outcome, into: &buf)
+        FfiConverterString.write(value.explanation, into: &buf)
+        FfiConverterUInt32.write(value.attempts, into: &buf)
+        FfiConverterUInt32.write(value.modelCalls, into: &buf)
+        FfiConverterUInt64.write(value.tokens, into: &buf)
+        FfiConverterUInt64.write(value.totalMs, into: &buf)
+        FfiConverterOptionBool.write(value.matchesExpected, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerResult_lift(_ buf: RustBuffer) throws -> ReasonerResult {
+    return try FfiConverterTypeReasonerResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerResult_lower(_ value: ReasonerResult) -> RustBuffer {
+    return FfiConverterTypeReasonerResult.lower(value)
+}
+
+
+/**
+ * One finished run, for comparing settings.
+ */
+public struct ReasonerRunRecord: Equatable, Hashable {
+    public var question: String
+    public var modelName: String
+    public var settings: String
+    public var effort: ReasonerEffort?
+    public var outcome: ReasonerOutcome
+    public var modelCalls: UInt32
+    public var tokens: UInt64
+    public var totalMs: UInt64
+    public var matchesExpected: Bool?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(question: String, modelName: String, settings: String, effort: ReasonerEffort?, outcome: ReasonerOutcome, modelCalls: UInt32, tokens: UInt64, totalMs: UInt64, matchesExpected: Bool?) {
+        self.question = question
+        self.modelName = modelName
+        self.settings = settings
+        self.effort = effort
+        self.outcome = outcome
+        self.modelCalls = modelCalls
+        self.tokens = tokens
+        self.totalMs = totalMs
+        self.matchesExpected = matchesExpected
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ReasonerRunRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerRunRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerRunRecord {
+        return
+            try ReasonerRunRecord(
+                question: FfiConverterString.read(from: &buf), 
+                modelName: FfiConverterString.read(from: &buf), 
+                settings: FfiConverterString.read(from: &buf), 
+                effort: FfiConverterOptionTypeReasonerEffort.read(from: &buf), 
+                outcome: FfiConverterTypeReasonerOutcome.read(from: &buf), 
+                modelCalls: FfiConverterUInt32.read(from: &buf), 
+                tokens: FfiConverterUInt64.read(from: &buf), 
+                totalMs: FfiConverterUInt64.read(from: &buf), 
+                matchesExpected: FfiConverterOptionBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReasonerRunRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.question, into: &buf)
+        FfiConverterString.write(value.modelName, into: &buf)
+        FfiConverterString.write(value.settings, into: &buf)
+        FfiConverterOptionTypeReasonerEffort.write(value.effort, into: &buf)
+        FfiConverterTypeReasonerOutcome.write(value.outcome, into: &buf)
+        FfiConverterUInt32.write(value.modelCalls, into: &buf)
+        FfiConverterUInt64.write(value.tokens, into: &buf)
+        FfiConverterUInt64.write(value.totalMs, into: &buf)
+        FfiConverterOptionBool.write(value.matchesExpected, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerRunRecord_lift(_ buf: RustBuffer) throws -> ReasonerRunRecord {
+    return try FfiConverterTypeReasonerRunRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerRunRecord_lower(_ value: ReasonerRunRecord) -> RustBuffer {
+    return FfiConverterTypeReasonerRunRecord.lower(value)
+}
+
+
+/**
+ * A sample question.
+ */
+public struct ReasonerSample: Equatable, Hashable {
+    public var id: String
+    public var title: String
+    public var question: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, title: String, question: String) {
+        self.id = id
+        self.title = title
+        self.question = question
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ReasonerSample: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerSample: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerSample {
+        return
+            try ReasonerSample(
+                id: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                question: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReasonerSample, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.question, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerSample_lift(_ buf: RustBuffer) throws -> ReasonerSample {
+    return try FfiConverterTypeReasonerSample.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerSample_lower(_ value: ReasonerSample) -> RustBuffer {
+    return FfiConverterTypeReasonerSample.lower(value)
+}
+
+
+/**
+ * The switches, kept between launches.
+ */
+public struct ReasonerSettings: Equatable, Hashable {
+    public var effort: ReasonerEffort
+    /**
+     * A short task contract (outcome, what it may rely on, what a correct
+     * answer looks like, what to do when it can't establish one) instead
+     * of a general instruction.
+     */
+    public var taskContract: Bool
+    /**
+     * A short plan of steps before answering (Careful and Thorough).
+     */
+    public var planFirst: Bool
+    /**
+     * Qwen's thinking mode before each answer, up to `thinking_tokens`.
+     */
+    public var thinking: Bool
+    public var thinkingTokens: UInt32
+    /**
+     * A small state record (objective, known, established, unresolved,
+     * next) that the harness keeps and gives to each new attempt instead
+     * of the whole history.
+     */
+    public var workingMemory: Bool
+    /**
+     * Lets the model use the phone's tools (a calculator, the clock,
+     * where the phone is, sunrise and sunset) instead of guessing.
+     */
+    public var useTools: Bool
+    /**
+     * Runs the model's own calculation or tests in Python and compares
+     * the result with its answer.
+     */
+    public var pythonChecks: Bool
+    /**
+     * Another pass looks for one likely mistake (Thorough, and Auto when
+     * it raises the effort to Thorough).
+     */
+    public var secondOpinion: Bool
+    /**
+     * The phone says each step aloud (the screen always shows them).
+     */
+    public var narrate: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(effort: ReasonerEffort, 
+        /**
+         * A short task contract (outcome, what it may rely on, what a correct
+         * answer looks like, what to do when it can't establish one) instead
+         * of a general instruction.
+         */taskContract: Bool, 
+        /**
+         * A short plan of steps before answering (Careful and Thorough).
+         */planFirst: Bool, 
+        /**
+         * Qwen's thinking mode before each answer, up to `thinking_tokens`.
+         */thinking: Bool, thinkingTokens: UInt32, 
+        /**
+         * A small state record (objective, known, established, unresolved,
+         * next) that the harness keeps and gives to each new attempt instead
+         * of the whole history.
+         */workingMemory: Bool, 
+        /**
+         * Lets the model use the phone's tools (a calculator, the clock,
+         * where the phone is, sunrise and sunset) instead of guessing.
+         */useTools: Bool, 
+        /**
+         * Runs the model's own calculation or tests in Python and compares
+         * the result with its answer.
+         */pythonChecks: Bool, 
+        /**
+         * Another pass looks for one likely mistake (Thorough, and Auto when
+         * it raises the effort to Thorough).
+         */secondOpinion: Bool, 
+        /**
+         * The phone says each step aloud (the screen always shows them).
+         */narrate: Bool) {
+        self.effort = effort
+        self.taskContract = taskContract
+        self.planFirst = planFirst
+        self.thinking = thinking
+        self.thinkingTokens = thinkingTokens
+        self.workingMemory = workingMemory
+        self.useTools = useTools
+        self.pythonChecks = pythonChecks
+        self.secondOpinion = secondOpinion
+        self.narrate = narrate
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ReasonerSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerSettings {
+        return
+            try ReasonerSettings(
+                effort: FfiConverterTypeReasonerEffort.read(from: &buf), 
+                taskContract: FfiConverterBool.read(from: &buf), 
+                planFirst: FfiConverterBool.read(from: &buf), 
+                thinking: FfiConverterBool.read(from: &buf), 
+                thinkingTokens: FfiConverterUInt32.read(from: &buf), 
+                workingMemory: FfiConverterBool.read(from: &buf), 
+                useTools: FfiConverterBool.read(from: &buf), 
+                pythonChecks: FfiConverterBool.read(from: &buf), 
+                secondOpinion: FfiConverterBool.read(from: &buf), 
+                narrate: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReasonerSettings, into buf: inout [UInt8]) {
+        FfiConverterTypeReasonerEffort.write(value.effort, into: &buf)
+        FfiConverterBool.write(value.taskContract, into: &buf)
+        FfiConverterBool.write(value.planFirst, into: &buf)
+        FfiConverterBool.write(value.thinking, into: &buf)
+        FfiConverterUInt32.write(value.thinkingTokens, into: &buf)
+        FfiConverterBool.write(value.workingMemory, into: &buf)
+        FfiConverterBool.write(value.useTools, into: &buf)
+        FfiConverterBool.write(value.pythonChecks, into: &buf)
+        FfiConverterBool.write(value.secondOpinion, into: &buf)
+        FfiConverterBool.write(value.narrate, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerSettings_lift(_ buf: RustBuffer) throws -> ReasonerSettings {
+    return try FfiConverterTypeReasonerSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerSettings_lower(_ value: ReasonerSettings) -> RustBuffer {
+    return FfiConverterTypeReasonerSettings.lower(value)
+}
+
+
+/**
+ * Everything on the Think It Through screen.
+ */
+public struct ReasonerSnapshot: Equatable, Hashable {
+    public var running: Bool
+    public var question: String
+    public var modelName: String
+    public var kind: ReasonerTaskKind?
+    public var effort: ReasonerEffort?
+    public var effortWhy: String
+    /**
+     * What it is doing now, in one sentence.
+     */
+    public var statusLine: String
+    public var steps: [ReasonerStep]
+    /**
+     * The model's text as it writes it.
+     */
+    public var liveText: String
+    /**
+     * The working memory record, when that's on.
+     */
+    public var memory: String?
+    public var result: ReasonerResult?
+    /**
+     * Finished runs, newest first.
+     */
+    public var history: [ReasonerRunRecord]
+    public var settings: ReasonerSettings
+    /**
+     * Whether Python is here to check answers.
+     */
+    public var hasPython: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(running: Bool, question: String, modelName: String, kind: ReasonerTaskKind?, effort: ReasonerEffort?, effortWhy: String, 
+        /**
+         * What it is doing now, in one sentence.
+         */statusLine: String, steps: [ReasonerStep], 
+        /**
+         * The model's text as it writes it.
+         */liveText: String, 
+        /**
+         * The working memory record, when that's on.
+         */memory: String?, result: ReasonerResult?, 
+        /**
+         * Finished runs, newest first.
+         */history: [ReasonerRunRecord], settings: ReasonerSettings, 
+        /**
+         * Whether Python is here to check answers.
+         */hasPython: Bool) {
+        self.running = running
+        self.question = question
+        self.modelName = modelName
+        self.kind = kind
+        self.effort = effort
+        self.effortWhy = effortWhy
+        self.statusLine = statusLine
+        self.steps = steps
+        self.liveText = liveText
+        self.memory = memory
+        self.result = result
+        self.history = history
+        self.settings = settings
+        self.hasPython = hasPython
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ReasonerSnapshot: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerSnapshot: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerSnapshot {
+        return
+            try ReasonerSnapshot(
+                running: FfiConverterBool.read(from: &buf), 
+                question: FfiConverterString.read(from: &buf), 
+                modelName: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterOptionTypeReasonerTaskKind.read(from: &buf), 
+                effort: FfiConverterOptionTypeReasonerEffort.read(from: &buf), 
+                effortWhy: FfiConverterString.read(from: &buf), 
+                statusLine: FfiConverterString.read(from: &buf), 
+                steps: FfiConverterSequenceTypeReasonerStep.read(from: &buf), 
+                liveText: FfiConverterString.read(from: &buf), 
+                memory: FfiConverterOptionString.read(from: &buf), 
+                result: FfiConverterOptionTypeReasonerResult.read(from: &buf), 
+                history: FfiConverterSequenceTypeReasonerRunRecord.read(from: &buf), 
+                settings: FfiConverterTypeReasonerSettings.read(from: &buf), 
+                hasPython: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReasonerSnapshot, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.running, into: &buf)
+        FfiConverterString.write(value.question, into: &buf)
+        FfiConverterString.write(value.modelName, into: &buf)
+        FfiConverterOptionTypeReasonerTaskKind.write(value.kind, into: &buf)
+        FfiConverterOptionTypeReasonerEffort.write(value.effort, into: &buf)
+        FfiConverterString.write(value.effortWhy, into: &buf)
+        FfiConverterString.write(value.statusLine, into: &buf)
+        FfiConverterSequenceTypeReasonerStep.write(value.steps, into: &buf)
+        FfiConverterString.write(value.liveText, into: &buf)
+        FfiConverterOptionString.write(value.memory, into: &buf)
+        FfiConverterOptionTypeReasonerResult.write(value.result, into: &buf)
+        FfiConverterSequenceTypeReasonerRunRecord.write(value.history, into: &buf)
+        FfiConverterTypeReasonerSettings.write(value.settings, into: &buf)
+        FfiConverterBool.write(value.hasPython, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerSnapshot_lift(_ buf: RustBuffer) throws -> ReasonerSnapshot {
+    return try FfiConverterTypeReasonerSnapshot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerSnapshot_lower(_ value: ReasonerSnapshot) -> RustBuffer {
+    return FfiConverterTypeReasonerSnapshot.lower(value)
+}
+
+
+/**
+ * One step, as the screen shows it.
+ */
+public struct ReasonerStep: Equatable, Hashable {
+    public var index: UInt32
+    public var kind: ReasonerStepKind
+    public var state: ReasonerStepState
+    /**
+     * One sentence: what it is doing while it runs, what it found when
+     * done. The phone says it aloud when narration is on.
+     */
+    public var title: String
+    /**
+     * The plan, the working, the check's code and output.
+     */
+    public var detail: String
+    public var startedAtMs: Int64
+    public var durationMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(index: UInt32, kind: ReasonerStepKind, state: ReasonerStepState, 
+        /**
+         * One sentence: what it is doing while it runs, what it found when
+         * done. The phone says it aloud when narration is on.
+         */title: String, 
+        /**
+         * The plan, the working, the check's code and output.
+         */detail: String, startedAtMs: Int64, durationMs: UInt64) {
+        self.index = index
+        self.kind = kind
+        self.state = state
+        self.title = title
+        self.detail = detail
+        self.startedAtMs = startedAtMs
+        self.durationMs = durationMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ReasonerStep: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerStep: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerStep {
+        return
+            try ReasonerStep(
+                index: FfiConverterUInt32.read(from: &buf), 
+                kind: FfiConverterTypeReasonerStepKind.read(from: &buf), 
+                state: FfiConverterTypeReasonerStepState.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf), 
+                startedAtMs: FfiConverterInt64.read(from: &buf), 
+                durationMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReasonerStep, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.index, into: &buf)
+        FfiConverterTypeReasonerStepKind.write(value.kind, into: &buf)
+        FfiConverterTypeReasonerStepState.write(value.state, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+        FfiConverterInt64.write(value.startedAtMs, into: &buf)
+        FfiConverterUInt64.write(value.durationMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerStep_lift(_ buf: RustBuffer) throws -> ReasonerStep {
+    return try FfiConverterTypeReasonerStep.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerStep_lower(_ value: ReasonerStep) -> RustBuffer {
+    return FfiConverterTypeReasonerStep.lower(value)
+}
+
+
 /**
  * One run of a project's file, for its history (PL2c).
  */
@@ -18790,6 +19968,667 @@ public func FfiConverterTypeReachability_lower(_ value: Reachability) -> RustBuf
 
 
 /**
+ * How much work a question gets.
+ */
+
+public enum ReasonerEffort: Equatable, Hashable {
+    
+    /**
+     * Chosen from the question, then raised if a check fails.
+     */
+    case auto
+    /**
+     * One answer, no plan, no check.
+     */
+    case quick
+    /**
+     * A plan, one answer, a check, and a fix if the check fails.
+     */
+    case careful
+    /**
+     * A plan, up to three different approaches, checks, fixes and (when
+     * switched on) a second opinion.
+     */
+    case thorough
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ReasonerEffort: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerEffort: FfiConverterRustBuffer {
+    typealias SwiftType = ReasonerEffort
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerEffort {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .auto
+        
+        case 2: return .quick
+        
+        case 3: return .careful
+        
+        case 4: return .thorough
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ReasonerEffort, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .auto:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .quick:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .careful:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .thorough:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerEffort_lift(_ buf: RustBuffer) throws -> ReasonerEffort {
+    return try FfiConverterTypeReasonerEffort.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerEffort_lower(_ value: ReasonerEffort) -> RustBuffer {
+    return FfiConverterTypeReasonerEffort.lower(value)
+}
+
+
+
+public 
+enum ReasonerError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Busy
+    case EmptyQuestion
+    case UnknownSample(id: String
+    )
+    case Settings(reason: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension ReasonerError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerError: FfiConverterRustBuffer {
+    typealias SwiftType = ReasonerError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Busy
+        case 2: return .EmptyQuestion
+        case 3: return .UnknownSample(
+            id: try FfiConverterString.read(from: &buf)
+            )
+        case 4: return .Settings(
+            reason: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ReasonerError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case .Busy:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .EmptyQuestion:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .UnknownSample(id):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(id, into: &buf)
+            
+        
+        case let .Settings(reason):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerError_lift(_ buf: RustBuffer) throws -> ReasonerError {
+    return try FfiConverterTypeReasonerError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerError_lower(_ value: ReasonerError) -> RustBuffer {
+    return FfiConverterTypeReasonerError.lower(value)
+}
+
+
+/**
+ * How sure the final answer is, in the harness's terms.
+ */
+
+public enum ReasonerOutcome: Equatable, Hashable {
+    
+    /**
+     * Python agreed with it.
+     */
+    case checked
+    /**
+     * Facts from the phone (its clock, its location, the sun worked out
+     * from them), not the model's guess.
+     */
+    case fromPhone
+    /**
+     * Several attempts agreed; nothing could check it.
+     */
+    case agreed
+    /**
+     * One answer, not checkable.
+     */
+    case unchecked
+    /**
+     * The checks failed, it wasn't confident, or it said it couldn't
+     * establish an answer.
+     */
+    case unsure
+    case stopped
+    case failed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ReasonerOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = ReasonerOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .checked
+        
+        case 2: return .fromPhone
+        
+        case 3: return .agreed
+        
+        case 4: return .unchecked
+        
+        case 5: return .unsure
+        
+        case 6: return .stopped
+        
+        case 7: return .failed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ReasonerOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .checked:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .fromPhone:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .agreed:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unchecked:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .unsure:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .stopped:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerOutcome_lift(_ buf: RustBuffer) throws -> ReasonerOutcome {
+    return try FfiConverterTypeReasonerOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerOutcome_lower(_ value: ReasonerOutcome) -> RustBuffer {
+    return FfiConverterTypeReasonerOutcome.lower(value)
+}
+
+
+
+/**
+ * What a step does.
+ */
+
+public enum ReasonerStepKind: Equatable, Hashable {
+    
+    case read
+    case contract
+    case plan
+    case think
+    case answer
+    case check
+    case fix
+    /**
+     * Choosing a tool, or running it.
+     */
+    case tool
+    case escalate
+    case secondOpinion
+    case decide
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ReasonerStepKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerStepKind: FfiConverterRustBuffer {
+    typealias SwiftType = ReasonerStepKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerStepKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .read
+        
+        case 2: return .contract
+        
+        case 3: return .plan
+        
+        case 4: return .think
+        
+        case 5: return .answer
+        
+        case 6: return .check
+        
+        case 7: return .fix
+        
+        case 8: return .tool
+        
+        case 9: return .escalate
+        
+        case 10: return .secondOpinion
+        
+        case 11: return .decide
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ReasonerStepKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .read:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .contract:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .plan:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .think:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .answer:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .check:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .fix:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .tool:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .escalate:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .secondOpinion:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .decide:
+            writeInt(&buf, Int32(11))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerStepKind_lift(_ buf: RustBuffer) throws -> ReasonerStepKind {
+    return try FfiConverterTypeReasonerStepKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerStepKind_lower(_ value: ReasonerStepKind) -> RustBuffer {
+    return FfiConverterTypeReasonerStepKind.lower(value)
+}
+
+
+
+
+public enum ReasonerStepState: Equatable, Hashable {
+    
+    case running
+    case done
+    /**
+     * A check that passed.
+     */
+    case passed
+    /**
+     * A check that failed, or a step whose answer couldn't be read.
+     */
+    case failed
+    /**
+     * A check that couldn't run.
+     */
+    case skipped
+    case stopped
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ReasonerStepState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerStepState: FfiConverterRustBuffer {
+    typealias SwiftType = ReasonerStepState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerStepState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .running
+        
+        case 2: return .done
+        
+        case 3: return .passed
+        
+        case 4: return .failed
+        
+        case 5: return .skipped
+        
+        case 6: return .stopped
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ReasonerStepState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .running:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .done:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .passed:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .skipped:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .stopped:
+            writeInt(&buf, Int32(6))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerStepState_lift(_ buf: RustBuffer) throws -> ReasonerStepState {
+    return try FfiConverterTypeReasonerStepState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerStepState_lower(_ value: ReasonerStepState) -> RustBuffer {
+    return FfiConverterTypeReasonerStepState.lower(value)
+}
+
+
+
+/**
+ * What kind of task a question is, which decides its contract and how its
+ * answer can be checked.
+ */
+
+public enum ReasonerTaskKind: Equatable, Hashable {
+    
+    case maths
+    case code
+    case logic
+    case instructions
+    case knowledge
+    /**
+     * About now or here: the time, the date, where the phone is, the sun.
+     * The phone knows; the model mustn't guess.
+     */
+    case phone
+    case general
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ReasonerTaskKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReasonerTaskKind: FfiConverterRustBuffer {
+    typealias SwiftType = ReasonerTaskKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReasonerTaskKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .maths
+        
+        case 2: return .code
+        
+        case 3: return .logic
+        
+        case 4: return .instructions
+        
+        case 5: return .knowledge
+        
+        case 6: return .phone
+        
+        case 7: return .general
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ReasonerTaskKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .maths:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .code:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .logic:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .instructions:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .knowledge:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .phone:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .general:
+            writeInt(&buf, Int32(7))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerTaskKind_lift(_ buf: RustBuffer) throws -> ReasonerTaskKind {
+    return try FfiConverterTypeReasonerTaskKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReasonerTaskKind_lower(_ value: ReasonerTaskKind) -> RustBuffer {
+    return FfiConverterTypeReasonerTaskKind.lower(value)
+}
+
+
+
+/**
  * Something the user can share through the system share sheet.
  * The host presents it (on iOS `ForgeShareLink`).
  */
@@ -19890,6 +21729,30 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePythonHost: FfiConverterRustBuffer {
+    typealias SwiftType = PythonHost?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePythonHost.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePythonHost.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAiRun: FfiConverterRustBuffer {
     typealias SwiftType = AiRun?
 
@@ -20178,6 +22041,30 @@ fileprivate struct FfiConverterOptionTypeLocationFix: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeReasonerResult: FfiConverterRustBuffer {
+    typealias SwiftType = ReasonerResult?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeReasonerResult.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeReasonerResult.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeVector3: FfiConverterRustBuffer {
     typealias SwiftType = Vector3?
 
@@ -20266,6 +22153,54 @@ fileprivate struct FfiConverterOptionTypeOfflineReason: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeOfflineReason.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeReasonerEffort: FfiConverterRustBuffer {
+    typealias SwiftType = ReasonerEffort?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeReasonerEffort.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeReasonerEffort.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeReasonerTaskKind: FfiConverterRustBuffer {
+    typealias SwiftType = ReasonerTaskKind?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeReasonerTaskKind.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeReasonerTaskKind.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -20940,6 +22875,81 @@ fileprivate struct FfiConverterSequenceTypeQueryItem: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeQueryItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeReasonerRunRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [ReasonerRunRecord]
+
+    public static func write(_ value: [ReasonerRunRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeReasonerRunRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ReasonerRunRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ReasonerRunRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeReasonerRunRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeReasonerSample: FfiConverterRustBuffer {
+    typealias SwiftType = [ReasonerSample]
+
+    public static func write(_ value: [ReasonerSample], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeReasonerSample.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ReasonerSample] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ReasonerSample]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeReasonerSample.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeReasonerStep: FfiConverterRustBuffer {
+    typealias SwiftType = [ReasonerStep]
+
+    public static func write(_ value: [ReasonerStep], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeReasonerStep.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ReasonerStep] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ReasonerStep]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeReasonerStep.read(from: &buf))
         }
         return seq
     }
@@ -22468,6 +24478,42 @@ private let initializationResult: InitializationResult = {
     if (uniffi_forge_ffi_checksum_method_transfersink_reconcile() != 23410) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_samples() != 65495) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_set_settings() != 19474) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_set_time_zone() != 4784) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_settings() != 7468) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_snapshot() != 34945) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_start() != 23024) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_start_sample() != 61998) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_start_scripted() != 7862) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_stop() != 64694) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_transcript() != 50155) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_reasonermodel_describe() != 56097) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_reasonermodel_generate() != 41122) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_forge_ffi_checksum_method_voicechat_clear() != 59505) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -22594,6 +24640,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_forge_ffi_checksum_constructor_bonsaiharness_new() != 44261) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_forge_ffi_checksum_constructor_bonsaireasoner_new() != 47186) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_forge_ffi_checksum_constructor_voicechat_new() != 44054) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -22615,6 +24664,7 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitMotionSensors()
     uniffiCallbackInitPermissionProvider()
     uniffiCallbackInitPythonHost()
+    uniffiCallbackInitReasonerModel()
     uniffiCallbackInitSecureStore()
     uniffiCallbackInitTransferSession()
     return InitializationResult.ok

@@ -127,7 +127,7 @@ final class LlamaCppModel: AiModel, @unchecked Sendable {
     /// Qwen3.5's chat format (Bonsai is built on Qwen3.5), with thinking
     /// turned off the way Qwen's own template does it, as the 1060 lab ran
     /// it ("greedy, thinking off").
-    static func chatML(_ messages: [AiMessage]) -> String {
+    static func chatML(_ messages: [AiMessage], answerPrefix: String? = nil) -> String {
         var text = ""
         for message in messages where !message.content.isEmpty {
             let role: String
@@ -142,7 +142,9 @@ final class LlamaCppModel: AiModel, @unchecked Sendable {
             let thinking = message.role == .assistant ? Self.noThinking : ""
             text += "<|im_start|>\(role)\n\(thinking)\(message.content)<|im_end|>\n"
         }
-        return text + "<|im_start|>assistant\n" + noThinking
+        // Think It Through can let the model think (`<think>\n`) or hand
+        // it the thinking it did before (a closed block with text in it).
+        return text + "<|im_start|>assistant\n" + (answerPrefix ?? noThinking)
     }
 
     static let noThinking = "<think>\n\n</think>\n\n"
@@ -158,6 +160,22 @@ extension LlamaCppModel: HarnessModel {
         try LlamaRuntime.shared.generate(
             path: path, prompt: Self.chatML(request.messages), maxTokens: Int(request.maxTokens),
             temperature: Float(request.temperature), grammar: grammar, sink: sink)
+    }
+}
+
+/// Think It Through (rust/src/reasoner) drives the same model with a
+/// grammar and, when thinking is on, with what its turn starts with.
+extension LlamaCppModel: ReasonerModel {
+    func generate(
+        request: AiRequest, grammar: String?, answerPrefix: String?, sink: TextSink
+    ) async throws {
+        guard let path = file.localURL?.path, file.isDownloaded else {
+            throw AiModelError.Unavailable(reason: "Download the model first.")
+        }
+        try LlamaRuntime.shared.generate(
+            path: path, prompt: Self.chatML(request.messages, answerPrefix: answerPrefix),
+            maxTokens: Int(request.maxTokens), temperature: Float(request.temperature),
+            grammar: grammar, sink: sink)
     }
 }
 

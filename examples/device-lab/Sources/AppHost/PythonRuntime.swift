@@ -345,6 +345,10 @@ extension BonsaiHarnessModel {
             workspace: try? Workspace(projectsFolder: projects.path))
     }
 }
+
+extension ThinkItThroughModel {
+    static func live() -> ThinkItThroughModel { live(python: PythonRuntime.shared) }
+}
 #else
 extension PythonLabModel {
     static func live() -> PythonLabModel { PythonLabModel(runtime: nil) }
@@ -352,5 +356,9 @@ extension PythonLabModel {
 
 extension BonsaiHarnessModel {
     static func live() -> BonsaiHarnessModel { BonsaiHarnessModel(harness: nil) }
+}
+
+extension ThinkItThroughModel {
+    static func live() -> ThinkItThroughModel { live(python: nil) }
 }
 #endif
