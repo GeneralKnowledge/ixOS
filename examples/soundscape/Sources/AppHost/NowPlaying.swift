@@ -88,7 +88,8 @@ struct NowPlayingView: View {
         .onDisappear { lookup?.cancel() }
         .task(id: player.current?.artworkUrl ?? player.current?.song) {
             guard let current = player.current else { return }
-            let found = await ArtworkPaletteLoader.palette(title: current.song, url: current.artworkUrl)
+            let found = await ArtworkPaletteLoader.palette(title: current.song, url: current.artworkUrl, behind: true)
+            guard !Task.isCancelled else { return }
             withAnimation(SoundscapeMotion.palette(reduced: reduceMotion)) { palette = found }
         }
         .onChange(of: player.current?.lyrics == nil) { _, none in

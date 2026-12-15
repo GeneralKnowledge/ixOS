@@ -246,7 +246,11 @@ pub fn queue_put_back(queue: PlayQueue, index: u32, position: u32) -> PlayQueue 
 pub fn queue_move(queue: PlayQueue, from: u32, to: u32) -> PlayQueue {
     let mut queue = queue;
     let len = queue.order.len() as u32;
-    let first = queue.position + 1;
+    // A malformed snapshot (a cursor at u32::MAX) leaves the queue alone
+    // rather than overflowing.
+    let Some(first) = queue.position.checked_add(1) else {
+        return queue;
+    };
     let upcoming = first..len;
     if from == to || !upcoming.contains(&from) || !upcoming.contains(&to) {
         return queue;

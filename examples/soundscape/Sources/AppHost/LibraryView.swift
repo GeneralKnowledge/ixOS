@@ -21,13 +21,15 @@ struct SearchTab: View {
     /// The catalogues' answer to `query`, once it arrives.
     @State private var catalogues: CatalogueSearch?
     @State private var cataloguesProblem: String?
-    /// The search `catalogues` answers. Coming back to the tab, or back
-    /// from a page a result opened, starts the task again; the same search
-    /// keeps its answer, so the list stays where it was left instead of
-    /// emptying and filling again.
+    /// The search `catalogues` answers, with the Jamendo client ID it was
+    /// asked with. Coming back to the tab, or back from a page a result
+    /// opened, starts the task again; the same search keeps its answer, so
+    /// the list stays where it was left instead of emptying and filling
+    /// again. A new client ID asks again.
     @State private var answered: String?
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }
+    private var asked: String { "\(model.jamendoClientId ?? "")|\(query)" }
 
     var body: some View {
         List {
@@ -57,8 +59,9 @@ struct SearchTab: View {
         .searchable(text: $search, prompt: "Your music, Jamendo and the Archive")
         .onSubmit(of: .search) { remember() }
         .onDisappear { if catalogues != nil { remember() } }
-        .task(id: query) {
-            if query == answered && catalogues != nil { return }
+        .task(id: asked) {
+            // Keep only a complete answer; one with a catalogue problem is asked again.
+            if asked == answered, let catalogues, catalogues.jamendoProblem == nil, catalogues.archiveProblem == nil { return }
             catalogues = nil
             cataloguesProblem = nil
             answered = nil
@@ -72,7 +75,7 @@ struct SearchTab: View {
             switch result {
             case .success(let found):
                 catalogues = found
-                answered = query
+                answered = asked
             case .failure(let failure):
                 if !failure.stopped { cataloguesProblem = failure.message }
             }

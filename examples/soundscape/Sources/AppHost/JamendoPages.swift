@@ -213,6 +213,8 @@ struct SimilarJamendoArtists: View {
         .task(id: artistId) {
             if answered == artistId { return }
             similar = nil
+            // Only a successful answer is kept, so a failed one is asked again.
+            answered = nil
             if case .success(let found) = await model.jamendoSimilarArtists(to: artistId) {
                 similar = found
                 answered = artistId

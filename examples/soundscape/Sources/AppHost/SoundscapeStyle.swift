@@ -317,11 +317,14 @@ extension ForgeStateAction {
 /// Loads the palette of a song's artwork (a tiny thumbnail of it), or its
 /// stand-in's colours when it has none or the picture can't be read.
 enum ArtworkPaletteLoader {
-    static func palette(title: String, url: String?) async -> ArtworkPalette {
+    /// `behind` is for Now Playing, which draws the cover, or its stand-in,
+    /// blurred behind the text: a stand-in then gets a palette that allows
+    /// for its layer, so it shows and drifts like a cover.
+    static func palette(title: String, url: String?, behind: Bool = false) async -> ArtworkPalette {
         guard let url, let link = URL(string: url),
               let image = await ForgeImages.thumbnail(from: link, maxPixels: 24),
               let palette = ArtworkPalette.from(rgba: rgba(image))
-        else { return .standIn(title: title) }
+        else { return behind ? .standInBehind(title: title) : .standIn(title: title) }
         return palette
     }
 
