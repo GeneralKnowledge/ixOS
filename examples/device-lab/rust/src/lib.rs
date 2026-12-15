@@ -22,6 +22,7 @@ pub mod logs;
 pub mod packages;
 pub mod power;
 pub mod python_highlight;
+pub mod reasoner;
 pub mod stats;
 pub mod transfer_test;
 pub mod voice_chat;

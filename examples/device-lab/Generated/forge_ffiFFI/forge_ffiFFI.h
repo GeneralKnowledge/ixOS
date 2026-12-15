@@ -516,6 +516,19 @@ typedef void (*UniffiCallbackInterfaceTransferSessionMethod3)(uint64_t, RustBuff
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_REASONER_MODEL_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_REASONER_MODEL_METHOD0
+typedef void (*UniffiCallbackInterfaceReasonerModelMethod0)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_REASONER_MODEL_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_REASONER_MODEL_METHOD1
+typedef void (*UniffiCallbackInterfaceReasonerModelMethod1)(uint64_t, RustBuffer, RustBuffer, RustBuffer, uint64_t, UniffiForeignFutureCompleteVoid _Nonnull, uint64_t, UniffiForeignFutureDroppedCallbackStruct* _Nonnull
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_HARNESS_MODEL
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_HARNESS_MODEL
 typedef struct UniffiVTableCallbackInterfaceHarnessModel {
@@ -658,6 +671,16 @@ typedef struct UniffiVTableCallbackInterfaceTransferSession {
     UniffiCallbackInterfaceTransferSessionMethod2 _Nonnull start;
     UniffiCallbackInterfaceTransferSessionMethod3 _Nonnull cancel;
 } UniffiVTableCallbackInterfaceTransferSession;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_REASONER_MODEL
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_REASONER_MODEL
+typedef struct UniffiVTableCallbackInterfaceReasonerModel {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceReasonerModelMethod0 _Nonnull describe;
+    UniffiCallbackInterfaceReasonerModelMethod1 _Nonnull generate;
+} UniffiVTableCallbackInterfaceReasonerModel;
 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_DEVICELAB
@@ -1597,6 +1620,91 @@ void uniffi_forge_ffi_fn_method_transfersink_progress(uint64_t ptr, RustBuffer i
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_TRANSFERSINK_RECONCILE
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_TRANSFERSINK_RECONCILE
 void uniffi_forge_ffi_fn_method_transfersink_reconcile(uint64_t ptr, RustBuffer tasks, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_BONSAIREASONER
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_BONSAIREASONER
+uint64_t uniffi_forge_ffi_fn_clone_bonsaireasoner(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_BONSAIREASONER
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_BONSAIREASONER
+void uniffi_forge_ffi_fn_free_bonsaireasoner(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_BONSAIREASONER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CONSTRUCTOR_BONSAIREASONER_NEW
+uint64_t uniffi_forge_ffi_fn_constructor_bonsaireasoner_new(RustBuffer python, RustBuffer folder, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SAMPLES
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SAMPLES
+RustBuffer uniffi_forge_ffi_fn_method_bonsaireasoner_samples(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SET_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SET_SETTINGS
+void uniffi_forge_ffi_fn_method_bonsaireasoner_set_settings(uint64_t ptr, RustBuffer settings, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SETTINGS
+RustBuffer uniffi_forge_ffi_fn_method_bonsaireasoner_settings(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SNAPSHOT
+RustBuffer uniffi_forge_ffi_fn_method_bonsaireasoner_snapshot(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_START
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_START
+void uniffi_forge_ffi_fn_method_bonsaireasoner_start(uint64_t ptr, uint64_t model, RustBuffer question, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_START_SAMPLE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_START_SAMPLE
+void uniffi_forge_ffi_fn_method_bonsaireasoner_start_sample(uint64_t ptr, uint64_t model, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_START_SCRIPTED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_START_SCRIPTED
+void uniffi_forge_ffi_fn_method_bonsaireasoner_start_scripted(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_STOP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_STOP
+void uniffi_forge_ffi_fn_method_bonsaireasoner_stop(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_TRANSCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_TRANSCRIPT
+RustBuffer uniffi_forge_ffi_fn_method_bonsaireasoner_transcript(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_REASONERMODEL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_REASONERMODEL
+uint64_t uniffi_forge_ffi_fn_clone_reasonermodel(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_REASONERMODEL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_FREE_REASONERMODEL
+void uniffi_forge_ffi_fn_free_reasonermodel(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_INIT_CALLBACK_VTABLE_REASONERMODEL
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_INIT_CALLBACK_VTABLE_REASONERMODEL
+void uniffi_forge_ffi_fn_init_callback_vtable_reasonermodel(const UniffiVTableCallbackInterfaceReasonerModel* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_REASONERMODEL_DESCRIBE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_REASONERMODEL_DESCRIBE
+RustBuffer uniffi_forge_ffi_fn_method_reasonermodel_describe(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_REASONERMODEL_GENERATE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_REASONERMODEL_GENERATE
+uint64_t uniffi_forge_ffi_fn_method_reasonermodel_generate(uint64_t ptr, RustBuffer request, RustBuffer grammar, RustBuffer answer_prefix, uint64_t sink
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_CLONE_VOICECHAT
@@ -3328,6 +3436,72 @@ uint16_t uniffi_forge_ffi_checksum_method_transfersink_reconcile(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SAMPLES
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SAMPLES
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_samples(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SET_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SET_SETTINGS
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_set_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SETTINGS
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SETTINGS
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SNAPSHOT
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_snapshot(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_START
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_START
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_start(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_START_SAMPLE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_START_SAMPLE
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_start_sample(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_START_SCRIPTED
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_START_SCRIPTED
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_start_scripted(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_STOP
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_STOP
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_stop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_TRANSCRIPT
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_TRANSCRIPT
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_transcript(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_REASONERMODEL_DESCRIBE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_REASONERMODEL_DESCRIBE
+uint16_t uniffi_forge_ffi_checksum_method_reasonermodel_describe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_REASONERMODEL_GENERATE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_REASONERMODEL_GENERATE
+uint16_t uniffi_forge_ffi_checksum_method_reasonermodel_generate(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_CLEAR
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_VOICECHAT_CLEAR
 uint16_t uniffi_forge_ffi_checksum_method_voicechat_clear(void
@@ -3577,6 +3751,12 @@ uint16_t uniffi_forge_ffi_checksum_constructor_ailab_laptop(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_BONSAIHARNESS_NEW
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_BONSAIHARNESS_NEW
 uint16_t uniffi_forge_ffi_checksum_constructor_bonsaiharness_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_BONSAIREASONER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_CONSTRUCTOR_BONSAIREASONER_NEW
+uint16_t uniffi_forge_ffi_checksum_constructor_bonsaireasoner_new(void
     
 );
 #endif

@@ -13,6 +13,7 @@ struct ToolsView: View {
     @State private var kernelLab = KernelLabModel(runner: KernelLabView.runner)
     @State private var pythonLab = PythonLabModel.live()
     @State private var harness = BonsaiHarnessModel.live()
+    @State private var thinkItThrough = ThinkItThroughModel.live()
     @State private var a2uiLab = A2uiLabModel()
     @State private var talk = VoiceChatModel.live()
 
@@ -118,6 +119,16 @@ struct ToolsView: View {
                 .accessibilityIdentifier("tools.bonsaiHarness")
             } footer: {
                 Text("Give Bonsai a Python task: it writes, runs and fixes the code on this phone, and the harness checks the result.")
+            }
+            Section {
+                NavigationLink {
+                    ThinkItThroughView(model: thinkItThrough)
+                } label: {
+                    Label("Think It Through", systemImage: "brain")
+                }
+                .accessibilityIdentifier("tools.thinkItThrough")
+            } footer: {
+                Text("Ask Bonsai a question and watch (and hear) it plan, check its answer in Python, fix it and try other ways. Each technique has a switch.")
             }
             Section {
                 NavigationLink {
