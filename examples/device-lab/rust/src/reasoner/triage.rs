@@ -13,6 +13,9 @@ pub enum ReasonerTaskKind {
     Logic,
     Instructions,
     Knowledge,
+    /// About now or here: the time, the date, where the phone is, the sun.
+    /// The phone knows; the model mustn't guess.
+    Phone,
     General,
 }
 
@@ -24,6 +27,7 @@ impl ReasonerTaskKind {
             Self::Logic => "logic",
             Self::Instructions => "following instructions",
             Self::Knowledge => "a fact",
+            Self::Phone => "something the phone knows (now, here)",
             Self::General => "general",
         }
     }
@@ -34,7 +38,7 @@ impl ReasonerTaskKind {
             Self::Maths | Self::Logic => CheckMode::Compare,
             Self::Code => CheckMode::Tests,
             Self::Instructions => CheckMode::Constraints,
-            Self::Knowledge | Self::General => CheckMode::None,
+            Self::Knowledge | Self::Phone | Self::General => CheckMode::None,
         }
     }
 }
@@ -183,6 +187,12 @@ pub(crate) fn kind_of(question: &str) -> ReasonerTaskKind {
     let rules = count(&text, INSTRUCTION_WORDS);
     let maths = count(&text, MATHS_WORDS);
     let knowledge = count(&text, KNOWLEDGE_WORDS);
+    if matches!(
+        super::tools::suggested(question),
+        Some("clock" | "sun" | "location")
+    ) {
+        return ReasonerTaskKind::Phone;
+    }
     if code >= 2 || (code >= 1 && (text.contains("write") || text.contains("fix"))) {
         ReasonerTaskKind::Code
     } else if logic >= 1 && digits < 4 {
@@ -228,6 +238,10 @@ pub(crate) fn triage(question: &str, settings: &ReasonerSettings) -> Triage {
     }
     let size = conditions(question);
     let (effort, why) = match kind {
+        ReasonerTaskKind::Phone => (
+            ReasonerEffort::Quick,
+            "the phone knows this; it needs a tool, not thought".to_string(),
+        ),
         ReasonerTaskKind::Knowledge if size <= 2 => (
             ReasonerEffort::Quick,
             "a short question of fact".to_string(),
@@ -283,6 +297,11 @@ pub(crate) fn contract(kind: ReasonerTaskKind, checks: bool) -> String {
             "Answer the question of fact briefly.",
             "What you know; there are no documents here.",
             "A short, specific answer to exactly what was asked.",
+        ),
+        ReasonerTaskKind::Phone => (
+            "Answer with the phone's own facts.",
+            "Only the facts the phone's tools give: never guess a time, a date or a place.",
+            "The exact times or values the tools gave, in the phone's local time.",
         ),
         ReasonerTaskKind::General => (
             "Answer the question helpfully and briefly.",

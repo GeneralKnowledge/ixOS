@@ -20,6 +20,7 @@ mod samples;
 mod settings;
 #[cfg(test)]
 mod tests;
+mod tools;
 mod triage;
 
 use std::path::PathBuf;
@@ -28,7 +29,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use forge_runtime::{lock, logging, now_ms};
-use forge_services::ai::{AiError, ChatRequest, LanguageModel, ModelInfo, ScriptedModel, TextOut};
+use forge_services::ai::{AiError, ChatRequest, ModelInfo, TextOut};
 
 use crate::harness::python_lab::PythonHost;
 use crate::native::ai::{AiModelError, AiModelInfo, AiRequest, TextSink};
@@ -95,30 +96,52 @@ impl Thinker for HostThinker {
 }
 
 /// The Scripted model: a sample's known answers, a little slowly so the
-/// screen (and the voice) can follow.
-pub(crate) struct ScriptThinker(ScriptedModel);
+/// screen (and the voice) can follow. `{fact:KEY}` in an answer becomes
+/// the value of the `KEY: value` line a tool put in the request, so a
+/// scripted answer can carry the phone's real sunset.
+pub(crate) struct ScriptThinker {
+    answers: Mutex<std::collections::VecDeque<String>>,
+}
 
 pub const SCRIPTED_MODEL_ID: &str = "scripted";
 
 impl ScriptThinker {
     pub(crate) fn new(answers: Vec<String>) -> Self {
-        Self(
-            ScriptedModel::new(answers)
-                .info(ModelInfo {
-                    id: SCRIPTED_MODEL_ID.into(),
-                    name: "Scripted".into(),
-                    available: true,
-                    unavailable_reason: None,
-                    context_tokens: 8_192,
-                })
-                .pause(Duration::from_millis(if cfg!(test) { 0 } else { 300 })),
-        )
+        Self {
+            answers: Mutex::new(answers.into()),
+        }
     }
+}
+
+/// `{fact:KEY}` replaced from the request's `KEY: value` lines.
+fn fill_facts(answer: &str, request: &ChatRequest) -> String {
+    let mut out = answer.to_string();
+    while let Some(start) = out.find("{fact:") {
+        let Some(len) = out[start..].find('}') else {
+            break;
+        };
+        let key = out[start + 6..start + len].to_string();
+        let value = request
+            .messages
+            .iter()
+            .flat_map(|m| m.content.lines())
+            .find_map(|l| l.strip_prefix(&format!("{key}: ")))
+            .unwrap_or("(no such fact)")
+            .to_string();
+        out.replace_range(start..start + len + 1, &value);
+    }
+    out
 }
 
 impl Thinker for ScriptThinker {
     fn describe(&self) -> ModelInfo {
-        LanguageModel::describe(&self.0)
+        ModelInfo {
+            id: SCRIPTED_MODEL_ID.into(),
+            name: "Scripted".into(),
+            available: true,
+            unavailable_reason: None,
+            context_tokens: 8_192,
+        }
     }
 
     fn generate(
@@ -128,7 +151,14 @@ impl Thinker for ScriptThinker {
         _prefix: Option<&str>,
         out: Arc<dyn TextOut>,
     ) -> Result<(), AiError> {
-        LanguageModel::generate(&self.0, request, out)
+        let answer = lock(&self.answers).pop_front().ok_or(AiError::Engine {
+            reason: "The Scripted model has no more answers.".into(),
+        })?;
+        if !cfg!(test) {
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        out.push(&fill_facts(&answer, &request));
+        Ok(())
     }
 }
 
@@ -142,6 +172,8 @@ pub enum ReasonerStepKind {
     Answer,
     Check,
     Fix,
+    /// Choosing a tool, or running it.
+    Tool,
     Escalate,
     SecondOpinion,
     Decide,
@@ -180,6 +212,9 @@ pub struct ReasonerStep {
 pub enum ReasonerOutcome {
     /// Python agreed with it.
     Checked,
+    /// Facts from the phone (its clock, its location, the sun worked out
+    /// from them), not the model's guess.
+    FromPhone,
     /// Several attempts agreed; nothing could check it.
     Agreed,
     /// One answer, not checkable.
@@ -391,6 +426,11 @@ pub struct BonsaiReasoner {
     state: Arc<Mutex<State>>,
     settings: Mutex<ReasonerSettings>,
     stop: Arc<AtomicBool>,
+    /// The phone's time zone, from the host before each run.
+    zone: Mutex<(i32, String)>,
+    /// Tests put fixed facts here.
+    #[cfg(test)]
+    facts: Mutex<Option<Arc<dyn tools::Facts>>>,
 }
 
 fn status_line(state: &State) -> String {
@@ -427,7 +467,17 @@ impl BonsaiReasoner {
             state: Arc::new(Mutex::new(State::default())),
             settings: Mutex::new(settings),
             stop: Arc::new(AtomicBool::new(false)),
+            zone: Mutex::new((0, "UTC".into())),
+            #[cfg(test)]
+            facts: Mutex::new(None),
         })
+    }
+
+    /// The phone's time zone now: minutes east of UTC and its name. The
+    /// host sets it before each run, so the clock and sun tools give local
+    /// times.
+    pub fn set_time_zone(&self, utc_offset_minutes: i32, name: String) {
+        *lock(&self.zone) = (utc_offset_minutes, name);
     }
 
     pub fn samples(&self) -> Vec<ReasonerSample> {
@@ -571,6 +621,23 @@ impl BonsaiReasoner {
 }
 
 impl BonsaiReasoner {
+    #[cfg(test)]
+    pub(crate) fn use_facts(&self, facts: Arc<dyn tools::Facts>) {
+        *lock(&self.facts) = Some(facts);
+    }
+
+    fn facts(&self) -> Arc<dyn tools::Facts> {
+        #[cfg(test)]
+        if let Some(facts) = lock(&self.facts).clone() {
+            return facts;
+        }
+        let (utc_offset_minutes, time_zone) = lock(&self.zone).clone();
+        Arc::new(tools::PhoneFacts {
+            utc_offset_minutes,
+            time_zone,
+        })
+    }
+
     fn begin(
         &self,
         thinker: Arc<dyn Thinker>,
@@ -596,7 +663,9 @@ impl BonsaiReasoner {
         }
         self.stop.store(false, Ordering::SeqCst);
         logging::info!(target: "reasoner", "run started ({})", settings.label());
+        let facts = self.facts();
         let run = run::Run {
+            facts: Arc::clone(&facts),
             thinker,
             python: self.python.clone(),
             checks_folder: self.folder.join("checks"),
@@ -612,9 +681,13 @@ impl BonsaiReasoner {
             let started = Instant::now();
             let ending = run.go(&question);
             let matches_expected = match (&expected, ending.answer.trim().is_empty()) {
-                (Some(expected), false) => {
-                    judge(expected, &ending.answer, python.as_ref(), &checks)
-                }
+                (Some(expected), false) => judge(
+                    expected,
+                    &ending.answer,
+                    python.as_ref(),
+                    &checks,
+                    facts.as_ref(),
+                ),
                 (Some(_), true) => Some(false),
                 (None, _) => None,
             };
@@ -659,8 +732,23 @@ fn judge(
     answer: &str,
     python: Option<&Arc<dyn PythonHost>>,
     folder: &std::path::Path,
+    facts: &dyn tools::Facts,
 ) -> Option<bool> {
     match expected {
+        // The harness asks the tool itself and looks for its value (its
+        // first word: "15:53", "Tuesday") in the answer.
+        Expected::Fact(tool, key) => {
+            let result = tools::run_tool(tool, "today", facts, python, folder);
+            if !result.ok {
+                return None;
+            }
+            let value = result
+                .text
+                .lines()
+                .find_map(|l| l.strip_prefix(&format!("{key}: ")))?;
+            let word = value.split_whitespace().next()?;
+            Some(answer.to_lowercase().contains(&word.to_lowercase()))
+        }
         Expected::Value(value) => Some(same_answer(answer, value)),
         Expected::Tests(mode, tests) => {
             let python = python?;

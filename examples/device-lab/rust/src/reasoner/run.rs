@@ -14,7 +14,8 @@ use crate::harness::python_lab::PythonHost;
 
 use super::check::{check_answer, same_answer, Verdict};
 use super::settings::{ReasonerEffort, ReasonerSettings};
-use super::triage::{contract, triage, Budget, CheckMode};
+use super::tools::{run_tool, suggested, Facts, ToolResult, TOOLS};
+use super::triage::{contract, triage, Budget, CheckMode, ReasonerTaskKind};
 use super::{ReasonerOutcome, ReasonerStepKind, ReasonerStepState, Recorder, Thinker};
 
 /// Longest plan step, and most steps.
@@ -24,6 +25,9 @@ pub(crate) const STEPS_MAX: usize = 5;
 pub(crate) const WORK_MAX: usize = 1500;
 /// Longest problem a second opinion may name.
 pub(crate) const PROBLEM_MAX: usize = 300;
+/// Longest tool input.
+pub(crate) const INPUT_MAX: usize = 400;
+const TOOL_TOKENS: u32 = 160;
 /// Tokens for a plan, an answer, a second opinion.
 const PLAN_TOKENS: u32 = 300;
 const ANSWER_TOKENS: u32 = 1200;
@@ -111,6 +115,7 @@ pub(crate) struct Run {
     /// Scripted runs keep to the scripted answers' order: Careful, no
     /// thinking, no second opinion.
     pub scripted: bool,
+    pub facts: Arc<dyn Facts>,
 }
 
 /// How a run ended.
@@ -285,7 +290,7 @@ impl Run {
             );
             self.recorder
                 .finish(step, ReasonerStepState::Done, None, &text);
-            Some(text)
+            Some(format!("Task contract:\n{text}"))
         } else {
             None
         };
@@ -298,6 +303,52 @@ impl Run {
         };
         let use_memory = settings.working_memory;
         self.show_memory(use_memory, &memory);
+        let mut calculation: Option<String> = None;
+
+        // 2b. A tool: what the phone knows, or a calculator, instead of a
+        // guess.
+        let mut tool_used: Option<String> = None;
+        let mut terms = terms;
+        // Scripted runs always choose a tool: their answers start with one.
+        let wants_tools = (settings.use_tools || self.scripted)
+            && !matches!(
+                read.kind,
+                ReasonerTaskKind::Code | ReasonerTaskKind::Instructions
+            );
+        if wants_tools {
+            if let Some((name, input, result)) =
+                self.use_tool(question, terms.as_deref(), read.kind)?
+            {
+                memory.known.push(format!(
+                    "From the {name} tool: {}",
+                    result.text.replace('\n', "; ")
+                ));
+                if result.ok {
+                    let facts = format!(
+                        "Facts from the phone's {name} tool (use these exactly; don't guess or recompute them):\n{}",
+                        result.text
+                    );
+                    terms = Some(match terms {
+                        Some(t) => format!("{t}\n\n{facts}"),
+                        None => facts,
+                    });
+                    tool_used = Some(name.clone());
+                    if name == "calculate" {
+                        calculation = Some(input);
+                    }
+                } else {
+                    let note = format!(
+                        "The {name} tool couldn't answer: {}. If the answer depends on it, say you can't establish it.",
+                        result.text
+                    );
+                    terms = Some(match terms {
+                        Some(t) => format!("{t}\n\n{note}"),
+                        None => note,
+                    });
+                }
+                self.show_memory(use_memory, &memory);
+            }
+        }
 
         // 3. A plan.
         let mut plan: Vec<String> = Vec::new();
@@ -360,6 +411,7 @@ impl Run {
                 mode,
                 python.as_ref(),
                 budget.fixes,
+                calculation.as_deref(),
                 &mut memory,
             )?;
             attempt += 1;
@@ -437,7 +489,7 @@ impl Run {
         let step = self
             .recorder
             .begin(ReasonerStepKind::Decide, "Choosing the answer");
-        let ending = decide(&candidates, mode);
+        let ending = decide(&candidates, mode, tool_used.as_deref());
         self.recorder.finish(
             step,
             ReasonerStepState::Done,
@@ -452,6 +504,96 @@ impl Run {
             attempts: attempt,
             ..ending
         })
+    }
+
+    /// Asks the model which tool the question needs, nudges it once when
+    /// it picks none for something only the phone knows, and runs the tool.
+    fn use_tool(
+        &self,
+        question: &str,
+        terms: Option<&str>,
+        kind: ReasonerTaskKind,
+    ) -> Result<Option<(String, String, ToolResult)>, Stop> {
+        let hint = suggested(question);
+        let step = self.recorder.begin(
+            ReasonerStepKind::Tool,
+            "Deciding whether a tool knows better",
+        );
+        let mut messages = tool_messages(question, terms, hint);
+        let text = self.ask(messages.clone(), Some(&tool_grammar()), None, TOOL_TOKENS)?;
+        let mut choice = parse_tool(&text);
+        let phone_fact = matches!(hint, Some("clock" | "sun" | "location"));
+        if matches!(&choice, Ok((name, _)) if name == "none") && phone_fact {
+            // Only the phone knows this: say so once, and let it choose
+            // again.
+            messages.push(ChatMessage::assistant(text.trim().to_string()));
+            messages.push(ChatMessage::user(format!(
+                "This question is about now or here, which you can't know. The phone can: use the {} tool.",
+                hint.unwrap_or("clock")
+            )));
+            let again = self.ask(messages, Some(&tool_grammar()), None, TOOL_TOKENS)?;
+            choice = parse_tool(&again);
+        }
+        let (name, input) = match choice {
+            Ok(c) => c,
+            Err(reason) => {
+                self.recorder.finish(
+                    step,
+                    ReasonerStepState::Failed,
+                    Some("The tool choice couldn't be read, so going without one"),
+                    &reason,
+                );
+                return Ok(None);
+            }
+        };
+        if name == "none" {
+            let title = if kind == ReasonerTaskKind::Phone {
+                "It chose no tool, though the phone knows this"
+            } else {
+                "No tool needed"
+            };
+            self.recorder
+                .finish(step, ReasonerStepState::Done, Some(title), "");
+            return Ok(None);
+        }
+        self.recorder.finish(
+            step,
+            ReasonerStepState::Done,
+            Some(&format!("It chose the {name} tool")),
+            &input,
+        );
+        let step = self
+            .recorder
+            .begin(ReasonerStepKind::Tool, tool_title(&name));
+        let result = run_tool(
+            &name,
+            &input,
+            self.facts.as_ref(),
+            self.python.as_ref(),
+            &self.checks_folder,
+        );
+        if self.stopped() {
+            return Err(Stop::Stopped);
+        }
+        let headline = if result.ok {
+            format!("The phone says: {}", headline_fact(&name, &result.text))
+        } else {
+            format!(
+                "The {name} tool couldn't answer: {}",
+                first_line(&result.text, 100)
+            )
+        };
+        self.recorder.finish(
+            step,
+            if result.ok {
+                ReasonerStepState::Passed
+            } else {
+                ReasonerStepState::Failed
+            },
+            Some(&headline),
+            format!("{input}\n\n{}", result.text).trim(),
+        );
+        Ok(Some((name, input, result)))
     }
 
     fn show_memory(&self, on: bool, memory: &Memory) {
@@ -473,6 +615,7 @@ impl Run {
         mode: CheckMode,
         python: Option<&Arc<dyn PythonHost>>,
         fixes: u32,
+        calculation: Option<&str>,
         memory: &mut Memory,
     ) -> Result<Candidate, Stop> {
         let mut messages = answer_messages(question, terms, plan, approach, earlier, mode);
@@ -517,12 +660,18 @@ impl Run {
             let step = self
                 .recorder
                 .begin(ReasonerStepKind::Check, check_title(mode));
+            // No check written, but the calculator ran: its calculation
+            // checks the answer.
+            let check = match (current.check.trim().is_empty(), calculation, mode) {
+                (true, Some(calc), CheckMode::Compare) => calculator_code(calc),
+                _ => current.check.clone(),
+            };
             let verdict = check_answer(
                 python,
                 &self.checks_folder,
                 mode,
                 &current.answer,
-                &current.check,
+                &check,
                 CHECK_LIMIT,
             );
             if self.stopped() {
@@ -802,6 +951,43 @@ impl Run {
     }
 }
 
+fn tool_title(name: &str) -> &'static str {
+    match name {
+        "calculate" => "Calculating in Python",
+        "clock" => "Reading the phone's clock",
+        "sun" => "Working out sunrise and sunset here",
+        "location" => "Finding where the phone is",
+        _ => "Using a tool",
+    }
+}
+
+/// The one line of a tool's facts worth saying aloud.
+fn headline_fact(name: &str, text: &str) -> String {
+    let pick = |key: &str| {
+        text.lines()
+            .find(|l| l.starts_with(key))
+            .map(str::to_string)
+    };
+    let line = match name {
+        "sun" => pick("sunset").or_else(|| text.lines().nth(1).map(str::to_string)),
+        "clock" => pick("time:")
+            .zip(pick("date:"))
+            .map(|(t, d)| format!("{t}, {d}")),
+        "calculate" => pick("result"),
+        _ => None,
+    };
+    first_line(&line.unwrap_or_else(|| text.to_string()), 100)
+}
+
+/// A calculator input as a script that prints its result.
+pub(crate) fn calculator_code(input: &str) -> String {
+    if input.contains("print") {
+        format!("from math import *\n{input}")
+    } else {
+        format!("from math import *\nprint({})", input.trim())
+    }
+}
+
 fn effort_name(effort: ReasonerEffort) -> &'static str {
     match effort {
         ReasonerEffort::Auto => "Auto",
@@ -864,7 +1050,7 @@ pub(crate) fn choose(candidates: &[Candidate]) -> Option<Candidate> {
 }
 
 /// The final answer and how sure the run is, in words.
-pub(crate) fn decide(candidates: &[Candidate], mode: CheckMode) -> Ending {
+pub(crate) fn decide(candidates: &[Candidate], mode: CheckMode, tool: Option<&str>) -> Ending {
     let none = Ending {
         answer: String::new(),
         outcome: ReasonerOutcome::Unsure,
@@ -888,6 +1074,23 @@ pub(crate) fn decide(candidates: &[Candidate], mode: CheckMode) -> Ending {
             explanation: "Checked in Python.".into(),
             attempts: 0,
         };
+    }
+    if let Some(tool @ ("clock" | "sun" | "location")) = tool {
+        if best.verified != Some(false) {
+            return Ending {
+                answer: best.answer,
+                outcome: ReasonerOutcome::FromPhone,
+                explanation: format!(
+                    "From the phone's {}, not guessed.",
+                    match tool {
+                        "clock" => "clock and time zone",
+                        "sun" => "location and date (sunrise and sunset worked out on the phone)",
+                        _ => "location",
+                    }
+                ),
+                attempts: 0,
+            };
+        }
     }
     let (_, agreeing) = agreement(candidates);
     let tried = candidates.iter().filter(|c| !c.gave_up).count();
@@ -932,7 +1135,7 @@ const SYSTEM: &str = "You are a careful problem solver. Answer with exactly one 
 fn plan_messages(question: &str, terms: Option<&str>) -> Vec<ChatMessage> {
     let mut user = format!("Question:\n{question}\n");
     if let Some(terms) = terms {
-        user += &format!("\nTask contract:\n{terms}\n");
+        user += &format!("\n{terms}\n");
     }
     user += &format!(
         "\nDon't answer yet. Write a short plan: 1 to {STEPS_MAX} steps, each one short sentence, that would solve it.\nShape: {{\"steps\": [\"...\", \"...\"]}}"
@@ -950,7 +1153,7 @@ fn answer_messages(
 ) -> Vec<ChatMessage> {
     let mut user = format!("Question:\n{question}\n");
     if let Some(terms) = terms {
-        user += &format!("\nTask contract:\n{terms}\n");
+        user += &format!("\n{terms}\n");
     }
     if !plan.is_empty() {
         user += "\nPlan:\n";
@@ -972,6 +1175,49 @@ fn answer_messages(
         "{check}\n\"confidence\": high, medium or low.\nShape: {{\"move\": \"answer\", \"work\": \"...\", \"answer\": \"...\", \"confidence\": \"high\", \"check\": \"...\"}}"
     );
     vec![ChatMessage::system(SYSTEM), ChatMessage::user(user)]
+}
+
+fn tool_messages(question: &str, terms: Option<&str>, hint: Option<&str>) -> Vec<ChatMessage> {
+    let mut user = format!("Question:\n{question}\n");
+    if let Some(terms) = terms {
+        user += &format!("\n{terms}\n");
+    }
+    user += "\nDon't answer yet. A small model guesses times, dates, places and arithmetic badly; the phone knows them exactly. Choose the one tool that would give the facts this question needs, or none:\n";
+    for (name, what) in TOOLS {
+        user += &format!("- {name}: {what}\n");
+    }
+    if let Some(hint) = hint {
+        user += &format!("(The question's words suggest: {hint}.)\n");
+    }
+    user += "Shape: {\"tool\": \"calculate\", \"input\": \"2340 * 17.5 / 100\"} or {\"tool\": \"none\", \"input\": \"\"}";
+    vec![ChatMessage::system(SYSTEM_TOOLS), ChatMessage::user(user)]
+}
+
+const SYSTEM_TOOLS: &str = "You decide which tool a question needs before anyone answers it. Answer with exactly one JSON object.";
+
+pub(crate) fn tool_grammar() -> String {
+    let names: Vec<String> = TOOLS
+        .iter()
+        .map(|(n, _)| format!("\"\\\"{n}\\\"\""))
+        .collect();
+    let mut text =
+        String::from("root ::= \"{\\\"tool\\\": \" tool \", \\\"input\\\": \" input \"}\"\n");
+    text += &format!("tool ::= {}\n", names.join(" | "));
+    text += &format!("input ::= \"\\\"\" char{{0,{INPUT_MAX}}} \"\\\"\"\n");
+    text + &rules()
+}
+
+pub(crate) fn parse_tool(text: &str) -> Result<(String, String), String> {
+    let value = json(text)?;
+    let name = value["tool"].as_str().ok_or("No \"tool\".")?.to_string();
+    if !TOOLS.iter().any(|(n, _)| *n == name) {
+        return Err(format!("There is no tool called {name}."));
+    }
+    let input = value["input"].as_str().unwrap_or("").trim().to_string();
+    if name == "calculate" && input.is_empty() {
+        return Err("The calculator was chosen with nothing to calculate.".into());
+    }
+    Ok((name, input))
 }
 
 fn opinion_messages(question: &str, answer: &str) -> Vec<ChatMessage> {

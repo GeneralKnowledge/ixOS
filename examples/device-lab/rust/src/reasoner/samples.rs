@@ -15,6 +15,8 @@ pub(crate) enum Expected {
     Value(&'static str),
     /// These Python asserts must pass, run like the matching check.
     Tests(CheckMode, &'static str),
+    /// What the phone's tool says (tool, key), its first word in the answer.
+    Fact(&'static str, &'static str),
 }
 
 pub(crate) struct Sample {
@@ -28,6 +30,14 @@ pub(crate) struct Sample {
 
 fn answer(work: &str, answer: &str, confidence: &str, check: &str) -> String {
     json!({"move": "answer", "work": work, "answer": answer, "confidence": confidence, "check": check}).to_string()
+}
+
+fn tool(name: &str, input: &str) -> String {
+    json!({"tool": name, "input": input}).to_string()
+}
+
+fn none() -> String {
+    tool("none", "")
 }
 
 fn plan(steps: &[&str]) -> String {
@@ -52,6 +62,7 @@ pub(crate) fn all() -> Vec<Sample> {
             question: "Tom is 3 times as old as his daughter. In 12 years he will be twice as old as her. How old is Tom now?",
             expected: Expected::Value("36"),
             scripted: vec![
+                none(),
                 plan(&[
                     "Let the daughter's age be d, so Tom is 3d.",
                     "In 12 years: 3d + 12 = 2(d + 12).",
@@ -69,8 +80,9 @@ pub(crate) fn all() -> Vec<Sample> {
             question: "A shop sells pencils at 3 for 45p. How much do 14 pencils cost, in pence?",
             expected: Expected::Value("210"),
             scripted: vec![
+                tool("calculate", "14 * 45 / 3"),
                 plan(&["Find the price of one pencil: 45 / 3.", "Multiply by 14."]),
-                answer("One pencil is 45 / 3 = 15p, so 14 cost 14 x 15 = 210p.", "210", "high", "print(14 * 45 / 3)"),
+                answer("The calculator says 14 x 45 / 3 = 210.", "210", "high", ""),
             ],
         },
         Sample {
@@ -79,6 +91,7 @@ pub(crate) fn all() -> Vec<Sample> {
             question: "Ana, Ben and Cy each own one pet: a cat, a dog or a fish. Ana doesn't own the dog. Ben owns neither the dog nor the fish. Who owns the fish?",
             expected: Expected::Value("Ana"),
             scripted: vec![
+                none(),
                 plan(&["Ben can only own the cat.", "Ana doesn't own the dog, so she owns the fish.", "Cy owns the dog."]),
                 answer("Ben owns neither the dog nor the fish, so the cat. Ana can't own the dog, so the fish; Cy has the dog.", "Ana", "high", PETS_CHECK),
             ],
@@ -117,8 +130,42 @@ pub(crate) fn all() -> Vec<Sample> {
             question: "What is the chemical symbol for tungsten?",
             expected: Expected::Value("W"),
             scripted: vec![
+                none(),
                 plan(&["Recall the symbol; it comes from its other name, wolfram."]),
                 answer("Tungsten is also called wolfram, hence W.", "W", "high", ""),
+            ],
+        },
+        Sample {
+            id: "maths-percent",
+            title: "Maths: a percentage (calculator)",
+            question: "What is 17.5% of 2,340?",
+            expected: Expected::Value("409.5"),
+            scripted: vec![
+                tool("calculate", "2340 * 17.5 / 100"),
+                plan(&["Use the calculator: 2340 x 17.5 / 100."]),
+                answer("The calculator gives 409.5.", "409.5", "high", ""),
+            ],
+        },
+        Sample {
+            id: "phone-sunset",
+            title: "Here and now: sunset",
+            question: "When is sunset today where I am?",
+            expected: Expected::Fact("sun", "sunset"),
+            scripted: vec![
+                tool("sun", "today"),
+                plan(&["Read the sunset time the phone worked out."]),
+                answer("The phone worked it out from where it is and today's date.", "Sunset today is at {fact:sunset}.", "high", ""),
+            ],
+        },
+        Sample {
+            id: "phone-day",
+            title: "Here and now: the day",
+            question: "What day of the week is it today?",
+            expected: Expected::Fact("clock", "date"),
+            scripted: vec![
+                tool("clock", ""),
+                plan(&["Read the date from the phone's clock."]),
+                answer("From the phone's clock.", "Today is {fact:date}.", "high", ""),
             ],
         },
     ]

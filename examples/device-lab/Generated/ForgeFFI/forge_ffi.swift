@@ -2945,6 +2945,13 @@ public protocol BonsaiReasonerProtocol: AnyObject, Sendable {
      */
     func setSettings(settings: ReasonerSettings) throws 
     
+    /**
+     * The phone's time zone now: minutes east of UTC and its name. The
+     * host sets it before each run, so the clock and sun tools give local
+     * times.
+     */
+    func setTimeZone(utcOffsetMinutes: Int32, name: String) 
+    
     func settings()  -> ReasonerSettings
     
     func snapshot()  -> ReasonerSnapshot
@@ -3064,6 +3071,21 @@ open func setSettings(settings: ReasonerSettings)throws   {try rustCallWithError
     uniffi_forge_ffi_fn_method_bonsaireasoner_set_settings(
             self.uniffiCloneHandle(),
         FfiConverterTypeReasonerSettings_lower(settings),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The phone's time zone now: minutes east of UTC and its name. The
+     * host sets it before each run, so the clock and sun tools give local
+     * times.
+     */
+open func setTimeZone(utcOffsetMinutes: Int32, name: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_forge_ffi_fn_method_bonsaireasoner_set_time_zone(
+            self.uniffiCloneHandle(),
+        FfiConverterInt32.lower(utcOffsetMinutes),
+        FfiConverterString.lower(name),uniffiCallStatus
     )
 }
 }
@@ -15189,6 +15211,11 @@ public struct ReasonerSettings: Equatable, Hashable {
      */
     public var workingMemory: Bool
     /**
+     * Lets the model use the phone's tools (a calculator, the clock,
+     * where the phone is, sunrise and sunset) instead of guessing.
+     */
+    public var useTools: Bool
+    /**
      * Runs the model's own calculation or tests in Python and compares
      * the result with its answer.
      */
@@ -15223,6 +15250,10 @@ public struct ReasonerSettings: Equatable, Hashable {
          * of the whole history.
          */workingMemory: Bool, 
         /**
+         * Lets the model use the phone's tools (a calculator, the clock,
+         * where the phone is, sunrise and sunset) instead of guessing.
+         */useTools: Bool, 
+        /**
          * Runs the model's own calculation or tests in Python and compares
          * the result with its answer.
          */pythonChecks: Bool, 
@@ -15239,6 +15270,7 @@ public struct ReasonerSettings: Equatable, Hashable {
         self.thinking = thinking
         self.thinkingTokens = thinkingTokens
         self.workingMemory = workingMemory
+        self.useTools = useTools
         self.pythonChecks = pythonChecks
         self.secondOpinion = secondOpinion
         self.narrate = narrate
@@ -15266,6 +15298,7 @@ public struct FfiConverterTypeReasonerSettings: FfiConverterRustBuffer {
                 thinking: FfiConverterBool.read(from: &buf), 
                 thinkingTokens: FfiConverterUInt32.read(from: &buf), 
                 workingMemory: FfiConverterBool.read(from: &buf), 
+                useTools: FfiConverterBool.read(from: &buf), 
                 pythonChecks: FfiConverterBool.read(from: &buf), 
                 secondOpinion: FfiConverterBool.read(from: &buf), 
                 narrate: FfiConverterBool.read(from: &buf)
@@ -15279,6 +15312,7 @@ public struct FfiConverterTypeReasonerSettings: FfiConverterRustBuffer {
         FfiConverterBool.write(value.thinking, into: &buf)
         FfiConverterUInt32.write(value.thinkingTokens, into: &buf)
         FfiConverterBool.write(value.workingMemory, into: &buf)
+        FfiConverterBool.write(value.useTools, into: &buf)
         FfiConverterBool.write(value.pythonChecks, into: &buf)
         FfiConverterBool.write(value.secondOpinion, into: &buf)
         FfiConverterBool.write(value.narrate, into: &buf)
@@ -20137,6 +20171,11 @@ public enum ReasonerOutcome: Equatable, Hashable {
      */
     case checked
     /**
+     * Facts from the phone (its clock, its location, the sun worked out
+     * from them), not the model's guess.
+     */
+    case fromPhone
+    /**
      * Several attempts agreed; nothing could check it.
      */
     case agreed
@@ -20174,15 +20213,17 @@ public struct FfiConverterTypeReasonerOutcome: FfiConverterRustBuffer {
         
         case 1: return .checked
         
-        case 2: return .agreed
+        case 2: return .fromPhone
         
-        case 3: return .unchecked
+        case 3: return .agreed
         
-        case 4: return .unsure
+        case 4: return .unchecked
         
-        case 5: return .stopped
+        case 5: return .unsure
         
-        case 6: return .failed
+        case 6: return .stopped
+        
+        case 7: return .failed
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -20196,24 +20237,28 @@ public struct FfiConverterTypeReasonerOutcome: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case .agreed:
+        case .fromPhone:
             writeInt(&buf, Int32(2))
         
         
-        case .unchecked:
+        case .agreed:
             writeInt(&buf, Int32(3))
         
         
-        case .unsure:
+        case .unchecked:
             writeInt(&buf, Int32(4))
         
         
-        case .stopped:
+        case .unsure:
             writeInt(&buf, Int32(5))
         
         
-        case .failed:
+        case .stopped:
             writeInt(&buf, Int32(6))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(7))
         
         }
     }
@@ -20249,6 +20294,10 @@ public enum ReasonerStepKind: Equatable, Hashable {
     case answer
     case check
     case fix
+    /**
+     * Choosing a tool, or running it.
+     */
+    case tool
     case escalate
     case secondOpinion
     case decide
@@ -20287,11 +20336,13 @@ public struct FfiConverterTypeReasonerStepKind: FfiConverterRustBuffer {
         
         case 7: return .fix
         
-        case 8: return .escalate
+        case 8: return .tool
         
-        case 9: return .secondOpinion
+        case 9: return .escalate
         
-        case 10: return .decide
+        case 10: return .secondOpinion
+        
+        case 11: return .decide
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -20329,16 +20380,20 @@ public struct FfiConverterTypeReasonerStepKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(7))
         
         
-        case .escalate:
+        case .tool:
             writeInt(&buf, Int32(8))
         
         
-        case .secondOpinion:
+        case .escalate:
             writeInt(&buf, Int32(9))
         
         
-        case .decide:
+        case .secondOpinion:
             writeInt(&buf, Int32(10))
+        
+        
+        case .decide:
+            writeInt(&buf, Int32(11))
         
         }
     }
@@ -20476,6 +20531,11 @@ public enum ReasonerTaskKind: Equatable, Hashable {
     case logic
     case instructions
     case knowledge
+    /**
+     * About now or here: the time, the date, where the phone is, the sun.
+     * The phone knows; the model mustn't guess.
+     */
+    case phone
     case general
 
 
@@ -20508,7 +20568,9 @@ public struct FfiConverterTypeReasonerTaskKind: FfiConverterRustBuffer {
         
         case 5: return .knowledge
         
-        case 6: return .general
+        case 6: return .phone
+        
+        case 7: return .general
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -20538,8 +20600,12 @@ public struct FfiConverterTypeReasonerTaskKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(5))
         
         
-        case .general:
+        case .phone:
             writeInt(&buf, Int32(6))
+        
+        
+        case .general:
+            writeInt(&buf, Int32(7))
         
         }
     }
@@ -24416,6 +24482,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_method_bonsaireasoner_set_settings() != 19474) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_forge_ffi_checksum_method_bonsaireasoner_set_time_zone() != 4784) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_forge_ffi_checksum_method_bonsaireasoner_settings() != 7468) {

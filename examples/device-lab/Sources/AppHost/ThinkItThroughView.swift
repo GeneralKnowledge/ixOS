@@ -84,6 +84,7 @@ struct ThinkItThroughView: View {
     private var settingsLine: String {
         let s = model.settings
         var parts = ["Effort: \(s.effort.title)"]
+        if s.useTools { parts.append("tools") }
         if s.thinking { parts.append("thinking") }
         if s.pythonChecks { parts.append("Python checks") }
         if s.narrate { parts.append("says each step") }
@@ -266,6 +267,11 @@ struct ThinkItThroughSettings: View {
                         .accessibilityIdentifier("think.settings.thinkingTokens")
                 }
             }
+            Section {
+                toggle("Use the phone's tools", \.useTools, id: "tools")
+            } footer: {
+                Text("A calculator, the clock and time zone, where the phone is, and sunrise and sunset worked out from them, so Bonsai doesn't guess what the phone knows. Location is asked for the first time it's needed.")
+            }
             Section("Checking") {
                 toggle("Check in Python", \.pythonChecks, id: "checks")
                 toggle("Working memory", \.workingMemory, id: "memory")
@@ -315,6 +321,7 @@ extension ReasonerTaskKind {
         case .logic: "Logic"
         case .instructions: "Instructions"
         case .knowledge: "Fact"
+        case .phone: "Here and now"
         case .general: "General"
         }
     }
@@ -324,6 +331,7 @@ extension ReasonerOutcome {
     var title: String {
         switch self {
         case .checked: "Checked in Python"
+        case .fromPhone: "From the phone"
         case .agreed: "Attempts agree"
         case .unchecked: "Not checked"
         case .unsure: "Unsure"
@@ -335,6 +343,7 @@ extension ReasonerOutcome {
     var symbol: String {
         switch self {
         case .checked: "checkmark.seal"
+        case .fromPhone: "iphone"
         case .agreed: "person.2"
         case .unchecked: "questionmark.circle"
         case .unsure: "exclamationmark.triangle"
@@ -345,7 +354,7 @@ extension ReasonerOutcome {
 
     var tone: ForgeTone {
         switch self {
-        case .checked: .success
+        case .checked, .fromPhone: .success
         case .agreed: .info
         case .unchecked: .neutral
         case .unsure, .stopped: .warning

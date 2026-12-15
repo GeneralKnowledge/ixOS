@@ -1647,6 +1647,11 @@ RustBuffer uniffi_forge_ffi_fn_method_bonsaireasoner_samples(uint64_t ptr, RustC
 void uniffi_forge_ffi_fn_method_bonsaireasoner_set_settings(uint64_t ptr, RustBuffer settings, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SET_TIME_ZONE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SET_TIME_ZONE
+void uniffi_forge_ffi_fn_method_bonsaireasoner_set_time_zone(uint64_t ptr, int32_t utc_offset_minutes, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_FN_METHOD_BONSAIREASONER_SETTINGS
 RustBuffer uniffi_forge_ffi_fn_method_bonsaireasoner_settings(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -3445,6 +3450,12 @@ uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_samples(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SET_SETTINGS
 #define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SET_SETTINGS
 uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_set_settings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SET_TIME_ZONE
+#define UNIFFI_FFIDEF_UNIFFI_FORGE_FFI_CHECKSUM_METHOD_BONSAIREASONER_SET_TIME_ZONE
+uint16_t uniffi_forge_ffi_checksum_method_bonsaireasoner_set_time_zone(void
     
 );
 #endif

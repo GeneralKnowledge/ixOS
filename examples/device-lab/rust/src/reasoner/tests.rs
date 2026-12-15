@@ -131,7 +131,7 @@ fn scripted_check_catches_a_slip_and_the_fix_passes() {
     );
     assert_eq!(result.answer, "36");
     assert_eq!(result.matches_expected, Some(true));
-    assert_eq!(result.model_calls, 3);
+    assert_eq!(result.model_calls, 4);
     use ReasonerStepKind::*;
     use ReasonerStepState::*;
     assert_eq!(
@@ -139,6 +139,7 @@ fn scripted_check_catches_a_slip_and_the_fix_passes() {
         vec![
             (Read, Done),
             (Contract, Done),
+            (Tool, Done),
             (Plan, Done),
             (Answer, Done),
             (Check, Failed),
@@ -147,7 +148,7 @@ fn scripted_check_catches_a_slip_and_the_fix_passes() {
             (Decide, Done)
         ]
     );
-    let failed = &s.steps[4];
+    let failed = &s.steps[5];
     assert!(failed.title.contains("printed \"36\""), "{}", failed.title);
     let memory = s.memory.unwrap();
     assert!(
@@ -165,6 +166,7 @@ fn every_scripted_sample_is_right() {
     }
     for sample in samples::all() {
         let (_dir, r) = reasoner(true);
+        r.use_facts(london_midsummer());
         r.start_scripted(sample.id.into()).unwrap();
         let s = wait(&r);
         let result = s.result.unwrap();
@@ -175,10 +177,10 @@ fn every_scripted_sample_is_right() {
             sample.id,
             r.transcript()
         );
-        let expected = if sample.id == "fact-tungsten" {
-            ReasonerOutcome::Unchecked
-        } else {
-            ReasonerOutcome::Checked
+        let expected = match sample.id {
+            "fact-tungsten" => ReasonerOutcome::Unchecked,
+            id if id.starts_with("phone-") => ReasonerOutcome::FromPhone,
+            _ => ReasonerOutcome::Checked,
         };
         assert_eq!(
             result.outcome,
@@ -258,7 +260,12 @@ fn run_with(
     question: &str,
 ) -> (ReasonerSnapshot, Arc<Recording>) {
     let (_dir, r) = reasoner(python);
-    r.set_settings(settings).unwrap();
+    // These tests are about the other steps; tools have their own.
+    r.set_settings(ReasonerSettings {
+        use_tools: false,
+        ..settings
+    })
+    .unwrap();
     r.begin(
         Arc::clone(&thinker) as Arc<dyn Thinker>,
         question.into(),
@@ -423,4 +430,99 @@ fn stop_ends_the_run_as_stopped() {
         .steps
         .iter()
         .any(|s| s.state == ReasonerStepState::Stopped));
+}
+
+/// London at 12:00 BST on 21 June 2024.
+struct FixedFacts;
+
+impl tools::Facts for FixedFacts {
+    fn now(&self) -> (i64, i32, String) {
+        (
+            tools::days_from_civil(2024, 6, 21) * 86_400_000 + 11 * 3_600_000,
+            60,
+            "Europe/London".into(),
+        )
+    }
+    fn place(&self) -> Result<tools::Place, String> {
+        Ok(tools::Place {
+            latitude: 51.5074,
+            longitude: -0.1278,
+            accuracy_m: 1000.0,
+        })
+    }
+}
+
+fn london_midsummer() -> Arc<dyn tools::Facts> {
+    Arc::new(FixedFacts)
+}
+
+#[test]
+fn sunset_comes_from_the_phone_not_a_guess() {
+    let (_dir, r) = reasoner(false);
+    r.use_facts(london_midsummer());
+    r.start_scripted("phone-sunset".into()).unwrap();
+    let s = wait(&r);
+    let result = s.result.clone().unwrap();
+    assert_eq!(
+        result.outcome,
+        ReasonerOutcome::FromPhone,
+        "{}",
+        r.transcript()
+    );
+    assert!(result.answer.contains("21:2"), "{}", result.answer);
+    assert_eq!(result.matches_expected, Some(true));
+    assert_eq!(s.kind, Some(ReasonerTaskKind::Phone));
+    let tool = s
+        .steps
+        .iter()
+        .find(|s| s.title.starts_with("The phone says"))
+        .unwrap();
+    assert!(tool.title.contains("sunset: 21:2"), "{}", tool.title);
+}
+
+#[test]
+fn a_model_that_picks_no_tool_for_the_time_is_nudged_once() {
+    let model = Recording::new(&[
+        "{\"tool\": \"none\", \"input\": \"\"}",
+        "{\"tool\": \"clock\", \"input\": \"\"}",
+        "{\"move\": \"answer\", \"work\": \"\", \"answer\": \"It is 12:00.\", \"confidence\": \"high\", \"check\": \"\"}",
+    ]);
+    let (_dir, r) = reasoner(false);
+    r.use_facts(london_midsummer());
+    r.begin(
+        Arc::clone(&model) as Arc<dyn Thinker>,
+        "What time is it?".into(),
+        None,
+        false,
+    )
+    .unwrap();
+    let s = wait(&r);
+    let asked = lock(&model.asked).clone();
+    assert!(asked[1].2.contains("use the clock tool"), "{}", asked[1].2);
+    assert!(asked[2].2.contains("time: 12:00"), "{}", asked[2].2);
+    assert_eq!(s.result.unwrap().outcome, ReasonerOutcome::FromPhone);
+}
+
+#[test]
+fn the_calculator_does_the_arithmetic() {
+    if !has_python() {
+        return;
+    }
+    let (_dir, r) = reasoner(true);
+    r.start_scripted("maths-percent".into()).unwrap();
+    let s = wait(&r);
+    let result = s.result.clone().unwrap();
+    assert_eq!(
+        (result.answer.as_str(), result.outcome),
+        ("409.5", ReasonerOutcome::Checked),
+        "{}",
+        r.transcript()
+    );
+    assert!(
+        s.steps
+            .iter()
+            .any(|s| s.title == "The phone says: result: 409.5"),
+        "{}",
+        r.transcript()
+    );
 }

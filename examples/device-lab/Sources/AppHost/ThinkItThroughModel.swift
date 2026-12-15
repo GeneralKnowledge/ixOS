@@ -139,6 +139,10 @@ public final class ThinkItThroughModel {
         quiet?()
         spoken = []
         spokeResult = false
+        // The clock and sun tools give the phone's local time.
+        let zone = TimeZone.current
+        reasoner.setTimeZone(
+            utcOffsetMinutes: Int32(zone.secondsFromGMT() / 60), name: zone.identifier)
         do {
             try go()
             error = nil

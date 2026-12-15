@@ -40,6 +40,9 @@ pub struct ReasonerSettings {
     /// next) that the harness keeps and gives to each new attempt instead
     /// of the whole history.
     pub working_memory: bool,
+    /// Lets the model use the phone's tools (a calculator, the clock,
+    /// where the phone is, sunrise and sunset) instead of guessing.
+    pub use_tools: bool,
     /// Runs the model's own calculation or tests in Python and compares
     /// the result with its answer.
     pub python_checks: bool,
@@ -59,6 +62,7 @@ impl Default for ReasonerSettings {
             thinking: false,
             thinking_tokens: 384,
             working_memory: true,
+            use_tools: true,
             python_checks: true,
             second_opinion: true,
             narrate: true,
@@ -108,6 +112,7 @@ impl ReasonerSettings {
             (self.plan_first, "plan"),
             (self.thinking, "thinking"),
             (self.working_memory, "memory"),
+            (self.use_tools, "tools"),
             (self.python_checks, "checks"),
             (self.second_opinion, "second opinion"),
         ] {
