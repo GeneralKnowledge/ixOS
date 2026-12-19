@@ -1,0 +1,4904 @@
+{
+ "api": "v1",
+ "articles": {
+  "13cb17f73cde": {
+   "audit": {
+    "log": [
+     {
+      "agent": "reader",
+      "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original; health / northern-ireland",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "researcher",
+      "msg": "1 searches, 1 documents, 1 snippets kept, 0 rejected (exists/relevance)",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "auditor",
+      "msg": "3 findings kept, 0 rejected",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "skeptic",
+      "msg": "0 overturned, 3 stand",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "writer",
+      "msg": "4 sentences",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "verifier",
+      "msg": "4 sentences pass, 0 removed",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "desk",
+      "msg": "decision: uncertain (evidence found for only 1 of 3 check-worthy claims)",
+      "t": "2026-12-19T09:43:53Z"
+     }
+    ],
+    "models": [
+     "demo-script (fictional)"
+    ],
+    "rejected": 0,
+    "rejected_reasons": [],
+    "usage": {
+     "by_agent": {
+      "auditor": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "claim_check": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "reader": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "relevance": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_plan": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_read": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "skeptic": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "verifier": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "writer": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      }
+     },
+     "cost_usd": 0.0,
+     "fallbacks": []
+    }
+   },
+   "audit_status": "insufficient_evidence",
+   "bbw": {
+    "changes": [],
+    "headline": "Doctors' union says Carrickdale hospital waits are the longest on record",
+    "sentences": [
+     {
+      "from": [
+       "c1"
+      ],
+      "text": "A doctors' union says waiting times at Carrickdale General Hospital have never been longer."
+     },
+     {
+      "from": [
+       "c2"
+      ],
+      "text": "According to the union, over 2,000 patients have been waiting more than a year to be seen for the first time; BBW found no published figures to check this."
+     },
+     {
+      "from": [
+       "c3",
+       "e38f3b06327"
+      ],
+      "text": "The health trust said it was recruiting 40 more consultants, which its board papers confirm."
+     },
+     {
+      "from": [
+       "c4"
+      ],
+      "text": "Care First, a patients' group, said some people were paying for private treatment."
+     }
+    ],
+    "uncertain": [
+     "Whether waiting times are the longest on record: no published figures were found."
+    ]
+   },
+   "claims": [
+    {
+     "attributed_to": "a doctors' union",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c1",
+     "sentences": [
+      "s1"
+     ],
+     "text": "Waiting times at Carrickdale General Hospital are the worst on record",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "the union",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c2",
+     "sentences": [
+      "s2"
+     ],
+     "text": "More than 2,000 patients waited over a year for a first appointment",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "the health trust",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c3",
+     "sentences": [
+      "s3"
+     ],
+     "text": "The trust is recruiting 40 extra consultants",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "Care First",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c4",
+     "sentences": [
+      "s4"
+     ],
+     "text": "Some people are paying for private treatment",
+     "type": "attributed"
+    }
+   ],
+   "classification": {
+    "areas": [
+     "northern-ireland"
+    ],
+    "nations": [
+     "northern-ireland"
+    ],
+    "places": [
+     "Carrickdale"
+    ],
+    "primary_category": "health",
+    "secondary_categories": [],
+    "subtopics": [
+     "health/waiting-lists",
+     "health/nhs"
+    ]
+   },
+   "coverage": {
+    "with_evidence": 1,
+    "worthy": 3
+   },
+   "demo": true,
+   "evidence": [
+    {
+     "authority": "unclassified",
+     "doc_date": null,
+     "fetched_at": "2026-12-19T09:43:53Z",
+     "id": "e38f3b06327",
+     "kind": "primary",
+     "sha256": "fb3882a62b8cfb49",
+     "title": "Carrickdale Health Trust board papers 2026 (fictional demo document)",
+     "url": "https://example.invalid/demo/doc/board",
+     "uses": [
+      {
+       "claim": "c3",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "The trust is recruiting 40 additional consultants in 2026."
+      }
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "assessment": "evidence",
+     "basis": "text",
+     "confidence": "low",
+     "evidence": [],
+     "excerpt": "more than 2,000 patients had …",
+     "finding": "BBW found no published figures to check the union's numbers. They are attributed, but unchecked.",
+     "id": "f1",
+     "label": "NOT_ENOUGH_INFO",
+     "polarity": "problem",
+     "severity": "note",
+     "skeptic": {
+      "argument": "Absence of evidence is reported as such, not as a fault in the article.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": "The figures may exist in sources BBW cannot search. (no verified evidence: open question only)"
+    },
+    {
+     "assessment": "attribution",
+     "basis": "text",
+     "confidence": "high",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The 'worst on record' claim is attributed to the union, not stated as fact.",
+     "id": "f2",
+     "label": null,
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "(not reviewed)",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "evidence",
+     "basis": "evidence",
+     "confidence": "high",
+     "evidence": [
+      "e38f3b06327"
+     ],
+     "excerpt": null,
+     "finding": "The trust's board papers confirm the recruitment.",
+     "id": "f3",
+     "label": "SUPPORTED",
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "No counter-evidence.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    }
+   ],
+   "id": "13cb17f73cde",
+   "measurements": {
+    "attributed": 4,
+    "checks_by_result": {
+     "NOT_ENOUGH_INFO": 1,
+     "SUPPORTED": 1
+    },
+    "claims_by_type": {
+     "attributed": 4
+    },
+    "credits": 2,
+    "loaded_hits": 0,
+    "overturned": 0,
+    "problems": 1,
+    "sentences": 4,
+    "speculative": 0,
+    "unattributed_with_numbers": 0,
+    "with_quotes": 0
+   },
+   "original": {
+    "analysed_version": 1,
+    "first_archived": "2026-12-19T09:43:53Z",
+    "headline": "Waiting times at Carrickdale hospital worst on record, say doctors",
+    "source": "user-supplied",
+    "url": "https://example.invalid/demo/carrickdale-waiting-times",
+    "versions_seen": 1
+   },
+   "overruled": [],
+   "published_at": "2026-12-19T09:43:53Z",
+   "read_minutes": 2,
+   "rev": 1,
+   "revisions": [
+    {
+     "reason": "first analysis",
+     "rev": 1,
+     "status": "uncertain",
+     "t": "2026-12-19T09:43:53Z"
+    }
+   ],
+   "section": "health",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "status": "uncertain",
+   "uncertain_why": "evidence"
+  },
+  "3a704f0af1b5": {
+   "audit": {
+    "log": [
+     {
+      "agent": "reader",
+      "msg": "v1: 6 sentences, 5 claims, 5 grounded in the original; housing / england",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "researcher",
+      "msg": "1 searches, 1 documents, 4 snippets kept, 0 rejected (exists/relevance)",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "auditor",
+      "msg": "7 findings kept, 0 rejected",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "skeptic",
+      "msg": "1 overturned, 7 stand",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "writer",
+      "msg": "6 sentences",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "verifier",
+      "msg": "6 sentences pass, 0 removed",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "desk",
+      "msg": "decision: uncertain",
+      "t": "2026-12-19T09:43:53Z"
+     }
+    ],
+    "models": [
+     "demo-script (fictional)"
+    ],
+    "rejected": 0,
+    "rejected_reasons": [],
+    "usage": {
+     "by_agent": {
+      "auditor": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "claim_check": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "reader": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "rebuttal": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "relevance": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_plan": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_read": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "skeptic": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "verifier": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "writer": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      }
+     },
+     "cost_usd": 0.0,
+     "fallbacks": []
+    }
+   },
+   "audit_status": "published",
+   "bbw": {
+    "changes": [
+     {
+      "bbw": "Recorded fly-tipping fell slightly, from 1,210 to 1,150.",
+      "finding": "f1",
+      "original": "Fly-tipping in the town has soared in recent years.",
+      "why": "The council's own figures show a fall."
+     },
+     {
+      "bbw": "Fictiontown moves to fortnightly bin collections to save £1.2m",
+      "finding": "f2",
+      "original": "Fury as council axes weekly bin collections",
+      "why": "No resident is quoted; the change is a reduction, not an end."
+     },
+     {
+      "bbw": "In 9 of 12 neighbouring councils, general waste is already collected fortnightly.",
+      "finding": "f4",
+      "original": "The council said collections would move to every two weeks",
+      "why": "Context a reader needs to judge the change."
+     }
+    ],
+    "headline": "Fictiontown moves to fortnightly bin collections to save £1.2m",
+    "sentences": [
+     {
+      "from": [
+       "c1",
+       "ed843d06f0b"
+      ],
+      "text": "Fictiontown Council will collect general waste every two weeks instead of weekly from 1 March, a change it expects to save £1.2m a year."
+     },
+     {
+      "from": [
+       "c4",
+       "ed843d06f0b"
+      ],
+      "text": "The council faces a budget gap of £4.8m in 2026-27, according to its budget report."
+     },
+     {
+      "from": [
+       "c4"
+      ],
+      "text": "Council leader John Roe said the decision was difficult but the budget gap was real."
+     },
+     {
+      "from": [
+       "c3"
+      ],
+      "text": "Opposition leader Jane Doe said the change would lead to rubbish piling up in the streets, and campaigners warned it could bring more rats."
+     },
+     {
+      "from": [
+       "ed843d06f0b"
+      ],
+      "text": "Recorded fly-tipping fell slightly, from 1,210 incidents in 2023-24 to 1,150 in 2024-25, the council's figures show."
+     },
+     {
+      "from": [
+       "ed843d06f0b"
+      ],
+      "text": "In 9 of 12 neighbouring councils, general waste is already collected fortnightly."
+     }
+    ],
+    "uncertain": [
+     "Whether unrecorded fly-tipping has risen.",
+     "Whether fortnightly collection affects rats; no evidence either way."
+    ]
+   },
+   "claims": [
+    {
+     "attributed_to": "the council",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c1",
+     "sentences": [
+      "s2"
+     ],
+     "text": "Collections move to fortnightly from 1 March to save £1.2m a year",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": null,
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c2",
+     "sentences": [
+      "s4"
+     ],
+     "text": "Fly-tipping has soared in recent years",
+     "type": "fact"
+    },
+    {
+     "attributed_to": "Jane Doe",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c3",
+     "sentences": [
+      "s3"
+     ],
+     "text": "The change will cause rubbish to pile up",
+     "type": "prediction"
+    },
+    {
+     "attributed_to": "John Roe",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c4",
+     "sentences": [
+      "s5"
+     ],
+     "text": "The council faces a real budget gap",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": null,
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c5",
+     "sentences": [
+      "s1"
+     ],
+     "text": "Residents are furious",
+     "type": "framing"
+    }
+   ],
+   "classification": {
+    "areas": [
+     "england"
+    ],
+    "nations": [
+     "england"
+    ],
+    "places": [
+     "Fictiontown"
+    ],
+    "primary_category": "housing",
+    "secondary_categories": [
+     "politics"
+    ],
+    "subtopics": [
+     "housing/local-services",
+     "politics/councils"
+    ]
+   },
+   "coverage": {
+    "with_evidence": 3,
+    "worthy": 3
+   },
+   "demo": true,
+   "evidence": [
+    {
+     "authority": "unclassified",
+     "doc_date": null,
+     "fetched_at": "2026-12-19T09:43:53Z",
+     "id": "ed843d06f0b",
+     "kind": "primary",
+     "sha256": "a6b41d90ea00fb1b",
+     "title": "Fictiontown Council budget report 2026 (fictional demo document)",
+     "url": "https://example.invalid/demo/doc/budget",
+     "uses": [
+      {
+       "claim": "c2",
+       "label": "REFUTES",
+       "note": "official count fell slightly",
+       "snippet": "Recorded fly-tipping incidents in Fictiontown fell from 1,210 in 2023-24 to 1,150 in 2024-25."
+      },
+      {
+       "claim": "c1",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "Fortnightly collections are expected to save £1.2m a year."
+      },
+      {
+       "claim": "c4",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "The council faces a budget gap of £4.8m in 2026-27."
+      },
+      {
+       "claim": "context",
+       "label": "CONTEXT",
+       "note": "",
+       "snippet": "Of 12 neighbouring councils, 9 already collect general waste fortnightly."
+      }
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "assessment": "evidence",
+     "basis": "evidence",
+     "confidence": "high",
+     "evidence": [
+      "ed843d06f0b"
+     ],
+     "excerpt": "Fly-tipping in the town has soared in recent …",
+     "finding": "The council's own figures show recorded fly-tipping fell slightly, from 1,210 to 1,150 incidents. 'Soared' is not supported.",
+     "id": "f1",
+     "label": "REFUTED",
+     "polarity": "problem",
+     "severity": "significant",
+     "skeptic": {
+      "argument": "'Recent years' could reach further back than two years, but the article gives no figures and the only figures available show a fall.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": "Recorded fly-tipping fell slightly between 2023-24 and 2024-25.",
+     "uncertain": "Unrecorded fly-tipping is not counted."
+    },
+    {
+     "assessment": "headline",
+     "basis": "text",
+     "confidence": "low",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The headline leads with 'fury', but no resident is quoted; the only critic quoted is the opposition leader.",
+     "id": "f2",
+     "label": null,
+     "polarity": "problem",
+     "severity": "minor",
+     "skeptic": {
+      "argument": "Opposition councillors may reflect residents' anger, but no resident or survey is cited, so the headline still overreaches.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "weakened"
+     },
+     "suggested": "Council moves to fortnightly bin collections to save £1.2m",
+     "uncertain": ""
+    },
+    {
+     "assessment": "evidence",
+     "basis": "evidence",
+     "confidence": "high",
+     "evidence": [
+      "ed843d06f0b"
+     ],
+     "excerpt": null,
+     "finding": "The saving matches the council's budget report.",
+     "id": "f3",
+     "label": "SUPPORTED",
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "No counter-evidence.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "context",
+     "basis": "evidence",
+     "confidence": "high",
+     "evidence": [
+      "ed843d06f0b"
+     ],
+     "excerpt": null,
+     "finding": "Readers are not told that most neighbouring councils already collect fortnightly, or the size of the budget gap (£4.8m).",
+     "id": "f4",
+     "label": null,
+     "polarity": "problem",
+     "severity": "minor",
+     "skeptic": {
+      "argument": "The comparison with neighbours is material to whether the change is unusual.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "language",
+     "basis": "text",
+     "confidence": "high",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "'Axed' suggests the service was abolished; collections continue every two weeks.",
+     "id": "f6",
+     "label": null,
+     "polarity": "problem",
+     "severity": "minor",
+     "skeptic": {
+      "argument": "'Axed weekly collections' is literally true, but the headline and lead read as if collections stop.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": "reduced",
+     "uncertain": ""
+    },
+    {
+     "assessment": "framing",
+     "basis": "interpretation",
+     "confidence": "low",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The story is cast as a conflict between the council (villain) and residents (victims); the council's reason appears only in the second paragraph.",
+     "id": "f7",
+     "label": null,
+     "polarity": "problem",
+     "severity": "note",
+     "skeptic": {
+      "argument": "Conflict framing is normal for a council dispute; the council's case is quoted directly, which limits the effect.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "weakened"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "attribution",
+     "basis": "text",
+     "confidence": "medium",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The council's case is put in its leader's own words, and the budget gap he cites is real.",
+     "id": "k1",
+     "label": null,
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": null,
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "added by Skeptic"
+     },
+     "suggested": null,
+     "uncertain": ""
+    }
+   ],
+   "id": "3a704f0af1b5",
+   "measurements": {
+    "attributed": 4,
+    "checks_by_result": {
+     "REFUTED": 1,
+     "SUPPORTED": 1
+    },
+    "claims_by_type": {
+     "attributed": 2,
+     "fact": 1,
+     "framing": 1,
+     "prediction": 1
+    },
+    "credits": 2,
+    "loaded_hits": 5,
+    "overturned": 1,
+    "problems": 5,
+    "sentences": 6,
+    "speculative": 3,
+    "unattributed_with_numbers": 0,
+    "with_quotes": 2
+   },
+   "original": {
+    "analysed_version": 1,
+    "first_archived": "2026-12-19T09:43:53Z",
+    "headline": "Fury as council axes weekly bin collections",
+    "source": "user-supplied",
+    "url": "https://example.invalid/demo/fictiontown-bins",
+    "versions_seen": 1
+   },
+   "overruled": [
+    {
+     "argument": "'Claimed' is a fair verb for a contested prediction made by a political opponent; it does not misrepresent her.",
+     "assessment": "language",
+     "basis": "article text: Opposition leader Jane Doe claimed the change would cause \"rubbish piling up in the streets\"",
+     "finding": "'Claimed' signals doubt where 'said' would do.",
+     "judge": "scripted"
+    }
+   ],
+   "published_at": "2026-12-19T09:43:53Z",
+   "read_minutes": 4,
+   "rev": 1,
+   "revisions": [
+    {
+     "reason": "first analysis",
+     "rev": 1,
+     "status": "uncertain",
+     "t": "2026-12-19T09:43:53Z"
+    }
+   ],
+   "section": "housing",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "status": "uncertain",
+   "uncertain_why": "confidence"
+  },
+  "546157563502": {
+   "audit": {
+    "log": [
+     {
+      "agent": "reader",
+      "msg": "v1: 5 sentences, 4 claims, 4 grounded in the original; economy / wales",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "researcher",
+      "msg": "1 searches, 1 documents, 3 snippets kept, 0 rejected (exists/relevance)",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "auditor",
+      "msg": "4 findings kept, 0 rejected",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "skeptic",
+      "msg": "1 overturned, 4 stand",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "writer",
+      "msg": "4 sentences",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "verifier",
+      "msg": "3 sentences pass, 1 removed",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "desk",
+      "msg": "decision: published",
+      "t": "2026-12-19T09:43:53Z"
+     }
+    ],
+    "models": [
+     "demo-script (fictional)"
+    ],
+    "rejected": 1,
+    "rejected_reasons": [
+     "G9 copies 9+ consecutive words from the original"
+    ],
+    "usage": {
+     "by_agent": {
+      "auditor": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "claim_check": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "reader": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "rebuttal": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "relevance": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_plan": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_read": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "skeptic": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "verifier": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "writer": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      }
+     },
+     "cost_usd": 0.0,
+     "fallbacks": []
+    }
+   },
+   "audit_status": "published",
+   "bbw": {
+    "changes": [],
+    "headline": "Fernbrook Water bills to rise 6% from April",
+    "sentences": [
+     {
+      "from": [
+       "c2",
+       "eeaf646b050"
+      ],
+      "text": "Fernbrook Water said the money would fund £300m of pipe repairs over five years, a figure in its approved plan."
+     },
+     {
+      "from": [
+       "c3"
+      ],
+      "text": "Fair Taps, a consumer group, said many families would struggle, and asked for a social tariff."
+     },
+     {
+      "from": [
+       "c4",
+       "eeaf646b050"
+      ],
+      "text": "The regulator said households that cannot afford their bills can apply to an existing support scheme."
+     }
+    ],
+    "uncertain": [
+     "How many households will qualify for the support scheme."
+    ]
+   },
+   "claims": [
+    {
+     "attributed_to": "the regulator",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c1",
+     "sentences": [
+      "s1",
+      "s2"
+     ],
+     "text": "Average bills rise 6%, from £480 to £509",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "Fernbrook Water",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c2",
+     "sentences": [
+      "s3"
+     ],
+     "text": "The increase pays for £300m of pipe repairs over five years",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "Fair Taps",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c3",
+     "sentences": [
+      "s4"
+     ],
+     "text": "Many families will struggle",
+     "type": "opinion"
+    },
+    {
+     "attributed_to": "the regulator",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c4",
+     "sentences": [
+      "s5"
+     ],
+     "text": "Struggling customers can apply for a support scheme",
+     "type": "attributed"
+    }
+   ],
+   "classification": {
+    "areas": [
+     "wales"
+    ],
+    "nations": [
+     "wales"
+    ],
+    "places": [
+     "Fernbrook"
+    ],
+    "primary_category": "economy",
+    "secondary_categories": [
+     "environment"
+    ],
+    "subtopics": [
+     "economy/cost-of-living",
+     "environment/pollution"
+    ]
+   },
+   "coverage": {
+    "with_evidence": 2,
+    "worthy": 2
+   },
+   "demo": true,
+   "evidence": [
+    {
+     "authority": "unclassified",
+     "doc_date": null,
+     "fetched_at": "2026-12-19T09:43:53Z",
+     "id": "eeaf646b050",
+     "kind": "primary",
+     "sha256": "9543886760bd4c85",
+     "title": "Water Services Regulator final determination 2026 (fictional demo document)",
+     "url": "https://example.invalid/demo/doc/reg",
+     "uses": [
+      {
+       "claim": "c1",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "The average household bill will rise from £480 to £509 in 2026-27, an increase of 6.0%."
+      },
+      {
+       "claim": "c2",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "The company's plan includes £300m of investment in pipe repairs over five years."
+      },
+      {
+       "claim": "c4",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "A customer support scheme is available to households that cannot afford their bills."
+      }
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "assessment": "evidence",
+     "basis": "evidence",
+     "confidence": "high",
+     "evidence": [
+      "eeaf646b050"
+     ],
+     "excerpt": "The average annual bill will go up from …",
+     "finding": "Figures match the regulator's determination exactly, and are attributed.",
+     "id": "f1",
+     "label": "SUPPORTED",
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "No counter-evidence.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "headline",
+     "basis": "text",
+     "confidence": "high",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The headline states the figure the body supports, with no adjectives.",
+     "id": "f2",
+     "label": null,
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "(not reviewed)",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "attribution",
+     "basis": "text",
+     "confidence": "high",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The consumer group's view is attributed and the regulator's response follows it.",
+     "id": "f3",
+     "label": null,
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "(not reviewed)",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "attribution",
+     "basis": "text",
+     "confidence": "medium",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The company's justification is attributed, and its £300m figure matches the regulator's document.",
+     "id": "k1",
+     "label": null,
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": null,
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "added by Skeptic"
+     },
+     "suggested": null,
+     "uncertain": ""
+    }
+   ],
+   "id": "546157563502",
+   "measurements": {
+    "attributed": 4,
+    "checks_by_result": {
+     "SUPPORTED": 1
+    },
+    "claims_by_type": {
+     "attributed": 3,
+     "opinion": 1
+    },
+    "credits": 4,
+    "loaded_hits": 0,
+    "overturned": 1,
+    "problems": 0,
+    "sentences": 5,
+    "speculative": 2,
+    "unattributed_with_numbers": 1,
+    "with_quotes": 0
+   },
+   "original": {
+    "analysed_version": 1,
+    "first_archived": "2026-12-19T09:43:53Z",
+    "headline": "Fernbrook Water bills to rise by 6% from April",
+    "source": "user-supplied",
+    "url": "https://example.invalid/demo/fernbrook-water-bills",
+    "versions_seen": 1
+   },
+   "overruled": [
+    {
+     "argument": "The vague word is inside the consumer group's attributed view; the reporter did not adopt it.",
+     "assessment": "language",
+     "basis": "article text: Consumer group Fair Taps said many families would struggle",
+     "finding": "'Many' is vague.",
+     "judge": "scripted"
+    }
+   ],
+   "published_at": "2026-12-19T09:43:53Z",
+   "read_minutes": 2,
+   "rev": 1,
+   "revisions": [
+    {
+     "reason": "first analysis",
+     "rev": 1,
+     "status": "published",
+     "t": "2026-12-19T09:43:53Z"
+    }
+   ],
+   "section": "economy",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "status": "published",
+   "uncertain_why": null
+  },
+  "6f6adfa5cdb5": {
+   "audit": {
+    "log": [
+     {
+      "agent": "reader",
+      "msg": "v1: 4 sentences, 3 claims, 3 grounded in the original; housing / wales",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "researcher",
+      "msg": "1 searches, 1 documents, 3 snippets kept, 0 rejected (exists/relevance)",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "auditor",
+      "msg": "3 findings kept, 0 rejected",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "skeptic",
+      "msg": "0 overturned, 4 stand",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "writer",
+      "msg": "4 sentences",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "verifier",
+      "msg": "4 sentences pass, 0 removed",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "desk",
+      "msg": "decision: published",
+      "t": "2026-12-19T09:43:53Z"
+     }
+    ],
+    "models": [
+     "demo-script (fictional)"
+    ],
+    "rejected": 0,
+    "rejected_reasons": [],
+    "usage": {
+     "by_agent": {
+      "auditor": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "claim_check": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "reader": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "relevance": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_plan": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_read": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "skeptic": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "verifier": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "writer": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      }
+     },
+     "cost_usd": 0.0,
+     "fallbacks": []
+    }
+   },
+   "audit_status": "published",
+   "bbw": {
+    "changes": [
+     {
+      "bbw": "the council's statement puts the list at 3,900 households",
+      "finding": "f3",
+      "original": "waiting lists remained long",
+      "why": "The size of the list was in the council's own document."
+     }
+    ],
+    "headline": "Afoncaster meets its affordable homes target two years early",
+    "sentences": [
+     {
+      "from": [
+       "c1"
+      ],
+      "text": "Afoncaster Council says 1,500 new affordable homes have been finished, meeting its target two years ahead of schedule."
+     },
+     {
+      "from": [
+       "c1",
+       "c2",
+       "eff8df90b2f"
+      ],
+      "text": "Its housing statement records 1,512 affordable homes completed between 2021 and 2026, against a target of 1,500 by 2028."
+     },
+     {
+      "from": [
+       "c1"
+      ],
+      "text": "The town was \"building its way out\" of the housing crisis, said Megan Rhys, the council leader."
+     },
+     {
+      "from": [
+       "c3",
+       "eff8df90b2f"
+      ],
+      "text": "Housing charity Shelterwell said waiting lists remained long; the council's statement puts the list at 3,900 households."
+     }
+    ],
+    "uncertain": []
+   },
+   "claims": [
+    {
+     "attributed_to": "the council",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c1",
+     "sentences": [
+      "s1"
+     ],
+     "text": "Afoncaster met its target of 1,500 affordable homes two years early",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "the council",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c2",
+     "sentences": [
+      "s3"
+     ],
+     "text": "The homes were completed between 2021 and 2026",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "Shelterwell",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c3",
+     "sentences": [
+      "s4"
+     ],
+     "text": "Waiting lists remain long",
+     "type": "attributed"
+    }
+   ],
+   "classification": {
+    "areas": [
+     "wales"
+    ],
+    "nations": [
+     "wales"
+    ],
+    "places": [
+     "Afoncaster"
+    ],
+    "primary_category": "housing",
+    "secondary_categories": [],
+    "subtopics": [
+     "housing/supply"
+    ]
+   },
+   "coverage": {
+    "with_evidence": 1,
+    "worthy": 1
+   },
+   "demo": true,
+   "evidence": [
+    {
+     "authority": "unclassified",
+     "doc_date": null,
+     "fetched_at": "2026-12-19T09:43:53Z",
+     "id": "eff8df90b2f",
+     "kind": "primary",
+     "sha256": "d2b9d3b80fbfede0",
+     "title": "Afoncaster Council housing delivery statement 2026 (fictional demo document)",
+     "url": "https://example.invalid/demo/doc/stmt",
+     "uses": [
+      {
+       "claim": "c1",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "Between 2021 and 2026, 1,512 affordable homes were completed in Afoncaster, against a target of 1,500 by 2028."
+      },
+      {
+       "claim": "c2",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "Between 2021 and 2026, 1,512 affordable homes were completed in Afoncaster, against a target of 1,500 by 2028."
+      },
+      {
+       "claim": "c3",
+       "label": "CONTEXT",
+       "note": "size of the list",
+       "snippet": "The housing waiting list stood at 3,900 households in March 2026."
+      }
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "assessment": "evidence",
+     "basis": "evidence",
+     "confidence": "high",
+     "evidence": [
+      "eff8df90b2f"
+     ],
+     "excerpt": null,
+     "finding": "The council's statement shows 1,512 homes completed against a target of 1,500 by 2028.",
+     "id": "f1",
+     "label": "SUPPORTED",
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "No counter-evidence.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "headline",
+     "basis": "text",
+     "confidence": "high",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The headline states what the evidence shows, without spin.",
+     "id": "f2",
+     "label": null,
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "(not reviewed)",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "context",
+     "basis": "evidence",
+     "confidence": "high",
+     "evidence": [
+      "eff8df90b2f"
+     ],
+     "excerpt": "waiting lists remained long",
+     "finding": "The council's own statement gives the size of the list (3,900 households); the article does not.",
+     "id": "f3",
+     "label": null,
+     "polarity": "problem",
+     "severity": "minor",
+     "skeptic": {
+      "argument": "The figure was in the same document the council published.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "attribution",
+     "basis": "text",
+     "confidence": "medium",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The council's claim of success is put in its leader's words, not the reporter's.",
+     "id": "k1",
+     "label": null,
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": null,
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "added by Skeptic"
+     },
+     "suggested": null,
+     "uncertain": ""
+    }
+   ],
+   "id": "6f6adfa5cdb5",
+   "measurements": {
+    "attributed": 3,
+    "checks_by_result": {
+     "SUPPORTED": 1
+    },
+    "claims_by_type": {
+     "attributed": 3
+    },
+    "credits": 3,
+    "loaded_hits": 1,
+    "overturned": 0,
+    "problems": 1,
+    "sentences": 4,
+    "speculative": 0,
+    "unattributed_with_numbers": 1,
+    "with_quotes": 1
+   },
+   "original": {
+    "analysed_version": 1,
+    "first_archived": "2026-12-19T09:43:53Z",
+    "headline": "Afoncaster meets affordable homes target two years early",
+    "source": "user-supplied",
+    "url": "https://example.invalid/demo/afoncaster-homes",
+    "versions_seen": 1
+   },
+   "overruled": [],
+   "published_at": "2026-12-19T09:43:53Z",
+   "read_minutes": 3,
+   "rev": 1,
+   "revisions": [
+    {
+     "reason": "first analysis",
+     "rev": 1,
+     "status": "published",
+     "t": "2026-12-19T09:43:53Z"
+    }
+   ],
+   "section": "housing",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "status": "published",
+   "uncertain_why": null
+  },
+  "a60ae87cadb2": {
+   "audit": {
+    "log": [
+     {
+      "agent": "reader",
+      "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original; housing / scotland",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "researcher",
+      "msg": "1 searches, 1 documents, 4 snippets kept, 0 rejected (exists/relevance)",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "auditor",
+      "msg": "3 findings kept, 0 rejected",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "skeptic",
+      "msg": "0 overturned, 3 stand",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "writer",
+      "msg": "4 sentences",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "verifier",
+      "msg": "4 sentences pass, 0 removed",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "desk",
+      "msg": "decision: uncertain",
+      "t": "2026-12-19T09:43:53Z"
+     }
+    ],
+    "models": [
+     "demo-script (fictional)"
+    ],
+    "rejected": 0,
+    "rejected_reasons": [],
+    "usage": {
+     "by_agent": {
+      "auditor": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "claim_check": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "reader": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "relevance": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_plan": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_read": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "skeptic": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "verifier": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "writer": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      }
+     },
+     "cost_usd": 0.0,
+     "fallbacks": []
+    }
+   },
+   "audit_status": "published",
+   "bbw": {
+    "changes": [
+     {
+      "bbw": "Advertised private rents rose by 12%; existing tenancies by 4%",
+      "finding": "f2",
+      "original": "Private rents in Glenmorran have rocketed by 12% in a year",
+      "why": "The 12% applies to new lets only."
+     }
+    ],
+    "headline": "Advertised rents in Glenmorran up 12% in a year; existing tenancies up 4%",
+    "sentences": [
+     {
+      "from": [
+       "c1",
+       "c2",
+       "e505df99709"
+      ],
+      "text": "Advertised private rents in Glenmorran rose by 12% over the past year, from an average of £750 to £840 a month, a market report shows."
+     },
+     {
+      "from": [
+       "e505df99709"
+      ],
+      "text": "Rents for existing tenancies rose by 4% over the same period, the report found."
+     },
+     {
+      "from": [
+       "c3"
+      ],
+      "text": "Rent Watch, a tenants' group, said some families had been forced out of the area."
+     },
+     {
+      "from": [
+       "c4",
+       "e505df99709"
+      ],
+      "text": "Glenmorran Council said it planned 200 new homes by 2028."
+     }
+    ],
+    "uncertain": [
+     "How many families have left the area."
+    ]
+   },
+   "claims": [
+    {
+     "attributed_to": null,
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c1",
+     "sentences": [
+      "s1"
+     ],
+     "text": "Private rents in Glenmorran rose 12% in a year",
+     "type": "fact"
+    },
+    {
+     "attributed_to": "letting agents",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c2",
+     "sentences": [
+      "s2"
+     ],
+     "text": "The average monthly rent rose from £750 to £840",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "Rent Watch",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c3",
+     "sentences": [
+      "s3"
+     ],
+     "text": "Families are being forced to leave the area",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "the council",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c4",
+     "sentences": [
+      "s4"
+     ],
+     "text": "The council is building 200 new homes",
+     "type": "attributed"
+    }
+   ],
+   "classification": {
+    "areas": [
+     "scotland"
+    ],
+    "nations": [
+     "scotland"
+    ],
+    "places": [
+     "Glenmorran"
+    ],
+    "primary_category": "housing",
+    "secondary_categories": [
+     "economy"
+    ],
+    "subtopics": [
+     "housing/rents",
+     "economy/cost-of-living"
+    ]
+   },
+   "coverage": {
+    "with_evidence": 2,
+    "worthy": 2
+   },
+   "demo": true,
+   "evidence": [
+    {
+     "authority": "unclassified",
+     "doc_date": null,
+     "fetched_at": "2026-12-19T09:43:53Z",
+     "id": "e505df99709",
+     "kind": "primary",
+     "sha256": "5cd891f8f9bd6101",
+     "title": "Glenmorran rental market report 2026 (fictional demo document)",
+     "url": "https://example.invalid/demo/doc/market",
+     "uses": [
+      {
+       "claim": "c1",
+       "label": "SUPPORTS",
+       "note": "advertised rents only",
+       "snippet": "Average advertised monthly rent in Glenmorran rose from £750 to £840 between 2025 and 2026, an increase of 12%."
+      },
+      {
+       "claim": "c2",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "Average advertised monthly rent in Glenmorran rose from £750 to £840 between 2025 and 2026, an increase of 12%."
+      },
+      {
+       "claim": "context",
+       "label": "CONTEXT",
+       "note": "sitting tenants",
+       "snippet": "Rents for existing tenancies rose by 4% over the same period."
+      },
+      {
+       "claim": "c4",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "Glenmorran Council plans 200 new homes by 2028."
+      }
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "assessment": "evidence",
+     "basis": "evidence",
+     "confidence": "high",
+     "evidence": [
+      "e505df99709"
+     ],
+     "excerpt": null,
+     "finding": "The figures match the rental market report.",
+     "id": "f1",
+     "label": "SUPPORTED",
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "No counter-evidence.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "context",
+     "basis": "evidence",
+     "confidence": "high",
+     "evidence": [
+      "e505df99709"
+     ],
+     "excerpt": "Private rents in Glenmorran have …",
+     "finding": "The 12% is for advertised rents, which new tenants pay. Rents for existing tenancies rose 4%, so most tenants did not see 12%.",
+     "id": "f2",
+     "label": null,
+     "polarity": "problem",
+     "severity": "significant",
+     "skeptic": {
+      "argument": "The article does not say which rents it means; the report separates them.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": "Advertised rents in Glenmorran rose 12% in a year",
+     "uncertain": ""
+    },
+    {
+     "assessment": "language",
+     "basis": "text",
+     "confidence": "low",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "'Rocket' adds alarm the figure does not need.",
+     "id": "f3",
+     "label": null,
+     "polarity": "problem",
+     "severity": "minor",
+     "skeptic": {
+      "argument": "A 12% rise in a year is large, so a strong verb is defensible, though not neutral.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "weakened"
+     },
+     "suggested": "rise",
+     "uncertain": ""
+    }
+   ],
+   "id": "a60ae87cadb2",
+   "measurements": {
+    "attributed": 3,
+    "checks_by_result": {
+     "SUPPORTED": 1
+    },
+    "claims_by_type": {
+     "attributed": 3,
+     "fact": 1
+    },
+    "credits": 1,
+    "loaded_hits": 0,
+    "overturned": 0,
+    "problems": 2,
+    "sentences": 4,
+    "speculative": 0,
+    "unattributed_with_numbers": 1,
+    "with_quotes": 0
+   },
+   "original": {
+    "analysed_version": 1,
+    "first_archived": "2026-12-19T09:43:53Z",
+    "headline": "Glenmorran rents rocket by 12% as tenants priced out",
+    "source": "user-supplied",
+    "url": "https://example.invalid/demo/glenmorran-rents",
+    "versions_seen": 1
+   },
+   "overruled": [],
+   "published_at": "2026-12-19T09:43:53Z",
+   "read_minutes": 2,
+   "rev": 1,
+   "revisions": [
+    {
+     "reason": "first analysis",
+     "rev": 1,
+     "status": "uncertain",
+     "t": "2026-12-19T09:43:53Z"
+    }
+   ],
+   "section": "housing",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "status": "uncertain",
+   "uncertain_why": "confidence"
+  },
+  "ce5fd2a7b335": {
+   "audit": {
+    "log": [
+     {
+      "agent": "reader",
+      "msg": "v1: 4 sentences, 4 claims, 4 grounded in the original; transport / scotland",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "researcher",
+      "msg": "2 searches, 2 documents, 4 snippets kept, 0 rejected (exists/relevance)",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "auditor",
+      "msg": "4 findings kept, 0 rejected",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "skeptic",
+      "msg": "0 overturned, 4 stand",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "writer",
+      "msg": "5 sentences",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "verifier",
+      "msg": "5 sentences pass, 0 removed",
+      "t": "2026-12-19T09:43:53Z"
+     },
+     {
+      "agent": "desk",
+      "msg": "decision: disagreement",
+      "t": "2026-12-19T09:43:53Z"
+     }
+    ],
+    "models": [
+     "demo-script (fictional)"
+    ],
+    "rejected": 0,
+    "rejected_reasons": [],
+    "usage": {
+     "by_agent": {
+      "auditor": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "claim_check": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "reader": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "relevance": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_plan": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "researcher_read": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "skeptic": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "verifier": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      },
+      "writer": {
+       "calls": 1,
+       "cost_usd": 0.0,
+       "input_tokens": 0,
+       "output_tokens": 0
+      }
+     },
+     "cost_usd": 0.0,
+     "fallbacks": []
+    }
+   },
+   "audit_status": "published",
+   "bbw": {
+    "changes": [
+     {
+      "bbw": "10,000 jobs, of which 6,000 are temporary; an independent review estimates 4,000 to 6,000 permanent",
+      "finding": "f1",
+      "original": "will create 10,000 jobs",
+      "why": "The two estimates disagree; we show both."
+     },
+     {
+      "bbw": "completion possible by 2031; comparable schemes have slipped by three years on average",
+      "finding": "f4",
+      "original": "could finish by 2031",
+      "why": "Context on how reliable such dates are."
+     }
+    ],
+    "headline": "Minister says Northvale rail line will bring 10,000 jobs; independent review expects fewer",
+    "sentences": [
+     {
+      "from": [
+       "c1",
+       "c2"
+      ],
+      "text": "Transport Minister Alex Penrose said a new £2bn rail line between Northvale and Easton would create 10,000 jobs and \"transform the region\"."
+     },
+     {
+      "from": [
+       "c1",
+       "eb9aaf90b62"
+      ],
+      "text": "The scheme's business case puts the figure at 10,000 jobs, of which 6,000 are temporary construction jobs."
+     },
+     {
+      "from": [
+       "ef57e15a068"
+      ],
+      "text": "An independent review of regional rail schemes estimates between 4,000 and 6,000 additional permanent jobs."
+     },
+     {
+      "from": [
+       "c3",
+       "ef57e15a068"
+      ],
+      "text": "Construction is due to begin next year, with completion possible by 2031, according to the report; comparable schemes have slipped by three years on average, the review found."
+     },
+     {
+      "from": [
+       "c4"
+      ],
+      "text": "Critics, who were not named, said the line was a vanity project."
+     }
+    ],
+    "uncertain": [
+     "How many permanent jobs the line will create: the estimates disagree.",
+     "Who the critics are."
+    ]
+   },
+   "claims": [
+    {
+     "attributed_to": "Alex Penrose",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c1",
+     "sentences": [
+      "s1"
+     ],
+     "text": "The line will create 10,000 jobs",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": "Alex Penrose",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c2",
+     "sentences": [
+      "s2"
+     ],
+     "text": "The project costs £2bn",
+     "type": "attributed"
+    },
+    {
+     "attributed_to": null,
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c3",
+     "sentences": [
+      "s3"
+     ],
+     "text": "Construction starts next year and could finish by 2031",
+     "type": "prediction"
+    },
+    {
+     "attributed_to": "critics",
+     "ground_problem": null,
+     "grounded": true,
+     "id": "c4",
+     "sentences": [
+      "s4"
+     ],
+     "text": "The line is a vanity project",
+     "type": "opinion"
+    }
+   ],
+   "classification": {
+    "areas": [
+     "scotland"
+    ],
+    "nations": [
+     "scotland"
+    ],
+    "places": [
+     "Northvale",
+     "Easton"
+    ],
+    "primary_category": "transport",
+    "secondary_categories": [
+     "politics",
+     "economy"
+    ],
+    "subtopics": [
+     "transport/rail",
+     "economy/jobs"
+    ]
+   },
+   "coverage": {
+    "with_evidence": 2,
+    "worthy": 2
+   },
+   "demo": true,
+   "evidence": [
+    {
+     "authority": "unclassified",
+     "doc_date": null,
+     "fetched_at": "2026-12-19T09:43:53Z",
+     "id": "eb9aaf90b62",
+     "kind": "primary",
+     "sha256": "d5c4572d4e80cd31",
+     "title": "Northvale-Easton line business case (fictional demo document)",
+     "url": "https://example.invalid/demo/doc/case",
+     "uses": [
+      {
+       "claim": "c1",
+       "label": "SUPPORTS",
+       "note": "promoter's figure, mostly temporary",
+       "snippet": "The scheme is estimated to support 10,000 jobs, including 6,000 temporary construction jobs."
+      },
+      {
+       "claim": "c2",
+       "label": "SUPPORTS",
+       "note": "",
+       "snippet": "The central cost estimate is £2.0bn."
+      }
+     ]
+    },
+    {
+     "authority": "unclassified",
+     "doc_date": null,
+     "fetched_at": "2026-12-19T09:43:53Z",
+     "id": "ef57e15a068",
+     "kind": "primary",
+     "sha256": "eff5b7ad5c1e6856",
+     "title": "Independent review of regional rail schemes (fictional demo document)",
+     "url": "https://example.invalid/demo/doc/review",
+     "uses": [
+      {
+       "claim": "c1",
+       "label": "REFUTES",
+       "note": "independent estimate",
+       "snippet": "For the Northvale-Easton line we estimate between 4,000 and 6,000 additional permanent jobs, lower than the promoter's figure."
+      },
+      {
+       "claim": "c3",
+       "label": "CONTEXT",
+       "note": "",
+       "snippet": "Completion dates for comparable schemes have slipped by an average of three years."
+      }
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "assessment": "evidence",
+     "basis": "evidence",
+     "confidence": "medium",
+     "evidence": [
+      "eb9aaf90b62",
+      "ef57e15a068"
+     ],
+     "excerpt": "will create 10,000 jobs",
+     "finding": "The business case counts 10,000 jobs including 6,000 temporary construction jobs; an independent review estimates 4,000 to 6,000 permanent jobs. The figures cannot both be the headline number.",
+     "id": "f1",
+     "label": "CONFLICTING",
+     "polarity": "problem",
+     "severity": "significant",
+     "skeptic": {
+      "argument": "The article attributes the figure, which helps, but repeating it in the headline without the temporary/permanent split still overstates it. The review's lower number is itself an estimate.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": "will support up to 10,000 jobs, most of them temporary, according to the business case",
+     "uncertain": "Job estimates for rail schemes are forecasts, not counts."
+    },
+    {
+     "assessment": "attribution",
+     "basis": "text",
+     "confidence": "high",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The jobs figure is attributed to the minister, not stated as fact.",
+     "id": "f2",
+     "label": null,
+     "polarity": "credit",
+     "severity": "note",
+     "skeptic": {
+      "argument": "(not reviewed)",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "attribution",
+     "basis": "text",
+     "confidence": "high",
+     "evidence": [],
+     "excerpt": null,
+     "finding": "The critics are not named, so readers cannot weigh who they are.",
+     "id": "f3",
+     "label": null,
+     "polarity": "problem",
+     "severity": "minor",
+     "skeptic": {
+      "argument": "Unnamed critics are common in short reports, but the line adds a charge with no source.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "upheld"
+     },
+     "suggested": null,
+     "uncertain": ""
+    },
+    {
+     "assessment": "context",
+     "basis": "evidence",
+     "confidence": "low",
+     "evidence": [
+      "ef57e15a068"
+     ],
+     "excerpt": null,
+     "finding": "Comparable schemes have slipped by three years on average; the date is the promoter's.",
+     "id": "f4",
+     "label": null,
+     "polarity": "problem",
+     "severity": "minor",
+     "skeptic": {
+      "argument": "'Could' already signals uncertainty; the slippage figure is for other schemes.",
+      "article_excerpt": null,
+      "counter_evidence": [],
+      "note": null,
+      "verdict": "weakened"
+     },
+     "suggested": null,
+     "uncertain": ""
+    }
+   ],
+   "id": "ce5fd2a7b335",
+   "measurements": {
+    "attributed": 3,
+    "checks_by_result": {
+     "CONFLICTING": 1
+    },
+    "claims_by_type": {
+     "attributed": 2,
+     "opinion": 1,
+     "prediction": 1
+    },
+    "credits": 1,
+    "loaded_hits": 0,
+    "overturned": 0,
+    "problems": 3,
+    "sentences": 4,
+    "speculative": 2,
+    "unattributed_with_numbers": 1,
+    "with_quotes": 1
+   },
+   "original": {
+    "analysed_version": 1,
+    "first_archived": "2026-12-19T09:43:53Z",
+    "headline": "New Northvale rail line will create 10,000 jobs, minister says",
+    "source": "user-supplied",
+    "url": "https://example.invalid/demo/northvale-rail-jobs",
+    "versions_seen": 1
+   },
+   "overruled": [],
+   "published_at": "2026-12-19T09:43:53Z",
+   "read_minutes": 3,
+   "rev": 1,
+   "revisions": [
+    {
+     "reason": "first analysis",
+     "rev": 1,
+     "status": "disagreement",
+     "t": "2026-12-19T09:43:53Z"
+    }
+   ],
+   "section": "transport",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "status": "disagreement",
+   "uncertain_why": null
+  }
+ },
+ "investigations": [
+  {
+   "areas": [
+    "scotland",
+    "wales"
+   ],
+   "demo": true,
+   "id": "housing-scotland-wales",
+   "primary_category": "housing",
+   "published_at": "2026-12-19T09:43:53Z",
+   "question": "Did a Scottish rents story and a Welsh homes-target story give readers the figures they needed?",
+   "stories": [
+    {
+     "areas": [
+      "scotland"
+     ],
+     "audit_status": "published",
+     "bbw_headline": "Advertised rents in Glenmorran up 12% in a year; existing tenancies up 4%",
+     "credits": 1,
+     "findings": [
+      {
+       "assessment": "evidence",
+       "finding": "The figures match the rental market report.",
+       "label": "SUPPORTED",
+       "polarity": "credit",
+       "skeptic": "upheld"
+      },
+      {
+       "assessment": "context",
+       "finding": "The 12% is for advertised rents, which new tenants pay. Rents for existing tenancies rose 4%, so most tenants did not see 12%.",
+       "label": null,
+       "polarity": "problem",
+       "skeptic": "upheld"
+      },
+      {
+       "assessment": "language",
+       "finding": "'Rocket' adds alarm the figure does not need.",
+       "label": null,
+       "polarity": "problem",
+       "skeptic": "weakened"
+      }
+     ],
+     "id": "a60ae87cadb2",
+     "original_headline": "Glenmorran rents rocket by 12% as tenants priced out",
+     "problems": 2,
+     "status": "uncertain"
+    },
+    {
+     "areas": [
+      "wales"
+     ],
+     "audit_status": "published",
+     "bbw_headline": "Afoncaster meets its affordable homes target two years early",
+     "credits": 3,
+     "findings": [
+      {
+       "assessment": "evidence",
+       "finding": "The council's statement shows 1,512 homes completed against a target of 1,500 by 2028.",
+       "label": "SUPPORTED",
+       "polarity": "credit",
+       "skeptic": "upheld"
+      },
+      {
+       "assessment": "headline",
+       "finding": "The headline states what the evidence shows, without spin.",
+       "label": null,
+       "polarity": "credit",
+       "skeptic": "upheld"
+      },
+      {
+       "assessment": "context",
+       "finding": "The council's own statement gives the size of the list (3,900 households); the article does not.",
+       "label": null,
+       "polarity": "problem",
+       "skeptic": "upheld"
+      },
+      {
+       "assessment": "attribution",
+       "finding": "The council's claim of success is put in its leader's words, not the reporter's.",
+       "label": null,
+       "polarity": "credit",
+       "skeptic": "added by Skeptic"
+      }
+     ],
+     "id": "6f6adfa5cdb5",
+     "original_headline": "Afoncaster meets affordable homes target two years early",
+     "problems": 1,
+     "status": "published"
+    }
+   ],
+   "title": "Same subject, two nations: how two housing stories reported their figures"
+  }
+ ],
+ "note": "Fictional demonstration data generated by GeneralKnowledge/1060 bbw/scripts/sync_ixos.py",
+ "registry": {
+  "areas": [
+   {
+    "id": "uk",
+    "keywords": [
+     "uk",
+     "united kingdom",
+     "britain",
+     "british",
+     "uk-wide",
+     "nationwide",
+     "westminster"
+    ],
+    "kind": "uk",
+    "name": "UK-wide",
+    "parent": null
+   },
+   {
+    "id": "england",
+    "keywords": [
+     "england",
+     "english",
+     "nhs england",
+     "london",
+     "manchester",
+     "birmingham",
+     "leeds",
+     "liverpool",
+     "sheffield",
+     "bristol",
+     "newcastle",
+     "nottingham",
+     "leicester",
+     "southampton",
+     "plymouth",
+     "norwich",
+     "york",
+     "cornwall",
+     "kent",
+     "yorkshire",
+     "devon"
+    ],
+    "kind": "nation",
+    "name": "England",
+    "parent": "uk"
+   },
+   {
+    "id": "scotland",
+    "keywords": [
+     "scotland",
+     "scottish",
+     "holyrood",
+     "msp",
+     "msps",
+     "glasgow",
+     "edinburgh",
+     "aberdeen",
+     "dundee",
+     "inverness",
+     "stirling",
+     "perth",
+     "highlands"
+    ],
+    "kind": "nation",
+    "name": "Scotland",
+    "parent": "uk"
+   },
+   {
+    "id": "wales",
+    "keywords": [
+     "wales",
+     "welsh",
+     "senedd",
+     "cardiff",
+     "swansea",
+     "newport",
+     "wrexham",
+     "aberystwyth",
+     "bangor",
+     "gwynedd"
+    ],
+    "kind": "nation",
+    "name": "Wales",
+    "parent": "uk"
+   },
+   {
+    "id": "northern-ireland",
+    "keywords": [
+     "northern ireland",
+     "stormont",
+     "belfast",
+     "derry",
+     "londonderry",
+     "mla",
+     "mlas",
+     "newry",
+     "armagh",
+     "lisburn",
+     "psni"
+    ],
+    "kind": "nation",
+    "name": "Northern Ireland",
+    "parent": "uk"
+   },
+   {
+    "id": "england/north-east",
+    "keywords": [
+     "north east"
+    ],
+    "kind": "region",
+    "name": "North East",
+    "parent": "england"
+   },
+   {
+    "id": "england/north-west",
+    "keywords": [
+     "north west"
+    ],
+    "kind": "region",
+    "name": "North West",
+    "parent": "england"
+   },
+   {
+    "id": "england/yorkshire",
+    "keywords": [
+     "yorkshire and the humber"
+    ],
+    "kind": "region",
+    "name": "Yorkshire and the Humber",
+    "parent": "england"
+   },
+   {
+    "id": "england/east-midlands",
+    "keywords": [
+     "east midlands"
+    ],
+    "kind": "region",
+    "name": "East Midlands",
+    "parent": "england"
+   },
+   {
+    "id": "england/west-midlands",
+    "keywords": [
+     "west midlands"
+    ],
+    "kind": "region",
+    "name": "West Midlands",
+    "parent": "england"
+   },
+   {
+    "id": "england/east",
+    "keywords": [
+     "east of england"
+    ],
+    "kind": "region",
+    "name": "East of England",
+    "parent": "england"
+   },
+   {
+    "id": "england/london",
+    "keywords": [
+     "london"
+    ],
+    "kind": "region",
+    "name": "London",
+    "parent": "england"
+   },
+   {
+    "id": "england/south-east",
+    "keywords": [
+     "south east"
+    ],
+    "kind": "region",
+    "name": "South East",
+    "parent": "england"
+   },
+   {
+    "id": "england/south-west",
+    "keywords": [
+     "south west"
+    ],
+    "kind": "region",
+    "name": "South West",
+    "parent": "england"
+   },
+   {
+    "id": "scotland/central",
+    "keywords": [
+     "central scotland"
+    ],
+    "kind": "region",
+    "name": "Central Scotland",
+    "parent": "scotland"
+   },
+   {
+    "id": "scotland/glasgow",
+    "keywords": [
+     "glasgow"
+    ],
+    "kind": "region",
+    "name": "Glasgow",
+    "parent": "scotland"
+   },
+   {
+    "id": "scotland/highlands-islands",
+    "keywords": [
+     "highlands and islands"
+    ],
+    "kind": "region",
+    "name": "Highlands and Islands",
+    "parent": "scotland"
+   },
+   {
+    "id": "scotland/lothian",
+    "keywords": [
+     "lothian"
+    ],
+    "kind": "region",
+    "name": "Lothian",
+    "parent": "scotland"
+   },
+   {
+    "id": "scotland/mid-fife",
+    "keywords": [
+     "mid scotland and fife"
+    ],
+    "kind": "region",
+    "name": "Mid Scotland and Fife",
+    "parent": "scotland"
+   },
+   {
+    "id": "scotland/north-east",
+    "keywords": [
+     "north east scotland"
+    ],
+    "kind": "region",
+    "name": "North East Scotland",
+    "parent": "scotland"
+   },
+   {
+    "id": "scotland/south",
+    "keywords": [
+     "south scotland"
+    ],
+    "kind": "region",
+    "name": "South Scotland",
+    "parent": "scotland"
+   },
+   {
+    "id": "scotland/west",
+    "keywords": [
+     "west scotland"
+    ],
+    "kind": "region",
+    "name": "West Scotland",
+    "parent": "scotland"
+   },
+   {
+    "id": "wales/north",
+    "keywords": [
+     "north wales"
+    ],
+    "kind": "region",
+    "name": "North Wales",
+    "parent": "wales"
+   },
+   {
+    "id": "wales/mid-west",
+    "keywords": [
+     "mid and west wales"
+    ],
+    "kind": "region",
+    "name": "Mid and West Wales",
+    "parent": "wales"
+   },
+   {
+    "id": "wales/south-west",
+    "keywords": [
+     "south wales west"
+    ],
+    "kind": "region",
+    "name": "South Wales West",
+    "parent": "wales"
+   },
+   {
+    "id": "wales/south-central",
+    "keywords": [
+     "south wales central"
+    ],
+    "kind": "region",
+    "name": "South Wales Central",
+    "parent": "wales"
+   },
+   {
+    "id": "wales/south-east",
+    "keywords": [
+     "south wales east"
+    ],
+    "kind": "region",
+    "name": "South Wales East",
+    "parent": "wales"
+   },
+   {
+    "id": "northern-ireland/belfast",
+    "keywords": [
+     "belfast"
+    ],
+    "kind": "region",
+    "name": "Belfast",
+    "parent": "northern-ireland"
+   }
+  ],
+  "categories": [
+   {
+    "children": [
+     {
+      "id": "politics/westminster",
+      "keywords": [
+       "prime minister",
+       "minister",
+       "cabinet",
+       "downing street",
+       "government",
+       "whitehall"
+      ],
+      "name": "Westminster & government"
+     },
+     {
+      "id": "politics/devolved",
+      "keywords": [
+       "holyrood",
+       "senedd",
+       "stormont",
+       "first minister",
+       "scottish government",
+       "welsh government",
+       "executive"
+      ],
+      "name": "Devolved governments"
+     },
+     {
+      "id": "politics/elections",
+      "keywords": [
+       "election",
+       "by-election",
+       "poll",
+       "polling",
+       "vote",
+       "voters",
+       "ballot",
+       "referendum"
+      ],
+      "name": "Elections & polling"
+     },
+     {
+      "id": "politics/parliament",
+      "keywords": [
+       "parliament",
+       "mps",
+       "commons",
+       "lords",
+       "bill",
+       "committee"
+      ],
+      "name": "Parliament"
+     },
+     {
+      "id": "politics/councils",
+      "keywords": [
+       "council",
+       "councillor",
+       "mayor",
+       "local authority",
+       "combined authority"
+      ],
+      "name": "Councils & local government"
+     },
+     {
+      "id": "politics/parties",
+      "keywords": [
+       "party",
+       "labour",
+       "conservative",
+       "reform uk",
+       "liberal democrat",
+       "snp",
+       "plaid cymru",
+       "green party",
+       "dup",
+       "sinn féin",
+       "sinn fein"
+      ],
+      "name": "Political parties"
+     },
+     {
+      "id": "politics/policy",
+      "keywords": [
+       "policy",
+       "consultation",
+       "white paper",
+       "strategy"
+      ],
+      "name": "Public policy"
+     }
+    ],
+    "description": "Westminster, devolved governments, elections, Parliament, councils, public policy, political parties and polling.",
+    "id": "politics",
+    "main_nav": true,
+    "name": "Politics & democracy",
+    "nav": "Politics"
+   },
+   {
+    "children": [
+     {
+      "id": "economy/cost-of-living",
+      "keywords": [
+       "cost of living",
+       "prices",
+       "bills",
+       "household",
+       "energy bills",
+       "food prices"
+      ],
+      "name": "Cost of living"
+     },
+     {
+      "id": "economy/inflation",
+      "keywords": [
+       "inflation",
+       "interest rate",
+       "bank of england",
+       "cpi"
+      ],
+      "name": "Inflation & interest rates"
+     },
+     {
+      "id": "economy/tax",
+      "keywords": [
+       "tax",
+       "budget",
+       "spending review",
+       "treasury",
+       "chancellor"
+      ],
+      "name": "Tax & budgets"
+     },
+     {
+      "id": "economy/jobs",
+      "keywords": [
+       "jobs",
+       "employment",
+       "unemployment",
+       "wages",
+       "pay",
+       "strike",
+       "workers",
+       "redundancies"
+      ],
+      "name": "Jobs & wages"
+     },
+     {
+      "id": "economy/business",
+      "keywords": [
+       "business",
+       "company",
+       "firm",
+       "trade",
+       "tariff",
+       "exports",
+       "retail"
+      ],
+      "name": "Business & trade"
+     },
+     {
+      "id": "economy/banking",
+      "keywords": [
+       "bank",
+       "banking",
+       "mortgage lender",
+       "pensions",
+       "savings"
+      ],
+      "name": "Banking & finance"
+     },
+     {
+      "id": "economy/public-finances",
+      "keywords": [
+       "borrowing",
+       "debt",
+       "deficit",
+       "public finances",
+       "obr"
+      ],
+      "name": "Public finances"
+     }
+    ],
+    "description": "Cost of living, inflation, taxation, budgets, employment, wages, businesses, trade, banking and public finances.",
+    "id": "economy",
+    "main_nav": true,
+    "name": "Economy & business",
+    "nav": "Economy"
+   },
+   {
+    "children": [
+     {
+      "id": "health/nhs",
+      "keywords": [
+       "nhs",
+       "hospital",
+       "a&e",
+       "ambulance",
+       "gp",
+       "doctors",
+       "nurses"
+      ],
+      "name": "NHS & hospitals"
+     },
+     {
+      "id": "health/waiting-lists",
+      "keywords": [
+       "waiting list",
+       "waiting times",
+       "backlog",
+       "treatment target"
+      ],
+      "name": "Waiting lists"
+     },
+     {
+      "id": "health/mental-health",
+      "keywords": [
+       "mental health",
+       "psychiatric",
+       "camhs",
+       "wellbeing"
+      ],
+      "name": "Mental health"
+     },
+     {
+      "id": "health/social-care",
+      "keywords": [
+       "social care",
+       "care home",
+       "carers",
+       "care workers"
+      ],
+      "name": "Social care"
+     },
+     {
+      "id": "health/public-health",
+      "keywords": [
+       "public health",
+       "vaccine",
+       "obesity",
+       "smoking",
+       "outbreak"
+      ],
+      "name": "Public health"
+     },
+     {
+      "id": "health/medicines",
+      "keywords": [
+       "medicine",
+       "drug",
+       "prescription",
+       "nice"
+      ],
+      "name": "Medicines"
+     }
+    ],
+    "description": "NHS, hospitals, waiting lists, mental health, social care, public health and medicines.",
+    "id": "health",
+    "main_nav": true,
+    "name": "Health & social care",
+    "nav": "Health"
+   },
+   {
+    "children": [
+     {
+      "id": "education/schools",
+      "keywords": [
+       "school",
+       "pupils",
+       "teachers",
+       "headteacher",
+       "ofsted",
+       "estyn"
+      ],
+      "name": "Schools"
+     },
+     {
+      "id": "education/universities",
+      "keywords": [
+       "university",
+       "universities",
+       "college",
+       "students",
+       "tuition"
+      ],
+      "name": "Universities & colleges"
+     },
+     {
+      "id": "education/exams",
+      "keywords": [
+       "exam",
+       "exams",
+       "gcse",
+       "a-level",
+       "highers",
+       "results"
+      ],
+      "name": "Exams & results"
+     },
+     {
+      "id": "education/skills",
+      "keywords": [
+       "apprenticeship",
+       "skills",
+       "training",
+       "further education"
+      ],
+      "name": "Skills & apprenticeships"
+     },
+     {
+      "id": "education/student-finance",
+      "keywords": [
+       "student loan",
+       "student finance",
+       "tuition fees"
+      ],
+      "name": "Student finance"
+     }
+    ],
+    "description": "Schools, universities, colleges, exams, skills, student finance and educational policy.",
+    "id": "education",
+    "main_nav": true,
+    "name": "Education",
+    "nav": "Education"
+   },
+   {
+    "children": [
+     {
+      "id": "housing/supply",
+      "keywords": [
+       "housebuilding",
+       "new homes",
+       "planning",
+       "housing target",
+       "green belt",
+       "developers"
+      ],
+      "name": "Housing supply & planning"
+     },
+     {
+      "id": "housing/rents",
+      "keywords": [
+       "rent",
+       "rents",
+       "renters",
+       "tenants",
+       "landlords",
+       "eviction"
+      ],
+      "name": "Rents & tenants"
+     },
+     {
+      "id": "housing/mortgages",
+      "keywords": [
+       "mortgage",
+       "house prices",
+       "first-time buyers"
+      ],
+      "name": "Mortgages & ownership"
+     },
+     {
+      "id": "housing/homelessness",
+      "keywords": [
+       "homeless",
+       "homelessness",
+       "rough sleeping",
+       "temporary accommodation"
+      ],
+      "name": "Homelessness"
+     },
+     {
+      "id": "housing/local-services",
+      "keywords": [
+       "bins",
+       "libraries",
+       "potholes",
+       "local services",
+       "leisure centre"
+      ],
+      "name": "Local services"
+     },
+     {
+      "id": "housing/inequality",
+      "keywords": [
+       "poverty",
+       "deprivation",
+       "levelling up",
+       "inequality",
+       "food bank"
+      ],
+      "name": "Poverty & regional inequality"
+     }
+    ],
+    "description": "Housing supply, rents, mortgages, homelessness, planning, local services, poverty and regional inequality.",
+    "id": "housing",
+    "main_nav": true,
+    "name": "Housing & communities",
+    "nav": "Housing"
+   },
+   {
+    "children": [
+     {
+      "id": "justice/policing",
+      "keywords": [
+       "police",
+       "officers",
+       "arrest",
+       "constable",
+       "force"
+      ],
+      "name": "Policing"
+     },
+     {
+      "id": "justice/courts",
+      "keywords": [
+       "court",
+       "trial",
+       "judge",
+       "jury",
+       "sentenced",
+       "backlog"
+      ],
+      "name": "Courts"
+     },
+     {
+      "id": "justice/prisons",
+      "keywords": [
+       "prison",
+       "prisons",
+       "inmates",
+       "probation",
+       "early release"
+      ],
+      "name": "Prisons & probation"
+     },
+     {
+      "id": "justice/fraud",
+      "keywords": [
+       "fraud",
+       "scam",
+       "money laundering"
+      ],
+      "name": "Fraud & economic crime"
+     },
+     {
+      "id": "justice/victims",
+      "keywords": [
+       "victims",
+       "knife crime",
+       "violence",
+       "safety"
+      ],
+      "name": "Victims & public safety"
+     },
+     {
+      "id": "justice/reform",
+      "keywords": [
+       "law",
+       "legislation",
+       "legal aid",
+       "sentencing",
+       "reform"
+      ],
+      "name": "Law & justice reform"
+     }
+    ],
+    "description": "Policing, courts, prisons, law, public safety, fraud, victims and justice reform.",
+    "id": "justice",
+    "main_nav": true,
+    "name": "Crime & justice",
+    "nav": "Justice"
+   },
+   {
+    "children": [
+     {
+      "id": "environment/climate",
+      "keywords": [
+       "climate",
+       "net zero",
+       "emissions",
+       "carbon"
+      ],
+      "name": "Climate"
+     },
+     {
+      "id": "environment/energy",
+      "keywords": [
+       "energy",
+       "electricity",
+       "gas",
+       "price cap",
+       "grid"
+      ],
+      "name": "Energy & prices"
+     },
+     {
+      "id": "environment/renewables",
+      "keywords": [
+       "wind farm",
+       "solar",
+       "renewable",
+       "offshore wind"
+      ],
+      "name": "Renewables"
+     },
+     {
+      "id": "environment/oil-gas",
+      "keywords": [
+       "oil",
+       "north sea",
+       "fracking",
+       "licences"
+      ],
+      "name": "Oil & gas"
+     },
+     {
+      "id": "environment/nature",
+      "keywords": [
+       "farming",
+       "farmers",
+       "wildlife",
+       "nature",
+       "countryside"
+      ],
+      "name": "Nature & farming"
+     },
+     {
+      "id": "environment/pollution",
+      "keywords": [
+       "pollution",
+       "sewage",
+       "water company",
+       "air quality"
+      ],
+      "name": "Pollution & water"
+     },
+     {
+      "id": "environment/weather",
+      "keywords": [
+       "flood",
+       "flooding",
+       "storm",
+       "heatwave",
+       "drought"
+      ],
+      "name": "Extreme weather"
+     }
+    ],
+    "description": "Climate, energy prices, renewables, oil and gas, nature, pollution, farming and extreme weather.",
+    "id": "environment",
+    "main_nav": true,
+    "name": "Environment & energy",
+    "nav": "Environment"
+   },
+   {
+    "children": [
+     {
+      "id": "science/ai",
+      "keywords": [
+       "ai",
+       "artificial intelligence",
+       "algorithm",
+       "chatbot"
+      ],
+      "name": "Artificial intelligence"
+     },
+     {
+      "id": "science/research",
+      "keywords": [
+       "research",
+       "scientists",
+       "study",
+       "discovery"
+      ],
+      "name": "Research & discoveries"
+     },
+     {
+      "id": "science/cyber",
+      "keywords": [
+       "cyber",
+       "hack",
+       "hackers",
+       "data breach"
+      ],
+      "name": "Cybersecurity"
+     },
+     {
+      "id": "science/digital",
+      "keywords": [
+       "online safety",
+       "broadband",
+       "digital",
+       "social media"
+      ],
+      "name": "Digital policy"
+     },
+     {
+      "id": "science/space",
+      "keywords": [
+       "space",
+       "satellite",
+       "rocket",
+       "launch"
+      ],
+      "name": "Space"
+     }
+    ],
+    "description": "AI, research, cybersecurity, digital policy, space, innovation and scientific discoveries.",
+    "id": "science",
+    "main_nav": true,
+    "name": "Science & technology",
+    "nav": "Science & Tech"
+   },
+   {
+    "children": [
+     {
+      "id": "transport/rail",
+      "keywords": [
+       "rail",
+       "railway",
+       "train",
+       "trains",
+       "hs2",
+       "station"
+      ],
+      "name": "Railways"
+     },
+     {
+      "id": "transport/roads",
+      "keywords": [
+       "road",
+       "roads",
+       "motorway",
+       "potholes",
+       "speed limit"
+      ],
+      "name": "Roads"
+     },
+     {
+      "id": "transport/aviation",
+      "keywords": [
+       "airport",
+       "flights",
+       "airline",
+       "runway"
+      ],
+      "name": "Aviation"
+     },
+     {
+      "id": "transport/public-transport",
+      "keywords": [
+       "bus",
+       "buses",
+       "tram",
+       "ferry",
+       "ferries",
+       "public transport"
+      ],
+      "name": "Buses & public transport"
+     },
+     {
+      "id": "transport/construction",
+      "keywords": [
+       "infrastructure",
+       "construction",
+       "bridge",
+       "tunnel",
+       "project"
+      ],
+      "name": "Major projects & infrastructure"
+     }
+    ],
+    "description": "Railways, roads, aviation, public transport, major construction, infrastructure and connectivity.",
+    "id": "transport",
+    "main_nav": false,
+    "name": "Transport & infrastructure",
+    "nav": "Transport"
+   },
+   {
+    "children": [
+     {
+      "id": "culture/arts",
+      "keywords": [
+       "arts",
+       "theatre",
+       "museum",
+       "gallery",
+       "heritage"
+      ],
+      "name": "Arts & heritage"
+     },
+     {
+      "id": "culture/screen",
+      "keywords": [
+       "television",
+       "tv",
+       "film",
+       "broadcaster",
+       "streaming"
+      ],
+      "name": "Television & film"
+     },
+     {
+      "id": "culture/music",
+      "keywords": [
+       "music",
+       "festival",
+       "concert",
+       "band"
+      ],
+      "name": "Music"
+     },
+     {
+      "id": "culture/publishing",
+      "keywords": [
+       "book",
+       "books",
+       "publisher",
+       "author"
+      ],
+      "name": "Books & publishing"
+     },
+     {
+      "id": "culture/media",
+      "keywords": [
+       "journalism",
+       "newspaper",
+       "media ownership",
+       "ofcom",
+       "licence fee"
+      ],
+      "name": "Media & journalism"
+     }
+    ],
+    "description": "Arts, television, film, music, publishing, heritage, media ownership and journalism.",
+    "id": "culture",
+    "main_nav": true,
+    "name": "Culture & media",
+    "nav": "Culture"
+   },
+   {
+    "children": [
+     {
+      "id": "sport/football",
+      "keywords": [
+       "football",
+       "premier league",
+       "fa",
+       "club"
+      ],
+      "name": "Football"
+     },
+     {
+      "id": "sport/rugby",
+      "keywords": [
+       "rugby",
+       "six nations"
+      ],
+      "name": "Rugby"
+     },
+     {
+      "id": "sport/cricket",
+      "keywords": [
+       "cricket",
+       "ecb",
+       "test match"
+      ],
+      "name": "Cricket"
+     },
+     {
+      "id": "sport/athletics",
+      "keywords": [
+       "athletics",
+       "marathon",
+       "olympics"
+      ],
+      "name": "Athletics"
+     },
+     {
+      "id": "sport/motorsport",
+      "keywords": [
+       "formula 1",
+       "f1",
+       "motorsport"
+      ],
+      "name": "Motorsport"
+     },
+     {
+      "id": "sport/governance",
+      "keywords": [
+       "governing body",
+       "regulator",
+       "doping",
+       "ticketing"
+      ],
+      "name": "Sporting governance"
+     }
+    ],
+    "description": "Football, rugby, cricket, athletics, motorsport, other sports and sporting governance.",
+    "id": "sport",
+    "main_nav": true,
+    "name": "Sport",
+    "nav": "Sport"
+   },
+   {
+    "children": [
+     {
+      "id": "society/demographics",
+      "keywords": [
+       "census",
+       "population",
+       "births",
+       "ageing"
+      ],
+      "name": "Demographics"
+     },
+     {
+      "id": "society/immigration",
+      "keywords": [
+       "immigration",
+       "migrants",
+       "asylum",
+       "visa",
+       "small boats"
+      ],
+      "name": "Immigration"
+     },
+     {
+      "id": "society/disability",
+      "keywords": [
+       "disability",
+       "disabled",
+       "benefits",
+       "pip"
+      ],
+      "name": "Disability"
+     },
+     {
+      "id": "society/equality",
+      "keywords": [
+       "equality",
+       "discrimination",
+       "race",
+       "gender"
+      ],
+      "name": "Equality"
+     },
+     {
+      "id": "society/religion",
+      "keywords": [
+       "church",
+       "faith",
+       "religion",
+       "religious"
+      ],
+      "name": "Religion & belief"
+     },
+     {
+      "id": "society/family",
+      "keywords": [
+       "children",
+       "families",
+       "childcare",
+       "parents"
+      ],
+      "name": "Family & children"
+     },
+     {
+      "id": "society/attitudes",
+      "keywords": [
+       "survey",
+       "attitudes",
+       "public opinion"
+      ],
+      "name": "Public attitudes"
+     }
+    ],
+    "description": "Demographics, immigration, disability, equality, religion, family, public attitudes and major social issues.",
+    "id": "society",
+    "main_nav": false,
+    "name": "Society & public life",
+    "nav": "Society"
+   }
+  ],
+  "sources": [
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": null,
+    "categories": [],
+    "enabled": true,
+    "host": null,
+    "id": "bbc-uk",
+    "kind": "rss",
+    "name": "BBC News: UK",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/uk/rss.xml"
+   },
+   {
+    "areas": [
+     "england"
+    ],
+    "authority": null,
+    "categories": [],
+    "enabled": true,
+    "host": null,
+    "id": "bbc-england",
+    "kind": "rss",
+    "name": "BBC News: England",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/england/rss.xml"
+   },
+   {
+    "areas": [
+     "scotland"
+    ],
+    "authority": null,
+    "categories": [],
+    "enabled": true,
+    "host": null,
+    "id": "bbc-scotland",
+    "kind": "rss",
+    "name": "BBC News: Scotland",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/scotland/rss.xml"
+   },
+   {
+    "areas": [
+     "wales"
+    ],
+    "authority": null,
+    "categories": [],
+    "enabled": true,
+    "host": null,
+    "id": "bbc-wales",
+    "kind": "rss",
+    "name": "BBC News: Wales",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/wales/rss.xml"
+   },
+   {
+    "areas": [
+     "northern-ireland"
+    ],
+    "authority": null,
+    "categories": [],
+    "enabled": true,
+    "host": null,
+    "id": "bbc-northern-ireland",
+    "kind": "rss",
+    "name": "BBC News: Northern Ireland",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/northern_ireland/rss.xml"
+   },
+   {
+    "areas": [],
+    "authority": null,
+    "categories": [
+     "politics"
+    ],
+    "enabled": false,
+    "host": null,
+    "id": "bbc-politics",
+    "kind": "rss",
+    "name": "BBC News: Politics",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/politics/rss.xml"
+   },
+   {
+    "areas": [],
+    "authority": null,
+    "categories": [
+     "economy"
+    ],
+    "enabled": false,
+    "host": null,
+    "id": "bbc-business",
+    "kind": "rss",
+    "name": "BBC News: Business",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/business/rss.xml"
+   },
+   {
+    "areas": [],
+    "authority": null,
+    "categories": [
+     "health"
+    ],
+    "enabled": false,
+    "host": null,
+    "id": "bbc-health",
+    "kind": "rss",
+    "name": "BBC News: Health",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/health/rss.xml"
+   },
+   {
+    "areas": [],
+    "authority": null,
+    "categories": [
+     "education"
+    ],
+    "enabled": false,
+    "host": null,
+    "id": "bbc-education",
+    "kind": "rss",
+    "name": "BBC News: Education & Family",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/education/rss.xml"
+   },
+   {
+    "areas": [],
+    "authority": null,
+    "categories": [
+     "science",
+     "environment"
+    ],
+    "enabled": false,
+    "host": null,
+    "id": "bbc-science-environment",
+    "kind": "rss",
+    "name": "BBC News: Science & Environment",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"
+   },
+   {
+    "areas": [],
+    "authority": null,
+    "categories": [
+     "science"
+    ],
+    "enabled": false,
+    "host": null,
+    "id": "bbc-technology",
+    "kind": "rss",
+    "name": "BBC News: Technology",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/technology/rss.xml"
+   },
+   {
+    "areas": [],
+    "authority": null,
+    "categories": [
+     "culture"
+    ],
+    "enabled": false,
+    "host": null,
+    "id": "bbc-arts",
+    "kind": "rss",
+    "name": "BBC News: Entertainment & Arts",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"
+   },
+   {
+    "areas": [],
+    "authority": null,
+    "categories": [
+     "sport"
+    ],
+    "enabled": false,
+    "host": null,
+    "id": "bbc-sport",
+    "kind": "rss",
+    "name": "BBC Sport",
+    "permissions": {
+     "analyse": true,
+     "conditions": "robots.txt must allow BBW-research, Claude-User and ClaudeBot at fetch time; one request per 10 s per host; personal, non-commercial use under the BBC's RSS terms",
+     "discover": "rss",
+     "fetch_full_text": true,
+     "public_text": "headline, link and excerpts of at most 30 words (10% of the article)",
+     "store_original": "private archive only",
+     "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/can-i-use-bbc-rss-feeds/"
+    },
+    "publisher": "BBC",
+    "role": "audited",
+    "url": "https://feeds.bbci.co.uk/sport/rss.xml"
+   },
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": null,
+    "categories": [],
+    "enabled": true,
+    "host": null,
+    "id": "gdelt-uk-outlets",
+    "kind": "gdelt",
+    "name": "Other UK outlets (via GDELT)",
+    "permissions": {
+     "analyse": false,
+     "conditions": "metadata only; BBW never fetches these outlets' pages",
+     "discover": "api",
+     "fetch_full_text": false,
+     "public_text": "headline and link",
+     "store_original": "headline, link, date and outlet only"
+    },
+    "publisher": "GDELT Project",
+    "role": "comparison",
+    "url": "https://api.gdeltproject.org/api/v2/doc/doc"
+   },
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": "official statistics",
+    "categories": [
+     "economy",
+     "health",
+     "housing",
+     "justice",
+     "society",
+     "environment"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "ons",
+    "kind": "web",
+    "name": "Office for National Statistics",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Office for National Statistics",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": "official statistics",
+    "categories": [
+     "economy",
+     "society"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "nomis",
+    "kind": "web",
+    "name": "Nomis labour market statistics",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Nomis labour market statistics",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": "government publication",
+    "categories": [
+     "politics",
+     "economy",
+     "health",
+     "education",
+     "housing",
+     "justice",
+     "environment",
+     "science",
+     "transport",
+     "culture",
+     "sport",
+     "society"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "gov-uk",
+    "kind": "web",
+    "name": "GOV.UK publications",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "GOV.UK publications",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": "legislation",
+    "categories": [
+     "politics",
+     "justice"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "legislation",
+    "kind": "web",
+    "name": "legislation.gov.uk",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "legislation.gov.uk",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": "parliamentary record",
+    "categories": [
+     "politics"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "hansard",
+    "kind": "web",
+    "name": "Hansard",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Hansard",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": "parliamentary research briefing",
+    "categories": [
+     "politics",
+     "economy",
+     "health",
+     "education",
+     "housing",
+     "justice",
+     "environment",
+     "science",
+     "transport",
+     "culture",
+     "sport",
+     "society"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "commons-library",
+    "kind": "web",
+    "name": "House of Commons Library",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "House of Commons Library",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": "regulator records",
+    "categories": [
+     "politics"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "electoral-commission",
+    "kind": "web",
+    "name": "Electoral Commission",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Electoral Commission",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "uk"
+    ],
+    "authority": "encyclopedia (background only)",
+    "categories": [],
+    "enabled": true,
+    "host": null,
+    "id": "wikipedia",
+    "kind": "web",
+    "name": "Wikipedia (background only)",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Wikipedia (background only)",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "scotland"
+    ],
+    "authority": "government publication",
+    "categories": [
+     "politics",
+     "economy",
+     "health",
+     "education",
+     "housing",
+     "justice",
+     "environment",
+     "science",
+     "transport",
+     "culture",
+     "sport",
+     "society"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "scot-gov",
+    "kind": "web",
+    "name": "Scottish Government",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Scottish Government",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "scotland"
+    ],
+    "authority": "parliamentary record",
+    "categories": [
+     "politics",
+     "justice",
+     "health",
+     "education",
+     "housing",
+     "economy"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "scot-parl",
+    "kind": "web",
+    "name": "Scottish Parliament",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Scottish Parliament",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "scotland"
+    ],
+    "authority": "official statistics",
+    "categories": [
+     "health",
+     "society"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "phs",
+    "kind": "web",
+    "name": "Public Health Scotland",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Public Health Scotland",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "wales"
+    ],
+    "authority": "government publication",
+    "categories": [
+     "politics",
+     "economy",
+     "health",
+     "education",
+     "housing",
+     "justice",
+     "environment",
+     "science",
+     "transport",
+     "culture",
+     "sport",
+     "society"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "welsh-gov",
+    "kind": "web",
+    "name": "Welsh Government",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Welsh Government",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "wales"
+    ],
+    "authority": "official statistics",
+    "categories": [
+     "economy",
+     "health",
+     "education",
+     "housing",
+     "society",
+     "transport"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "statswales",
+    "kind": "web",
+    "name": "StatsWales",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "StatsWales",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "wales"
+    ],
+    "authority": "parliamentary record",
+    "categories": [
+     "politics",
+     "justice",
+     "health",
+     "education",
+     "housing",
+     "economy"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "senedd",
+    "kind": "web",
+    "name": "Senedd Cymru",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Senedd Cymru",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "northern-ireland"
+    ],
+    "authority": "government publication",
+    "categories": [
+     "politics",
+     "economy",
+     "health",
+     "education",
+     "housing",
+     "justice",
+     "environment",
+     "science",
+     "transport",
+     "culture",
+     "sport",
+     "society"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "ni-exec",
+    "kind": "web",
+    "name": "Northern Ireland Executive and departments",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Northern Ireland Executive and departments",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "northern-ireland"
+    ],
+    "authority": "official statistics",
+    "categories": [
+     "economy",
+     "health",
+     "education",
+     "housing",
+     "society",
+     "justice"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "nisra",
+    "kind": "web",
+    "name": "Northern Ireland Statistics and Research Agency",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Northern Ireland Statistics and Research Agency",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "northern-ireland"
+    ],
+    "authority": "parliamentary record",
+    "categories": [
+     "politics",
+     "justice",
+     "health",
+     "education",
+     "housing",
+     "economy"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "ni-assembly",
+    "kind": "web",
+    "name": "Northern Ireland Assembly",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "Northern Ireland Assembly",
+    "role": "evidence",
+    "url": null
+   },
+   {
+    "areas": [
+     "england"
+    ],
+    "authority": "official statistics",
+    "categories": [
+     "health"
+    ],
+    "enabled": true,
+    "host": null,
+    "id": "nhs-england",
+    "kind": "web",
+    "name": "NHS England statistics",
+    "permissions": {
+     "analyse": false,
+     "conditions": "evidence host allowlist; redirects re-checked at every hop",
+     "discover": "search",
+     "fetch_full_text": true,
+     "public_text": "title, link, snippets of at most 40 words",
+     "store_original": "evidence archive (hash-checked)"
+    },
+    "publisher": "NHS England statistics",
+    "role": "evidence",
+    "url": null
+   }
+  ]
+ },
+ "stories": [
+  {
+   "areas": [
+    "england"
+   ],
+   "article": "3a704f0af1b5",
+   "audit_status": "published",
+   "categories": [
+    "politics"
+   ],
+   "classified_by": "reader",
+   "demo": true,
+   "first_seen": "2026-12-19 09:43:53",
+   "headline": "Fury as council axes weekly bin collections",
+   "id": "3a704f0af1b5",
+   "places": [
+    "Fictiontown"
+   ],
+   "primary_category": "housing",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/fictiontown-bins"
+  },
+  {
+   "areas": [
+    "wales"
+   ],
+   "article": "546157563502",
+   "audit_status": "published",
+   "categories": [
+    "environment"
+   ],
+   "classified_by": "reader",
+   "demo": true,
+   "first_seen": "2026-12-19 09:43:53",
+   "headline": "Fernbrook Water bills to rise by 6% from April",
+   "id": "546157563502",
+   "places": [
+    "Fernbrook"
+   ],
+   "primary_category": "economy",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/fernbrook-water-bills"
+  },
+  {
+   "areas": [
+    "scotland"
+   ],
+   "article": "ce5fd2a7b335",
+   "audit_status": "published",
+   "categories": [
+    "politics",
+    "economy"
+   ],
+   "classified_by": "reader",
+   "demo": true,
+   "first_seen": "2026-12-19 09:43:53",
+   "headline": "New Northvale rail line will create 10,000 jobs, minister says",
+   "id": "ce5fd2a7b335",
+   "places": [
+    "Northvale",
+    "Easton"
+   ],
+   "primary_category": "transport",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/northvale-rail-jobs"
+  },
+  {
+   "areas": [
+    "scotland"
+   ],
+   "article": "a60ae87cadb2",
+   "audit_status": "published",
+   "categories": [
+    "economy"
+   ],
+   "classified_by": "reader",
+   "demo": true,
+   "first_seen": "2026-12-19 09:43:53",
+   "headline": "Glenmorran rents rocket by 12% as tenants priced out",
+   "id": "a60ae87cadb2",
+   "places": [
+    "Glenmorran"
+   ],
+   "primary_category": "housing",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/glenmorran-rents"
+  },
+  {
+   "areas": [
+    "wales"
+   ],
+   "article": "6f6adfa5cdb5",
+   "audit_status": "published",
+   "categories": [],
+   "classified_by": "reader",
+   "demo": true,
+   "first_seen": "2026-12-19 09:43:53",
+   "headline": "Afoncaster meets affordable homes target two years early",
+   "id": "6f6adfa5cdb5",
+   "places": [
+    "Afoncaster"
+   ],
+   "primary_category": "housing",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/afoncaster-homes"
+  },
+  {
+   "areas": [
+    "northern-ireland"
+   ],
+   "article": "13cb17f73cde",
+   "audit_status": "insufficient_evidence",
+   "categories": [],
+   "classified_by": "reader",
+   "demo": true,
+   "first_seen": "2026-12-19 09:43:53",
+   "headline": "Waiting times at Carrickdale hospital worst on record, say doctors",
+   "id": "13cb17f73cde",
+   "places": [
+    "Carrickdale"
+   ],
+   "primary_category": "health",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/carrickdale-waiting-times"
+  },
+  {
+   "areas": [
+    "wales"
+   ],
+   "article": null,
+   "audit_status": "awaiting_analysis",
+   "categories": [],
+   "classified_by": "demo label",
+   "demo": true,
+   "first_seen": "2026-12-19 09:43:53",
+   "headline": "Pupils in Brynhafod to sit new reading tests from September",
+   "id": "de3486d3b87e",
+   "places": [],
+   "primary_category": "education",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/queue/0"
+  },
+  {
+   "areas": [
+    "england"
+   ],
+   "article": null,
+   "audit_status": "awaiting_analysis",
+   "categories": [],
+   "classified_by": "demo label",
+   "demo": true,
+   "first_seen": "2026-12-19 06:43:53",
+   "headline": "Mereford court backlog falls for third month",
+   "id": "f07f5c8a679a",
+   "places": [],
+   "primary_category": "justice",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/queue/1"
+  },
+  {
+   "areas": [
+    "scotland"
+   ],
+   "article": null,
+   "audit_status": "under_review",
+   "categories": [],
+   "classified_by": "demo label",
+   "demo": true,
+   "first_seen": "2026-12-19 03:43:53",
+   "headline": "Lochbrae wind farm plan approved after appeal",
+   "id": "47bfc44e900c",
+   "places": [],
+   "primary_category": "environment",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/queue/2"
+  },
+  {
+   "areas": [
+    "uk"
+   ],
+   "article": null,
+   "audit_status": "awaiting_analysis",
+   "categories": [],
+   "classified_by": "demo label",
+   "demo": true,
+   "first_seen": "2026-12-19 00:43:53",
+   "headline": "Researchers at Kelmouth University unveil cheaper battery design",
+   "id": "6e5d88caa2f1",
+   "places": [],
+   "primary_category": "science",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/queue/3"
+  },
+  {
+   "areas": [
+    "scotland"
+   ],
+   "article": null,
+   "audit_status": "awaiting_analysis",
+   "categories": [],
+   "classified_by": "demo label",
+   "demo": true,
+   "first_seen": "2026-12-18 21:43:53",
+   "headline": "Ardnavar arts centre to close after funding cut",
+   "id": "fb92b2568e95",
+   "places": [],
+   "primary_category": "culture",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/queue/4"
+  },
+  {
+   "areas": [
+    "northern-ireland"
+   ],
+   "article": null,
+   "audit_status": "under_review",
+   "categories": [],
+   "classified_by": "demo label",
+   "demo": true,
+   "first_seen": "2026-12-18 18:43:53",
+   "headline": "Ballymoyle Rovers fined over ticket sales",
+   "id": "ae4b0c59a28d",
+   "places": [],
+   "primary_category": "sport",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/queue/5"
+  },
+  {
+   "areas": [
+    "england"
+   ],
+   "article": null,
+   "audit_status": "awaiting_analysis",
+   "categories": [],
+   "classified_by": "demo label",
+   "demo": true,
+   "first_seen": "2026-12-18 15:43:53",
+   "headline": "Survey finds rising loneliness among over-75s in Dunmere",
+   "id": "758b086ddc5d",
+   "places": [],
+   "primary_category": "society",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/queue/6"
+  },
+  {
+   "areas": [
+    "wales"
+   ],
+   "article": null,
+   "audit_status": "awaiting_analysis",
+   "categories": [],
+   "classified_by": "demo label",
+   "demo": true,
+   "first_seen": "2026-12-18 12:43:53",
+   "headline": "Councillors in Pentrefawr vote to delay local election boundary change",
+   "id": "a0ce1b1450d6",
+   "places": [],
+   "primary_category": "politics",
+   "source": {
+    "id": "demo",
+    "name": "Fictional demonstration",
+    "publisher": "none (fictional)"
+   },
+   "url": "https://example.invalid/demo/queue/7"
+  }
+ ]
+}
