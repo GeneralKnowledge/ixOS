@@ -1,0 +1,28 @@
+# What BBW must do, and what proves it (docs/evidence.md).
+#
+# `twin`: XCTests that drive the real view models against the real Rust core
+# (`forge check swift` runs them on Linux). A twin pass proves behaviour, not
+# the phone: every device verdict stays "unverified" until a person runs it on
+# an iPhone. Rust tests in rust/src/tests.rs cover the same rules underneath.
+
+[[requirement]]
+id = "BBW-1"
+statement = "With no server set, the app shows the bundled fictional demo, labelled as fictional, and opens its analyses offline."
+twin = ["BBWModelTests.testDemoFeedFiltersAndSaves"]
+device = ["uitests/smoke.toml"]
+
+[[requirement]]
+id = "BBW-2"
+statement = "Choosing a nation shows stories filed in that nation or its regions."
+twin = ["BBWModelTests.testDemoFeedFiltersAndSaves"]
+
+[[requirement]]
+id = "BBW-3"
+statement = "Saved stories and follows survive closing the app, and followed areas fill the Saved tab's feed."
+twin = ["BBWModelTests.testDemoFeedFiltersAndSaves"]
+
+[[requirement]]
+id = "BBW-4"
+statement = "A challenge is pinned to the claim and analysis revision it was started on, and refused input is shown beside its field."
+twin = ["BBWModelTests.testDisputeFormShowsRustRefusalsByField"]
+device = ["uitests/smoke.toml"]

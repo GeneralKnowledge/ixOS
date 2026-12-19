@@ -1,0 +1,53 @@
+# BBW smoke test on the bundled fictional demo: open Discover, open the first
+# analysis, start a challenge, cancel; visit the other tabs. Changes nothing.
+# Run with the phone plugged in:  forge ui run examples/bbw/uitests/smoke.toml
+# Not yet run on a phone.
+
+name = "BBW smoke: read an analysis, start a challenge, cancel"
+app = "org.forgemobile.bbw"
+timeout = 20
+
+[[step]]
+terminate = {}
+
+[[step]]
+launch = { args = ["-ForgeTemporaryData"] }
+
+[[step]]
+expect = { id = "notice.parody" }
+
+[[step]]
+screenshot = "1-discover"
+
+[[step]]
+tap = { id = "discover.story.3a704f0af1b5" }
+
+[[step]]
+expect = { id = "article.save" }
+
+[[step]]
+screenshot = "2-article"
+
+[[step]]
+tap = { id = "article.challenge.c1" }
+
+[[step]]
+expect = { id = "dispute.reason" }
+
+[[step]]
+tap = { id = "dispute.cancel" }
+
+[[step]]
+expect = { id = "dispute.reason", gone = true }
+
+[[step]]
+tap = { id = "tab.investigate" }
+
+[[step]]
+tap = { id = "tab.report" }
+
+[[step]]
+tap = { id = "tab.saved" }
+
+[[step]]
+screenshot = "3-saved"

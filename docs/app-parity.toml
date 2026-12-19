@@ -185,3 +185,27 @@ app = "forgeui-showcase"
 rule = "layered-navigation"
 status = "not-applicable"
 reason = "A plain SwiftUI app on ForgeUI only, with no ForgeAppKit; its gallery and screen catalogue push one level, never the same thing twice"
+
+[[lag]]
+app = "bbw"
+rule = "urlsession"
+wave = 5
+reason = "New app (2026-12-19), M0 built on the starter's ureq client; moves to the http service with M2, when it adds authenticated requests and uploads"
+
+[[lag]]
+app = "bbw"
+rule = "document"
+wave = 5
+reason = "New app (2026-12-19), M0 built on the starter's JsonFile for local.json and the offline copy; local.json moves to Document with M2, when accounts sync it"
+
+[[lag]]
+app = "bbw"
+rule = "device-lab"
+wave = 5
+reason = "New app (2026-12-19); joins Device Lab's Apps screen once its Swift has compiled on the laptop (xtool) for the first time"
+
+[[lag]]
+app = "bbw"
+rule = "device-checks"
+wave = 5
+reason = "New app (2026-12-19): BBW-2 and BBW-3 get phone scenarios with the app's first phone run; the smoke scenario covers BBW-1 and BBW-4 and has not run on a phone yet"
