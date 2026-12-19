@@ -1,4 +1,5 @@
 @preconcurrency import BBWFFI
+import ForgeAppKit
 import ForgeUI
 import SwiftUI
 
