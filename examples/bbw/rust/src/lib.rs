@@ -226,7 +226,7 @@ struct Publication {
     source: ContentSource,
     fetched_at_ms: i64,
     stories: Vec<StoryCard>,
-    categories: Vec<Category>,
+    categories: Vec<Subject>,
     areas: Vec<Area>,
     investigations: Vec<Investigation>,
     articles: BTreeMap<String, Article>,
@@ -350,7 +350,7 @@ impl AppCore {
         self.snapshot.get().publication.articles.get(&id).cloned()
     }
 
-    pub fn categories(&self) -> Vec<Category> {
+    pub fn categories(&self) -> Vec<Subject> {
         self.snapshot.get().publication.categories.clone()
     }
 

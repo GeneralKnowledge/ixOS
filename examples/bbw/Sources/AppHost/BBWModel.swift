@@ -16,7 +16,7 @@ private let log = ForgeLog("BBW")
 public final class BBWModel {
     public let core: AppCore
 
-    public private(set) var categories: [Category] = []
+    public private(set) var categories: [Subject] = []
     public private(set) var areas: [Area] = []
     public private(set) var investigations: [Investigation] = []
     public private(set) var saved: [SavedStory] = []
@@ -73,8 +73,8 @@ public final class BBWModel {
         return core.search(query: searchText)
     }
 
-    public var mainCategories: [Category] { categories.filter(\.mainNav) }
-    public var otherCategories: [Category] { categories.filter { !$0.mainNav } }
+    public var mainCategories: [Subject] { categories.filter(\.mainNav) }
+    public var otherCategories: [Subject] { categories.filter { !$0.mainNav } }
     /// UK-wide first, then the four nations.
     public var nations: [Area] { areas.filter { $0.kind == .uk || $0.kind == .nation } }
 

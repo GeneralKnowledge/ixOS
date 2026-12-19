@@ -29,10 +29,10 @@ struct DiscoverView: View {
             .listRowSeparator(.hidden)
 
             Section {
-                ChipBar(items: model.categories, title: \.nav, selection: $model.category,
+                ChipBar(items: model.categories, title: { $0.nav }, selection: $model.category,
                         allTitle: "All subjects", identifier: "discover.subject")
                     .listRowInsets(EdgeInsets())
-                ChipBar(items: model.nations, title: \.name, selection: $model.area,
+                ChipBar(items: model.nations, title: { $0.name }, selection: $model.area,
                         allTitle: "Whole UK", identifier: "discover.area")
                     .listRowInsets(EdgeInsets())
                 Toggle("Include stories waiting for analysis", isOn: $model.showQueue)

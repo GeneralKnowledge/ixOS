@@ -131,14 +131,14 @@ struct ChipBar<Item: Identifiable>: View where Item.ID == String {
     }
 }
 
-extension Category: @retroactive Identifiable {}
-extension Area: @retroactive Identifiable {}
-extension Investigation: @retroactive Identifiable {}
-extension StoryCard: @retroactive Identifiable {}
-extension SavedStory: @retroactive Identifiable {
+extension Subject: Identifiable {}
+extension Area: Identifiable {}
+extension Investigation: Identifiable {}
+extension StoryCard: Identifiable {}
+extension SavedStory: Identifiable {
     public var id: String { storyId }
 }
-extension DisputeDraft: @retroactive Identifiable {}
-extension Claim: @retroactive Identifiable {}
-extension Finding: @retroactive Identifiable {}
-extension EvidenceDoc: @retroactive Identifiable {}
+extension DisputeDraft: Identifiable {}
+extension Claim: Identifiable {}
+extension Finding: Identifiable {}
+extension EvidenceDoc: Identifiable {}

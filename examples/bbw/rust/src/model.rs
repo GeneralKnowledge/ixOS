@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(uniffi::Record, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct Category {
+pub struct Subject {
     pub id: String,
     pub name: String,
     /// The short name for navigation ("Politics").
@@ -226,8 +226,8 @@ pub fn item_list(v: &Value) -> Vec<Value> {
     }
 }
 
-pub fn category(v: &Value) -> Category {
-    Category {
+pub fn category(v: &Value) -> Subject {
+    Subject {
         id: s(v, "id"),
         name: s(v, "name"),
         nav: opt(v, "nav").unwrap_or_else(|| s(v, "name")),

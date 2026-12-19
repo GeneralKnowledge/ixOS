@@ -621,7 +621,7 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      */
     func cachedArticle(id: String)  -> Article?
     
-    func categories()  -> [Category]
+    func categories()  -> [Subject]
     
     func contentInfo()  -> ContentInfo
     
@@ -835,8 +835,8 @@ open func cachedArticle(id: String) -> Article?  {
 })
 }
     
-open func categories() -> [Category]  {
-    return try!  FfiConverterSequenceTypeCategory.lift(try! rustCall() {
+open func categories() -> [Subject]  {
+    return try!  FfiConverterSequenceTypeSubject.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_bbw_core_fn_method_appcore_categories(
             self.uniffiCloneHandle(),uniffiCallStatus
@@ -1525,84 +1525,6 @@ public func FfiConverterTypeBbwSentence_lift(_ buf: RustBuffer) throws -> BbwSen
 #endif
 public func FfiConverterTypeBbwSentence_lower(_ value: BbwSentence) -> RustBuffer {
     return FfiConverterTypeBbwSentence.lower(value)
-}
-
-
-public struct Category: Equatable, Hashable {
-    public var id: String
-    public var name: String
-    /**
-     * The short name for navigation ("Politics").
-     */
-    public var nav: String
-    public var description: String
-    /**
-     * Shown in the main subject list (transport and society are secondary).
-     */
-    public var mainNav: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: String, name: String, 
-        /**
-         * The short name for navigation ("Politics").
-         */nav: String, description: String, 
-        /**
-         * Shown in the main subject list (transport and society are secondary).
-         */mainNav: Bool) {
-        self.id = id
-        self.name = name
-        self.nav = nav
-        self.description = description
-        self.mainNav = mainNav
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension Category: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCategory: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Category {
-        return
-            try Category(
-                id: FfiConverterString.read(from: &buf), 
-                name: FfiConverterString.read(from: &buf), 
-                nav: FfiConverterString.read(from: &buf), 
-                description: FfiConverterString.read(from: &buf), 
-                mainNav: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: Category, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.name, into: &buf)
-        FfiConverterString.write(value.nav, into: &buf)
-        FfiConverterString.write(value.description, into: &buf)
-        FfiConverterBool.write(value.mainNav, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCategory_lift(_ buf: RustBuffer) throws -> Category {
-    return try FfiConverterTypeCategory.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCategory_lower(_ value: Category) -> RustBuffer {
-    return FfiConverterTypeCategory.lower(value)
 }
 
 
@@ -2722,6 +2644,84 @@ public func FfiConverterTypeStoryCard_lower(_ value: StoryCard) -> RustBuffer {
 }
 
 
+public struct Subject: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    /**
+     * The short name for navigation ("Politics").
+     */
+    public var nav: String
+    public var description: String
+    /**
+     * Shown in the main subject list (transport and society are secondary).
+     */
+    public var mainNav: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, 
+        /**
+         * The short name for navigation ("Politics").
+         */nav: String, description: String, 
+        /**
+         * Shown in the main subject list (transport and society are secondary).
+         */mainNav: Bool) {
+        self.id = id
+        self.name = name
+        self.nav = nav
+        self.description = description
+        self.mainNav = mainNav
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Subject: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSubject: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Subject {
+        return
+            try Subject(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                nav: FfiConverterString.read(from: &buf), 
+                description: FfiConverterString.read(from: &buf), 
+                mainNav: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Subject, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.nav, into: &buf)
+        FfiConverterString.write(value.description, into: &buf)
+        FfiConverterBool.write(value.mainNav, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSubject_lift(_ buf: RustBuffer) throws -> Subject {
+    return try FfiConverterTypeSubject.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSubject_lower(_ value: Subject) -> RustBuffer {
+    return FfiConverterTypeSubject.lower(value)
+}
+
+
 public 
 enum AppError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -3636,31 +3636,6 @@ fileprivate struct FfiConverterSequenceTypeBbwSentence: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeCategory: FfiConverterRustBuffer {
-    typealias SwiftType = [Category]
-
-    public static func write(_ value: [Category], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeCategory.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Category] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [Category]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeCategory.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeClaim: FfiConverterRustBuffer {
     typealias SwiftType = [Claim]
 
@@ -3932,6 +3907,31 @@ fileprivate struct FfiConverterSequenceTypeStoryCard: FfiConverterRustBuffer {
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSubject: FfiConverterRustBuffer {
+    typealias SwiftType = [Subject]
+
+    public static func write(_ value: [Subject], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSubject.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Subject] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Subject]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSubject.read(from: &buf))
+        }
+        return seq
+    }
+}
 private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
 private let UNIFFI_RUST_FUTURE_POLL_WAKE: Int8 = 1
 
@@ -4050,7 +4050,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bbw_core_checksum_method_appcore_cached_article() != 14776) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bbw_core_checksum_method_appcore_categories() != 41416) {
+    if (uniffi_bbw_core_checksum_method_appcore_categories() != 64547) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bbw_core_checksum_method_appcore_content_info() != 40711) {
