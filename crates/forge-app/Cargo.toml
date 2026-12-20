@@ -22,7 +22,7 @@ serde = { workspace = true }
 # The one framework crate that is a UniFFI component (docs/ffi-policy.md):
 # its contract types appear in every app's API, as external types, and their
 # Swift ships in ForgeKit. No `cli` feature: apps generate bindings.
-uniffi = "=0.32.2"
+uniffi = "=0.33.0"
 
 # Android: the data directory lock calls flock itself (std's File::try_lock
 # is unsupported there).
