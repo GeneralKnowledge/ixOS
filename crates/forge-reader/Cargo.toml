@@ -19,7 +19,7 @@ default = []
 serde = ["dep:serde"]
 
 [dependencies]
-quick-xml = "0.42"
+quick-xml = "0.43"
 url = "2"
 serde = { workspace = true, optional = true }
 
